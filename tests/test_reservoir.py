@@ -796,7 +796,7 @@ def test_reservoir_weekly_harmonizes_wris_and_stitches_bulletin_with_overlap_pri
 
     assert list(df.columns) == RESERVOIR_COLUMNS
     assert df["date"].is_unique
-    assert (df["date"].dt.dayofweek == 3).all()
+    assert (df["date"].dt.day_of_week == 3).all()
     assert list(df["cadence"].unique()) == ["weekly"]
     assert set(df["source"].unique()) == {"wris", "rsms_bulletin"}
 
@@ -1082,7 +1082,7 @@ def test_reservoir_weekly_multi_year_stitches_cleanly_without_warnings(
     assert not df.empty
     assert list(df["cadence"].unique()) == ["weekly"]
     assert set(df["source"].unique()) == {"wris", "rsms_bulletin"}
-    assert (df["date"].dt.dayofweek == 3).all()
+    assert (df["date"].dt.day_of_week == 3).all()
     assert "note" not in df.attrs
 
 

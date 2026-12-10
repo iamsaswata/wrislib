@@ -211,7 +211,7 @@ def _harmonize_wris_to_weekly(df: pd.DataFrame) -> pd.DataFrame:
     if work.empty:
         return adapter.empty_frame()
 
-    days_to_thu = (3 - work["date"].dt.dayofweek) % 7
+    days_to_thu = (3 - work["date"].dt.day_of_week) % 7
     work["_week_thu"] = work["date"] + pd.to_timedelta(days_to_thu, unit="D")
     work = work.sort_values(
         ["reservoir_id", "reservoir_name", "agency", "_week_thu", "date"],

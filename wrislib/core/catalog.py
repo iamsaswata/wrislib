@@ -145,8 +145,15 @@ def _normalize_catalog_frame(df: pd.DataFrame | None) -> pd.DataFrame:
                 work[col] = pd.Series(float("nan"), index=work.index, dtype="float64")
             else:
                 work[col] = pd.Series([None] * len(work), index=work.index, dtype="object")
-    for col in _CATALOG_FLOAT_COLUMNS:
-        work[col] = pd.to_numeric(work[col], errors="coerce").astype("float64")
+    for col in CATALOG_COLUMNS:
+        if col in _CATALOG_FLOAT_COLUMNS:
+            work[col] = pd.to_numeric(work[col], errors="coerce").astype("float64")
+        else:
+            work[col] = pd.Series(
+                [None if (val is None or pd.isna(val)) else str(val) for val in work[col].tolist()],
+                index=work.index,
+                dtype="object",
+            )
     return work[CATALOG_COLUMNS].reset_index(drop=True)
 
 
