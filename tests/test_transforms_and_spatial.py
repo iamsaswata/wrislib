@@ -1,0 +1,725 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import wrislib
+from wrislib.core.spatial import (
+    STATE_BBOXES,
+    is_coord_in_state_bbox,
+    load_coord_overrides,
+    repair_coordinate_pair,
+    resolve_state_bbox_key,
+)
+
+
+def _sample_timeseries_df() -> pd.DataFrame:
+    return pd.DataFrame(
+        [
+            {
+                "station_code": "ST1",
+                "station_name": "Nagpur Central",
+                "state": "Maharashtra",
+                "district": "Nagpur",
+                "agency": "CGWB",
+                "latitude": 21.1458,
+                "longitude": 79.0882,
+                "datetime": pd.Timestamp("2023-07-10 00:00:00"),
+                "depth_m": 6.0,
+                "mode": "Telemetric",
+            },
+            {
+                "station_code": "ST1",
+                "station_name": "Nagpur Central",
+                "state": "Maharashtra",
+                "district": "Nagpur",
+                "agency": "CGWB",
+                "latitude": 21.1458,
+                "longitude": 79.0882,
+                "datetime": pd.Timestamp("2023-07-10 12:00:00"),
+                "depth_m": 8.0,
+                "mode": "Telemetric",
+            },
+            {
+                "station_code": "ST1",
+                "station_name": "Nagpur Central",
+                "state": "Maharashtra",
+                "district": "Nagpur",
+                "agency": "CGWB",
+                "latitude": 21.1458,
+                "longitude": 79.0882,
+                "datetime": pd.Timestamp("2023-11-15 06:00:00"),
+                "depth_m": 4.0,
+                "mode": "Telemetric",
+            },
+            {
+                "station_code": "ST1",
+                "station_name": "Nagpur Central",
+                "state": "Maharashtra",
+                "district": "Nagpur",
+                "agency": "CGWB",
+                "latitude": 21.1458,
+                "longitude": 79.0882,
+                "datetime": pd.Timestamp("2024-01-20 06:00:00"),
+                "depth_m": 5.0,
+                "mode": "Telemetric",
+            },
+            {
+                "station_code": "ST1",
+                "station_name": "Nagpur Central",
+                "state": "Maharashtra",
+                "district": "Nagpur",
+                "agency": "CGWB",
+                "latitude": 21.1458,
+                "longitude": 79.0882,
+                "datetime": pd.Timestamp("2024-04-15 06:00:00"),
+                "depth_m": 9.0,
+                "mode": "Telemetric",
+            },
+            {
+                "station_code": "ST2",
+                "station_name": "Wardha East",
+                "state": "Maharashtra",
+                "district": "Wardha",
+                "agency": "CGWB",
+                "latitude": 20.7453,
+                "longitude": 78.6022,
+                "datetime": pd.Timestamp("2023-07-10 00:00:00"),
+                "depth_m": 10.0,
+                "mode": "Manual",
+            },
+            {
+                "station_code": "ST2",
+                "station_name": "Wardha East",
+                "state": "Maharashtra",
+                "district": "Wardha",
+                "agency": "CGWB",
+                "latitude": 20.7453,
+                "longitude": 78.6022,
+                "datetime": pd.Timestamp("2024-01-20 06:00:00"),
+                "depth_m": 12.0,
+                "mode": "Manual",
+            },
+        ]
+    )
+
+
+def test_to_wide_exact_and_freq_resample() -> None:
+    df = _sample_timeseries_df()
+
+    wide = wrislib.to_wide(df)
+    assert isinstance(wide.index, pd.DatetimeIndex)
+    assert wide.index.name == "datetime"
+    assert wide.columns.name == "station_code"
+    assert list(wide.columns) == ["ST1", "ST2"]
+    assert wide.loc[pd.Timestamp("2023-07-10 00:00:00"), "ST1"] == pytest.approx(6.0)
+    assert wide.loc[pd.Timestamp("2023-07-10 00:00:00"), "ST2"] == pytest.approx(10.0)
+
+    daily = wrislib.to_wide(df, freq="D", agg="mean")
+    assert daily.loc[pd.Timestamp("2023-07-10"), "ST1"] == pytest.approx(7.0)
+    assert daily.loc[pd.Timestamp("2023-07-10"), "ST2"] == pytest.approx(10.0)
+
+    daily_max = wrislib.to_wide(df, freq="D", agg="max")
+    assert daily_max.loc[pd.Timestamp("2023-07-10"), "ST1"] == pytest.approx(8.0)
+
+    empty_wide = wrislib.to_wide(df.iloc[0:0])
+    assert empty_wide.empty
+    assert isinstance(empty_wide.index, pd.DatetimeIndex)
+
+    with pytest.raises(KeyError, match="Missing required column"):
+        wrislib.to_wide(df.drop(columns=["depth_m"]))
+
+
+def test_to_wide_auto_detects_reservoir_and_operations_columns() -> None:
+    res_df = pd.DataFrame(
+        [
+            {
+                "reservoir_id": "D00742",
+                "reservoir_name": "Tehri",
+                "date": pd.Timestamp("2023-07-13"),
+                "storage_pct": 62.5,
+            },
+            {
+                "reservoir_id": "D04310",
+                "reservoir_name": "Almatti",
+                "date": pd.Timestamp("2023-07-13"),
+                "storage_pct": 48.0,
+            },
+            {
+                "reservoir_id": "D00742",
+                "reservoir_name": "Tehri",
+                "date": pd.Timestamp("2023-07-20"),
+                "storage_pct": 70.0,
+            },
+        ]
+    )
+
+    wide_res = wrislib.to_wide(res_df, value_col="storage_pct")
+    assert wide_res.index.name == "date"
+    assert wide_res.columns.name == "reservoir_id"
+    assert list(wide_res.columns) == ["D00742", "D04310"]
+    assert wide_res.loc[pd.Timestamp("2023-07-13"), "D00742"] == pytest.approx(62.5)
+    assert wide_res.loc[pd.Timestamp("2023-07-13"), "D04310"] == pytest.approx(48.0)
+
+    wide_res_named = wrislib.to_wide(
+        res_df,
+        value_col="storage_pct",
+        columns_col="reservoir_name",
+    )
+    assert wide_res_named.index.name == "date"
+    assert wide_res_named.columns.name == "reservoir_name"
+    assert list(wide_res_named.columns) == ["Almatti", "Tehri"]
+    assert wide_res_named.loc[pd.Timestamp("2023-07-20"), "Tehri"] == pytest.approx(70.0)
+
+    subset_df = res_df[["date", "reservoir_name", "storage_pct"]].copy()
+    wide_subset = wrislib.to_wide(subset_df, value_col="storage_pct")
+    assert wide_subset.index.name == "date"
+    assert wide_subset.columns.name == "reservoir_name"
+    assert list(wide_subset.columns) == ["Almatti", "Tehri"]
+    assert wide_subset.loc[pd.Timestamp("2023-07-13"), "Almatti"] == pytest.approx(48.0)
+
+    ops_df = pd.DataFrame(
+        [
+            {
+                "reservoir_id": "D04310",
+                "ffs_station_code": "029-MGD1",
+                "reservoir_name": "Almatti",
+                "datetime": pd.Timestamp("2025-08-01 06:00:00"),
+                "inflow_cumecs": 100.0,
+            },
+            {
+                "reservoir_id": "D04310",
+                "ffs_station_code": "029-MGD1",
+                "reservoir_name": "Almatti",
+                "datetime": pd.Timestamp("2025-08-01 18:00:00"),
+                "inflow_cumecs": 200.0,
+            },
+            {
+                "reservoir_id": None,
+                "ffs_station_code": "099-UNM1",
+                "reservoir_name": "Unmapped Dam",
+                "datetime": pd.Timestamp("2025-08-01 12:00:00"),
+                "inflow_cumecs": 55.0,
+            },
+        ]
+    )
+
+    daily_ops = wrislib.to_wide(ops_df, value_col="inflow_cumecs", freq="D")
+    assert daily_ops.index.name == "datetime"
+    assert daily_ops.columns.name == "ffs_station_code"
+    assert list(daily_ops.columns) == ["029-MGD1", "099-UNM1"]
+    assert daily_ops.loc[pd.Timestamp("2025-08-01"), "029-MGD1"] == pytest.approx(150.0)
+    assert daily_ops.loc[pd.Timestamp("2025-08-01"), "099-UNM1"] == pytest.approx(55.0)
+
+
+def test_seasonal_summary_tidy_and_pivoted() -> None:
+    df = _sample_timeseries_df()
+
+    tidy = wrislib.seasonal_summary(df)
+    st1 = tidy.loc[tidy["station_code"] == "ST1"].reset_index(drop=True)
+    assert list(zip(st1["year"], st1["season"])) == [
+        (2023, "monsoon"),
+        (2023, "post_monsoon"),
+        (2024, "winter"),
+        (2024, "pre_monsoon"),
+    ]
+    assert st1.loc[0, "value"] == pytest.approx(7.0)
+    assert int(st1.loc[0, "count"]) == 2
+    assert st1.loc[1, "value"] == pytest.approx(4.0)
+    assert st1.loc[2, "value"] == pytest.approx(5.0)
+    assert st1.loc[3, "value"] == pytest.approx(9.0)
+
+    pivoted = wrislib.seasonal_summary(df, pivot=True)
+    period_cols = ["2023_monsoon", "2023_post_monsoon", "2024_winter", "2024_pre_monsoon"]
+    assert list(pivoted.columns[-4:]) == period_cols
+    st1_row = pivoted.loc[pivoted["station_code"] == "ST1"].iloc[0]
+    assert st1_row["2023_monsoon"] == pytest.approx(7.0)
+    assert st1_row["2024_pre_monsoon"] == pytest.approx(9.0)
+    st2_row = pivoted.loc[pivoted["station_code"] == "ST2"].iloc[0]
+    assert pd.isna(st2_row["2023_post_monsoon"])
+    assert st2_row["2024_winter"] == pytest.approx(12.0)
+
+    empty_tidy = wrislib.seasonal_summary(df.iloc[0:0])
+    assert empty_tidy.empty
+    assert {"year", "season", "value", "count"}.issubset(empty_tidy.columns)
+
+    empty_pivoted = wrislib.seasonal_summary(df.iloc[0:0], pivot=True)
+    assert empty_pivoted.empty
+
+    minimal = df[["datetime", "depth_m"]].copy()
+    minimal_pivoted = wrislib.seasonal_summary(minimal, pivot=True)
+    assert list(minimal_pivoted.columns) == period_cols
+
+
+def test_seasonal_summary_preserves_reservoir_and_basin_metadata() -> None:
+    res_df = pd.DataFrame(
+        [
+            {
+                "reservoir_id": "D00742",
+                "reservoir_name": "Tehri",
+                "state": "Uttarakhand",
+                "district": "Tehri Garhwal",
+                "basin": "Ganga",
+                "sub_basin": "Bhagirathi",
+                "agency": "CWC",
+                "latitude": 30.377,
+                "longitude": 78.48,
+                "date": pd.Timestamp("2023-07-13"),
+                "storage_bcm": 2.1,
+            },
+            {
+                "reservoir_id": "D04310",
+                "reservoir_name": "Almatti",
+                "state": "Karnataka",
+                "district": "Bagalkot",
+                "basin": "Krishna",
+                "sub_basin": "Upper Krishna",
+                "agency": "CWC",
+                "latitude": 16.33,
+                "longitude": 75.89,
+                "date": pd.Timestamp("2023-07-13"),
+                "storage_bcm": 1.8,
+            },
+        ]
+    )
+    summary_auto = wrislib.seasonal_summary(
+        res_df,
+        value_col="storage_bcm",
+    )
+    assert {"reservoir_id", "reservoir_name", "basin", "sub_basin"}.issubset(summary_auto.columns)
+    assert set(summary_auto["reservoir_id"]) == {"D00742", "D04310"}
+    assert set(summary_auto["reservoir_name"]) == {"Tehri", "Almatti"}
+
+    summary_explicit = wrislib.seasonal_summary(
+        res_df,
+        value_col="storage_bcm",
+        datetime_col="date",
+    )
+    assert summary_auto.equals(summary_explicit)
+
+
+def test_export_csv_parquet_json_and_geojson(tmp_path: Path) -> None:
+    df = pd.DataFrame(
+        [
+            {
+                "station_code": "ST1",
+                "datetime": pd.Timestamp("2024-01-01 06:00:00"),
+                "depth_m": 4.25,
+                "latitude": 21.1458,
+                "longitude": 79.0882,
+            },
+            {
+                "station_code": "ST2",
+                "datetime": pd.Timestamp("2024-01-02 06:00:00"),
+                "depth_m": np.nan,
+                "latitude": np.nan,
+                "longitude": np.nan,
+            },
+        ]
+    )
+
+    csv_path = wrislib.export(df, tmp_path / "exports" / "gw.csv")
+    csv_back = pd.read_csv(csv_path)
+    assert len(csv_back) == 2
+    assert list(csv_back["station_code"]) == ["ST1", "ST2"]
+
+    parquet_path = wrislib.export(df, tmp_path / "exports" / "gw.parquet")
+    parquet_back = pd.read_parquet(parquet_path)
+    assert len(parquet_back) == 2
+    assert parquet_back.loc[0, "depth_m"] == pytest.approx(4.25)
+
+    json_path = wrislib.export(df, tmp_path / "exports" / "gw.json")
+    json_back = json.loads(json_path.read_text(encoding="utf-8"))
+    assert len(json_back) == 2
+    assert json_back[0]["station_code"] == "ST1"
+    assert "2024-01-01" in json_back[0]["datetime"]
+
+    geojson_path = wrislib.export(df, tmp_path / "exports" / "gw.geojson")
+    geojson_back = json.loads(geojson_path.read_text(encoding="utf-8"))
+    assert geojson_back["type"] == "FeatureCollection"
+    assert len(geojson_back["features"]) == 2
+    f0 = geojson_back["features"][0]
+    assert f0["geometry"] == {"type": "Point", "coordinates": [79.0882, 21.1458]}
+    assert f0["properties"]["datetime"] == "2024-01-01T06:00:00"
+    f1 = geojson_back["features"][1]
+    assert f1["geometry"] is None
+    assert f1["properties"]["depth_m"] is None
+
+    explicit_fmt_path = wrislib.export(df, tmp_path / "exports" / "custom.dat", fmt="csv")
+    assert len(pd.read_csv(explicit_fmt_path)) == 2
+
+    with pytest.raises(ValueError, match="Unsupported export format"):
+        wrislib.export(df, tmp_path / "exports" / "bad.xml")
+
+    with pytest.raises(ValueError, match="GeoJSON export requires"):
+        wrislib.export(df.drop(columns=["latitude"]), tmp_path / "exports" / "no_lat.geojson")
+
+
+def test_filter_spatial_near_haversine_and_bbox() -> None:
+    df = pd.DataFrame(
+        [
+            {"station_code": "ORIGIN", "latitude": 21.0, "longitude": 79.0},
+            {"station_code": "NORTH_1DEG", "latitude": 22.0, "longitude": 79.0},
+            {"station_code": "FAR_PUNE", "latitude": 18.52, "longitude": 73.85},
+            {"station_code": "NO_COORDS", "latitude": np.nan, "longitude": np.nan},
+        ]
+    )
+
+    near_df = wrislib.filter_spatial(df, near=(21.0, 79.0, 120.0))
+    assert list(near_df["station_code"]) == ["ORIGIN", "NORTH_1DEG"]
+    assert near_df.loc[0, "distance_km"] == pytest.approx(0.0, abs=1e-9)
+    assert near_df.loc[1, "distance_km"] == pytest.approx(111.195, abs=0.1)
+
+    bbox_df = wrislib.filter_spatial(df, bbox=(78.5, 20.5, 79.5, 22.0))
+    assert list(bbox_df["station_code"]) == ["ORIGIN", "NORTH_1DEG"]
+    assert "distance_km" not in bbox_df.columns
+
+    combined = wrislib.filter_spatial(
+        df,
+        near=(21.0, 79.0, 120.0),
+        bbox=(78.5, 20.5, 79.5, 21.5),
+    )
+    assert list(combined["station_code"]) == ["ORIGIN"]
+
+    empty_near = wrislib.filter_spatial(df.iloc[0:0], near=(21.0, 79.0, 50.0))
+    assert empty_near.empty
+    assert "distance_km" in empty_near.columns
+
+    with pytest.raises(ValueError, match="radius_km"):
+        wrislib.filter_spatial(df, near=(21.0, 79.0, -5.0))
+    with pytest.raises(ValueError, match="latitude out of range"):
+        wrislib.filter_spatial(df, near=(95.0, 79.0, 10.0))
+    with pytest.raises(ValueError, match="min_lon"):
+        wrislib.filter_spatial(df, bbox=(80.0, 20.0, 78.0, 22.0))
+    with pytest.raises(KeyError, match="Missing required coordinate"):
+        wrislib.filter_spatial(df.drop(columns=["longitude"]), near=(21.0, 79.0, 10.0))
+
+
+def test_stations_from_dataframe_deduplicates_prefers_coords_and_filters() -> None:
+    df = pd.DataFrame(
+        [
+            {
+                "station_code": "ST1",
+                "station_name": "Alpha",
+                "agency": "CGWB",
+                "state": "Maharashtra",
+                "district": "Nagpur",
+                "latitude": np.nan,
+                "longitude": np.nan,
+                "mode": "Telemetric",
+                "depth_m": 4.0,
+            },
+            {
+                "station_code": "ST1",
+                "station_name": "Alpha",
+                "agency": "CGWB",
+                "state": "Maharashtra",
+                "district": "Nagpur",
+                "latitude": 21.1458,
+                "longitude": 79.0882,
+                "mode": "Telemetric",
+                "depth_m": 4.2,
+            },
+            {
+                "station_code": "ST2",
+                "station_name": "Beta",
+                "agency": "CGWB",
+                "state": "Maharashtra",
+                "district": "Pune",
+                "latitude": 18.5204,
+                "longitude": 73.8567,
+                "mode": "Manual",
+                "depth_m": 8.5,
+            },
+        ]
+    )
+
+    stations_df = wrislib.stations.from_dataframe(df)
+    assert list(stations_df["station_code"]) == ["ST1", "ST2"]
+    assert "depth_m" not in stations_df.columns
+    assert stations_df.loc[0, "latitude"] == pytest.approx(21.1458)
+
+    near_stations = wrislib.stations.from_dataframe(df, near=(21.1458, 79.0882, 25.0))
+    assert list(near_stations["station_code"]) == ["ST1"]
+    assert near_stations.loc[0, "distance_km"] == pytest.approx(0.0, abs=1e-9)
+
+    bbox_stations = wrislib.stations.from_dataframe(df, bbox=(73.0, 18.0, 74.5, 19.0))
+    assert list(bbox_stations["station_code"]) == ["ST2"]
+
+    with pytest.raises(KeyError, match="station_code"):
+        wrislib.stations.from_dataframe(df.drop(columns=["station_code"]))
+
+
+def test_stations_from_dataframe_autodetects_reservoir_and_ffs_ids() -> None:
+    ffs_df = pd.DataFrame(
+        [
+            {
+                "ffs_station_code": "001-LKDHYD",
+                "reservoir_id": "D04310",
+                "reservoir_name": "Almatti",
+                "state": "Karnataka",
+                "district": "Bagalkot",
+                "basin": "Krishna",
+                "river": "Krishna",
+                "frl_m": 519.6,
+                "mwl_m": 519.6,
+                "latitude": 16.33,
+                "longitude": 75.88,
+                "level_m": 515.0,
+            },
+            {
+                "ffs_station_code": "001-LKDHYD",
+                "reservoir_id": "D04310",
+                "reservoir_name": "Almatti",
+                "state": "Karnataka",
+                "district": "Bagalkot",
+                "basin": "Krishna",
+                "river": "Krishna",
+                "frl_m": 519.6,
+                "mwl_m": 519.6,
+                "latitude": 16.33,
+                "longitude": 75.88,
+                "level_m": 516.0,
+            },
+        ]
+    )
+    ffs_stations = wrislib.stations.from_dataframe(ffs_df)
+    assert len(ffs_stations) == 1
+    assert ffs_stations.loc[0, "ffs_station_code"] == "001-LKDHYD"
+    assert ffs_stations.loc[0, "river"] == "Krishna"
+    assert ffs_stations.loc[0, "mwl_m"] == pytest.approx(519.6)
+    assert "level_m" not in ffs_stations.columns
+
+    res_df = pd.DataFrame(
+        [
+            {
+                "reservoir_id": "D00742",
+                "reservoir_name": "Tehri",
+                "agency": "CWC",
+                "state": "Uttarakhand",
+                "basin": "Ganga",
+                "sub_basin": "Bhagirathi",
+                "frl_m": 830.0,
+                "live_cap_bcm": 2.615,
+                "latitude": 30.37,
+                "longitude": 78.48,
+                "storage_bcm": 1.5,
+            },
+            {
+                "reservoir_id": "D00742",
+                "reservoir_name": "Tehri",
+                "agency": "CWC",
+                "state": "Uttarakhand",
+                "basin": "Ganga",
+                "sub_basin": "Bhagirathi",
+                "frl_m": 830.0,
+                "live_cap_bcm": 2.615,
+                "latitude": 30.37,
+                "longitude": 78.48,
+                "storage_bcm": 1.6,
+            },
+        ]
+    )
+    res_stations = wrislib.stations.from_dataframe(res_df)
+    assert len(res_stations) == 1
+    assert res_stations.loc[0, "reservoir_id"] == "D00742"
+    assert res_stations.loc[0, "sub_basin"] == "Bhagirathi"
+    assert res_stations.loc[0, "live_cap_bcm"] == pytest.approx(2.615)
+    assert "storage_bcm" not in res_stations.columns
+
+    name_only_df = pd.DataFrame(
+        [
+            {"reservoir_name": "Dam A", "state": "Maharashtra", "storage_bcm": 0.4},
+            {"reservoir_name": "Dam A", "state": "Maharashtra", "storage_bcm": 0.5},
+            {"reservoir_name": "Dam B", "state": "Maharashtra", "storage_bcm": 0.2},
+        ]
+    )
+    name_stations = wrislib.stations.from_dataframe(name_only_df)
+    assert list(name_stations["reservoir_name"]) == ["Dam A", "Dam B"]
+
+
+def test_export_preserves_meaningful_index_and_handles_geodataframe_and_river(
+    tmp_path: Path,
+) -> None:
+    wide = wrislib.to_wide(_sample_timeseries_df(), value_col="depth_m")
+
+    wide_csv = wrislib.export(wide, tmp_path / "wide.csv")
+    csv_back = pd.read_csv(wide_csv)
+    assert "datetime" in csv_back.columns
+    assert len(csv_back) == len(wide)
+
+    wide_parquet = wrislib.export(wide, tmp_path / "wide.parquet")
+    pq_back = pd.read_parquet(wide_parquet)
+    assert "datetime" in pq_back.columns
+    assert len(pq_back) == len(wide)
+
+    wide_json = wrislib.export(wide, tmp_path / "wide.json")
+    json_back = json.loads(wide_json.read_text(encoding="utf-8"))
+    assert "datetime" in json_back[0]
+
+    multi_df = pd.DataFrame(
+        {"val": [1.0, 2.0]},
+        index=pd.MultiIndex.from_tuples(
+            [("ST1", 2023), ("ST2", 2024)],
+            names=["station_code", "year"],
+        ),
+    )
+    multi_csv = wrislib.export(multi_df, tmp_path / "multi.csv")
+    multi_back = pd.read_csv(multi_csv)
+    assert list(multi_back.columns) == ["station_code", "year", "val"]
+
+    named_idx_df = pd.DataFrame(
+        {"val": [10.0, 20.0]},
+        index=pd.Index(["A", "B"], name="site_id"),
+    )
+    named_csv = wrislib.export(named_idx_df, tmp_path / "named.csv")
+    named_back = pd.read_csv(named_csv)
+    assert list(named_back.columns) == ["site_id", "val"]
+
+    plain_df = pd.DataFrame({"val": [10.0, 20.0]})
+    plain_csv = wrislib.export(plain_df, tmp_path / "plain.csv")
+    assert list(pd.read_csv(plain_csv).columns) == ["val"]
+
+    gdf = wrislib.to_geodataframe(_sample_timeseries_df())
+    gdf_geojson = wrislib.export(gdf, tmp_path / "gdf.geojson")
+    payload = json.loads(gdf_geojson.read_text(encoding="utf-8"))
+    assert payload["type"] == "FeatureCollection"
+    assert len(payload["features"]) == len(gdf)
+    for feature in payload["features"]:
+        assert "geometry" not in feature["properties"]
+        assert feature["geometry"]["type"] == "Point"
+
+    ffs_obs = pd.DataFrame(
+        [
+            {
+                "ffs_station_code": "001-LKDHYD",
+                "reservoir_id": "D04310",
+                "reservoir_name": "Almatti",
+                "state": "Karnataka",
+                "district": "Bagalkot",
+                "basin": "Krishna",
+                "river": "Krishna",
+                "latitude": 16.33,
+                "longitude": 75.88,
+                "datetime": pd.Timestamp("2026-07-10 08:00:00"),
+                "level_m": 514.0,
+            }
+        ]
+    )
+    seasonal = wrislib.seasonal_summary(ffs_obs, value_col="level_m")
+    assert "river" in seasonal.columns
+    assert seasonal.loc[0, "river"] == "Krishna"
+
+
+def test_state_bboxes_aliases_and_coord_overrides(tmp_path: Path) -> None:
+    assert len(STATE_BBOXES) == 37
+    assert resolve_state_bbox_key("andaman and nicobar") == "Andaman & Nicobar"
+    assert resolve_state_bbox_key("jammu and kashmir") == "Jammu & Kashmir"
+    assert resolve_state_bbox_key("dadra and nagar haveli") == "Dadra & Nagar Haveli"
+    assert resolve_state_bbox_key("daman and diu") == "Daman & Diu"
+    assert resolve_state_bbox_key("orissa") == "Odisha"
+    assert resolve_state_bbox_key("pondicherry") == "Puducherry"
+    assert resolve_state_bbox_key("nct of delhi") == "Delhi"
+    assert resolve_state_bbox_key("uttaranchal") == "Uttarakhand"
+    assert resolve_state_bbox_key("Unknown State") is None
+
+    assert is_coord_in_state_bbox(21.1458, 79.0882, "Maharashtra")
+    assert not is_coord_in_state_bbox(37.91, 77.05, "Telangana")
+    assert is_coord_in_state_bbox(21.1458, 79.0882, None)
+    assert not is_coord_in_state_bbox(45.0, 79.0, None)
+
+    bundled = load_coord_overrides()
+    assert set(bundled.keys()) == {
+        "174444081233901",
+        "175000081400001",
+        "194300074290001",
+        "260146078475001",
+    }
+    assert all(entry["action"] == "keep_coords" for entry in bundled.values())
+
+    custom_path = tmp_path / "custom_overrides.json"
+    custom_path.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "overrides": [
+                    {
+                        "station_code": "FIX_01",
+                        "action": "override_coords",
+                        "latitude": 18.52,
+                        "longitude": 73.85,
+                        "reason": "Verified field GPS",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    custom = load_coord_overrides(custom_path)
+    assert custom["FIX_01"]["latitude"] == pytest.approx(18.52)
+    assert custom["FIX_01"]["longitude"] == pytest.approx(73.85)
+
+
+def test_repair_coordinate_pair_rules_and_overrides() -> None:
+    lat, lon, action = repair_coordinate_pair(21.1458, 79.0882, "Maharashtra")
+    assert (lat, lon, action) == (21.1458, 79.0882, None)
+
+    lat, lon, action = repair_coordinate_pair(79.0882, 21.1458, "Maharashtra")
+    assert action == "swapped"
+    assert lat == pytest.approx(21.1458)
+    assert lon == pytest.approx(79.0882)
+
+    lat, lon, action = repair_coordinate_pair(28.6576, 77120175.0, "Delhi")
+    assert action == "decimal_restored"
+    assert lat == pytest.approx(28.6576)
+    assert lon == pytest.approx(77.120175)
+
+    lat, lon, action = repair_coordinate_pair(28.816, 7.0572, "Delhi")
+    assert action == "leading_digit_restored"
+    assert lat == pytest.approx(28.816)
+    assert lon == pytest.approx(77.0572)
+
+    lat, lon, action = repair_coordinate_pair(28.6, 9.5, "Delhi")
+    assert action is None
+    assert lat == pytest.approx(28.6)
+    assert lon == pytest.approx(9.5)
+
+    lat, lon, action = repair_coordinate_pair(37.91, 77.05, "Telangana")
+    assert action is None
+    assert lat == pytest.approx(37.91)
+    assert lon == pytest.approx(77.05)
+
+    lat, lon, action = repair_coordinate_pair(0.0, 0.0, "Maharashtra")
+    assert (lat, lon, action) == (0.0, 0.0, None)
+
+    lat, lon, action = repair_coordinate_pair(
+        19.7167,
+        74.4833,
+        "Andhra Pradesh",
+        station_code="194300074290001",
+    )
+    assert action == "keep_coords"
+    assert lat == pytest.approx(19.7167)
+    assert lon == pytest.approx(74.4833)
+
+    lat, lon, action = repair_coordinate_pair(
+        0.0,
+        0.0,
+        "Maharashtra",
+        station_code="MAN_01",
+        overrides={
+            "MAN_01": {
+                "station_code": "MAN_01",
+                "action": "override_coords",
+                "latitude": 18.52,
+                "longitude": 73.85,
+            }
+        },
+    )
+    assert action == "override_coords"
+    assert lat == pytest.approx(18.52)
+    assert lon == pytest.approx(73.85)

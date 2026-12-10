@@ -1,0 +1,6218 @@
+{
+  "source": "indiawris.gov.in",
+  "datasetcode": "GWATERLVL",
+  "harvested_at": "2026-12-07",
+  "state_count": 32,
+  "district_count": 641,
+  "states": [
+    {
+      "state_code": "41",
+      "state": "Andaman & Nicobar",
+      "districts": [
+        {
+          "name": "North Middle Andaman",
+          "ids": [
+            135101
+          ],
+          "raw_names": [
+            "North Middle Andaman"
+          ]
+        },
+        {
+          "name": "South Andaman",
+          "ids": [
+            135102
+          ],
+          "raw_names": [
+            "South Andaman"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "01",
+      "state": "Andhra Pradesh",
+      "districts": [
+        {
+          "name": "Anantapur",
+          "ids": [
+            2,
+            128102
+          ],
+          "raw_names": [
+            "Anantapur",
+            "ANANTAPUR"
+          ]
+        },
+        {
+          "name": "CHITTOOR",
+          "ids": [
+            128103
+          ],
+          "raw_names": [
+            "CHITTOOR"
+          ]
+        },
+        {
+          "name": "CUDDAPAH",
+          "ids": [
+            128104
+          ],
+          "raw_names": [
+            "CUDDAPAH"
+          ]
+        },
+        {
+          "name": "EAST GODAVARI",
+          "ids": [
+            128105
+          ],
+          "raw_names": [
+            "EAST GODAVARI"
+          ]
+        },
+        {
+          "name": "GUNTUR",
+          "ids": [
+            128106
+          ],
+          "raw_names": [
+            "GUNTUR"
+          ]
+        },
+        {
+          "name": "Khammam",
+          "ids": [
+            240003
+          ],
+          "raw_names": [
+            "Khammam"
+          ]
+        },
+        {
+          "name": "KRISHNA",
+          "ids": [
+            128110
+          ],
+          "raw_names": [
+            "KRISHNA"
+          ]
+        },
+        {
+          "name": "KURNOOL",
+          "ids": [
+            128111
+          ],
+          "raw_names": [
+            "KURNOOL"
+          ]
+        },
+        {
+          "name": "NELLORE",
+          "ids": [
+            128115
+          ],
+          "raw_names": [
+            "NELLORE"
+          ]
+        },
+        {
+          "name": "PRAKASAM",
+          "ids": [
+            128117
+          ],
+          "raw_names": [
+            "PRAKASAM"
+          ]
+        },
+        {
+          "name": "Srikakulam",
+          "ids": [
+            19,
+            128119
+          ],
+          "raw_names": [
+            "Srikakulam",
+            "SRIKAKULAM"
+          ]
+        },
+        {
+          "name": "VISAKHAPATNAM",
+          "ids": [
+            128120
+          ],
+          "raw_names": [
+            "VISAKHAPATNAM"
+          ]
+        },
+        {
+          "name": "Vizianagaram",
+          "ids": [
+            21,
+            128121
+          ],
+          "raw_names": [
+            "Vizianagaram",
+            "VIZIANAGARAM"
+          ]
+        },
+        {
+          "name": "WEST GODAVARI",
+          "ids": [
+            128123
+          ],
+          "raw_names": [
+            "WEST GODAVARI"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "02",
+      "state": "Arunachal Pradesh",
+      "districts": [
+        {
+          "name": "CHANGLANG",
+          "ids": [
+            112101
+          ],
+          "raw_names": [
+            "CHANGLANG"
+          ]
+        },
+        {
+          "name": "EAST SIANG",
+          "ids": [
+            112104
+          ],
+          "raw_names": [
+            "EAST SIANG"
+          ]
+        },
+        {
+          "name": "LOHIT",
+          "ids": [
+            112105
+          ],
+          "raw_names": [
+            "LOHIT"
+          ]
+        },
+        {
+          "name": "TIRAP",
+          "ids": [
+            112109
+          ],
+          "raw_names": [
+            "TIRAP"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "03",
+      "state": "Assam",
+      "districts": [
+        {
+          "name": "BARPETA",
+          "ids": [
+            118101
+          ],
+          "raw_names": [
+            "BARPETA"
+          ]
+        },
+        {
+          "name": "BONGAIGAON",
+          "ids": [
+            118102
+          ],
+          "raw_names": [
+            "BONGAIGAON"
+          ]
+        },
+        {
+          "name": "Cachar",
+          "ids": [
+            39,
+            118103
+          ],
+          "raw_names": [
+            "Cachar",
+            "CACHAR"
+          ]
+        },
+        {
+          "name": "DARRANG",
+          "ids": [
+            118104
+          ],
+          "raw_names": [
+            "DARRANG"
+          ]
+        },
+        {
+          "name": "DHEMAJI",
+          "ids": [
+            118105
+          ],
+          "raw_names": [
+            "DHEMAJI"
+          ]
+        },
+        {
+          "name": "DHUBRI",
+          "ids": [
+            118106
+          ],
+          "raw_names": [
+            "DHUBRI"
+          ]
+        },
+        {
+          "name": "DIBRUGARH",
+          "ids": [
+            118107
+          ],
+          "raw_names": [
+            "DIBRUGARH"
+          ]
+        },
+        {
+          "name": "GOALPARA",
+          "ids": [
+            118108
+          ],
+          "raw_names": [
+            "GOALPARA"
+          ]
+        },
+        {
+          "name": "GOLAGHAT",
+          "ids": [
+            118109
+          ],
+          "raw_names": [
+            "GOLAGHAT"
+          ]
+        },
+        {
+          "name": "HAILAKANDI",
+          "ids": [
+            118110
+          ],
+          "raw_names": [
+            "HAILAKANDI"
+          ]
+        },
+        {
+          "name": "JORHAT",
+          "ids": [
+            118111
+          ],
+          "raw_names": [
+            "JORHAT"
+          ]
+        },
+        {
+          "name": "Kamrup",
+          "ids": [
+            48,
+            118112
+          ],
+          "raw_names": [
+            "Kamrup",
+            "KAMRUP"
+          ]
+        },
+        {
+          "name": "KARBI ANGLONG",
+          "ids": [
+            118113
+          ],
+          "raw_names": [
+            "KARBI ANGLONG"
+          ]
+        },
+        {
+          "name": "KARIMGANJ",
+          "ids": [
+            118114
+          ],
+          "raw_names": [
+            "KARIMGANJ"
+          ]
+        },
+        {
+          "name": "Kokrajhar",
+          "ids": [
+            51,
+            118115
+          ],
+          "raw_names": [
+            "Kokrajhar",
+            "KOKRAJHAR"
+          ]
+        },
+        {
+          "name": "LAKHIMPUR",
+          "ids": [
+            118116
+          ],
+          "raw_names": [
+            "LAKHIMPUR"
+          ]
+        },
+        {
+          "name": "MARIGAON",
+          "ids": [
+            118117
+          ],
+          "raw_names": [
+            "MARIGAON"
+          ]
+        },
+        {
+          "name": "NAGAON",
+          "ids": [
+            118118
+          ],
+          "raw_names": [
+            "NAGAON"
+          ]
+        },
+        {
+          "name": "NALBARI",
+          "ids": [
+            118119
+          ],
+          "raw_names": [
+            "NALBARI"
+          ]
+        },
+        {
+          "name": "SIVSAGAR",
+          "ids": [
+            118121
+          ],
+          "raw_names": [
+            "SIVSAGAR"
+          ]
+        },
+        {
+          "name": "SONITPUR",
+          "ids": [
+            118122
+          ],
+          "raw_names": [
+            "SONITPUR"
+          ]
+        },
+        {
+          "name": "TINSUKIA",
+          "ids": [
+            118123
+          ],
+          "raw_names": [
+            "TINSUKIA"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "04",
+      "state": "Bihar",
+      "districts": [
+        {
+          "name": "ARARIA",
+          "ids": [
+            110101
+          ],
+          "raw_names": [
+            "ARARIA"
+          ]
+        },
+        {
+          "name": "AURANGABAD",
+          "ids": [
+            110102
+          ],
+          "raw_names": [
+            "AURANGABAD"
+          ]
+        },
+        {
+          "name": "BANKA",
+          "ids": [
+            110103
+          ],
+          "raw_names": [
+            "BANKA"
+          ]
+        },
+        {
+          "name": "BEGUSARAI",
+          "ids": [
+            110104
+          ],
+          "raw_names": [
+            "BEGUSARAI"
+          ]
+        },
+        {
+          "name": "BHAGALPUR",
+          "ids": [
+            110105
+          ],
+          "raw_names": [
+            "BHAGALPUR"
+          ]
+        },
+        {
+          "name": "BHOJPUR",
+          "ids": [
+            110106
+          ],
+          "raw_names": [
+            "BHOJPUR"
+          ]
+        },
+        {
+          "name": "Buxar",
+          "ids": [
+            66,
+            110107
+          ],
+          "raw_names": [
+            "Buxar",
+            "BUXAR"
+          ]
+        },
+        {
+          "name": "Darbhanga",
+          "ids": [
+            67,
+            110108
+          ],
+          "raw_names": [
+            "Darbhanga",
+            "DARBHANGA"
+          ]
+        },
+        {
+          "name": "GAYA",
+          "ids": [
+            110109
+          ],
+          "raw_names": [
+            "GAYA"
+          ]
+        },
+        {
+          "name": "Gopalganj",
+          "ids": [
+            69,
+            110110
+          ],
+          "raw_names": [
+            "Gopalganj",
+            "GOPALGANJ"
+          ]
+        },
+        {
+          "name": "JAMUI",
+          "ids": [
+            110111
+          ],
+          "raw_names": [
+            "JAMUI"
+          ]
+        },
+        {
+          "name": "JEHANABAD",
+          "ids": [
+            110112
+          ],
+          "raw_names": [
+            "JEHANABAD"
+          ]
+        },
+        {
+          "name": "KAIMUR",
+          "ids": [
+            110113
+          ],
+          "raw_names": [
+            "KAIMUR"
+          ]
+        },
+        {
+          "name": "KATIHAR",
+          "ids": [
+            110114
+          ],
+          "raw_names": [
+            "KATIHAR"
+          ]
+        },
+        {
+          "name": "KHAGARIA",
+          "ids": [
+            110115
+          ],
+          "raw_names": [
+            "KHAGARIA"
+          ]
+        },
+        {
+          "name": "KISHANGANJ",
+          "ids": [
+            110116
+          ],
+          "raw_names": [
+            "KISHANGANJ"
+          ]
+        },
+        {
+          "name": "LAKHISARAI",
+          "ids": [
+            110117
+          ],
+          "raw_names": [
+            "LAKHISARAI"
+          ]
+        },
+        {
+          "name": "MADHEPURA",
+          "ids": [
+            110118
+          ],
+          "raw_names": [
+            "MADHEPURA"
+          ]
+        },
+        {
+          "name": "MADHUBANI",
+          "ids": [
+            110119
+          ],
+          "raw_names": [
+            "MADHUBANI"
+          ]
+        },
+        {
+          "name": "MUNGER",
+          "ids": [
+            110120
+          ],
+          "raw_names": [
+            "MUNGER"
+          ]
+        },
+        {
+          "name": "MUZAFFARPUR",
+          "ids": [
+            110121
+          ],
+          "raw_names": [
+            "MUZAFFARPUR"
+          ]
+        },
+        {
+          "name": "Nalanda",
+          "ids": [
+            81,
+            110122
+          ],
+          "raw_names": [
+            "Nalanda",
+            "NALANDA"
+          ]
+        },
+        {
+          "name": "NAWADA",
+          "ids": [
+            110123
+          ],
+          "raw_names": [
+            "NAWADA"
+          ]
+        },
+        {
+          "name": "Pashchim Champaran",
+          "ids": [
+            83,
+            110124
+          ],
+          "raw_names": [
+            "Pashchim Champaran",
+            "PASHCHIM CHAMPARAN"
+          ]
+        },
+        {
+          "name": "Patna",
+          "ids": [
+            84,
+            110125
+          ],
+          "raw_names": [
+            "Patna",
+            "PATNA"
+          ]
+        },
+        {
+          "name": "PURBA CHAMPARAN",
+          "ids": [
+            110126
+          ],
+          "raw_names": [
+            "PURBA CHAMPARAN"
+          ]
+        },
+        {
+          "name": "PURNIA",
+          "ids": [
+            110127
+          ],
+          "raw_names": [
+            "PURNIA"
+          ]
+        },
+        {
+          "name": "Rohtas",
+          "ids": [
+            87,
+            110128
+          ],
+          "raw_names": [
+            "Rohtas",
+            "ROHTAS"
+          ]
+        },
+        {
+          "name": "SAHARSA",
+          "ids": [
+            110129
+          ],
+          "raw_names": [
+            "SAHARSA"
+          ]
+        },
+        {
+          "name": "Samastipur",
+          "ids": [
+            89,
+            110130
+          ],
+          "raw_names": [
+            "Samastipur",
+            "SAMASTIPUR"
+          ]
+        },
+        {
+          "name": "SARAN",
+          "ids": [
+            110131
+          ],
+          "raw_names": [
+            "SARAN"
+          ]
+        },
+        {
+          "name": "SHEIKHPURA",
+          "ids": [
+            110132
+          ],
+          "raw_names": [
+            "SHEIKHPURA"
+          ]
+        },
+        {
+          "name": "SHEOHAR",
+          "ids": [
+            110133
+          ],
+          "raw_names": [
+            "SHEOHAR"
+          ]
+        },
+        {
+          "name": "SITAMARHI",
+          "ids": [
+            110134
+          ],
+          "raw_names": [
+            "SITAMARHI"
+          ]
+        },
+        {
+          "name": "SIWAN",
+          "ids": [
+            110135
+          ],
+          "raw_names": [
+            "SIWAN"
+          ]
+        },
+        {
+          "name": "SUPAUL",
+          "ids": [
+            110136
+          ],
+          "raw_names": [
+            "SUPAUL"
+          ]
+        },
+        {
+          "name": "VAISHALI",
+          "ids": [
+            110137
+          ],
+          "raw_names": [
+            "VAISHALI"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "42",
+      "state": "Chandigarh",
+      "districts": [
+        {
+          "name": "Chandigarh",
+          "ids": [
+            577,
+            104101
+          ],
+          "raw_names": [
+            "Chandigarh",
+            "CHANDIGARH"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "26",
+      "state": "Chhattisgarh",
+      "districts": [
+        {
+          "name": "BALOD",
+          "ids": [
+            122117
+          ],
+          "raw_names": [
+            "BALOD"
+          ]
+        },
+        {
+          "name": "BALODABAZAR",
+          "ids": [
+            122118
+          ],
+          "raw_names": [
+            "BALODABAZAR"
+          ]
+        },
+        {
+          "name": "BALRAMPUR",
+          "ids": [
+            122119
+          ],
+          "raw_names": [
+            "BALRAMPUR"
+          ]
+        },
+        {
+          "name": "Bastar",
+          "ids": [
+            528,
+            122101
+          ],
+          "raw_names": [
+            "Bastar",
+            "BASTAR"
+          ]
+        },
+        {
+          "name": "BEMETARA",
+          "ids": [
+            122120
+          ],
+          "raw_names": [
+            "BEMETARA"
+          ]
+        },
+        {
+          "name": "BIJAPUR",
+          "ids": [
+            122121
+          ],
+          "raw_names": [
+            "BIJAPUR"
+          ]
+        },
+        {
+          "name": "Bilaspur",
+          "ids": [
+            529,
+            122102
+          ],
+          "raw_names": [
+            "Bilaspur",
+            "BILASPUR"
+          ]
+        },
+        {
+          "name": "DANTEWADA",
+          "ids": [
+            122103
+          ],
+          "raw_names": [
+            "DANTEWADA"
+          ]
+        },
+        {
+          "name": "Dhamtari",
+          "ids": [
+            531,
+            122104
+          ],
+          "raw_names": [
+            "Dhamtari",
+            "DHAMTARI"
+          ]
+        },
+        {
+          "name": "Durg",
+          "ids": [
+            532,
+            122105
+          ],
+          "raw_names": [
+            "Durg",
+            "DURG"
+          ]
+        },
+        {
+          "name": "GARIABAND",
+          "ids": [
+            122122
+          ],
+          "raw_names": [
+            "GARIABAND"
+          ]
+        },
+        {
+          "name": "Gaurella Pendra Marwahi",
+          "ids": [
+            240033
+          ],
+          "raw_names": [
+            "Gaurella Pendra Marwahi"
+          ]
+        },
+        {
+          "name": "JANJGIR - CHAMPA",
+          "ids": [
+            122106
+          ],
+          "raw_names": [
+            "JANJGIR - CHAMPA"
+          ]
+        },
+        {
+          "name": "Janjgir-champa",
+          "ids": [
+            533
+          ],
+          "raw_names": [
+            "Janjgir-champa"
+          ]
+        },
+        {
+          "name": "Jashpur",
+          "ids": [
+            604,
+            122107
+          ],
+          "raw_names": [
+            "Jashpur",
+            "JASHPUR"
+          ]
+        },
+        {
+          "name": "Kabirdham",
+          "ids": [
+            240032
+          ],
+          "raw_names": [
+            "Kabirdham"
+          ]
+        },
+        {
+          "name": "KANKER",
+          "ids": [
+            122108
+          ],
+          "raw_names": [
+            "KANKER"
+          ]
+        },
+        {
+          "name": "KONDAGAON",
+          "ids": [
+            122127
+          ],
+          "raw_names": [
+            "KONDAGAON"
+          ]
+        },
+        {
+          "name": "Korba",
+          "ids": [
+            537,
+            122110
+          ],
+          "raw_names": [
+            "Korba",
+            "KORBA"
+          ]
+        },
+        {
+          "name": "Koriya",
+          "ids": [
+            538,
+            122111
+          ],
+          "raw_names": [
+            "Koriya",
+            "KORIYA"
+          ]
+        },
+        {
+          "name": "Mahasamund",
+          "ids": [
+            539,
+            122112
+          ],
+          "raw_names": [
+            "Mahasamund",
+            "MAHASAMUND"
+          ]
+        },
+        {
+          "name": "MUNGELI",
+          "ids": [
+            122123
+          ],
+          "raw_names": [
+            "MUNGELI"
+          ]
+        },
+        {
+          "name": "Raigarh",
+          "ids": [
+            540,
+            122113
+          ],
+          "raw_names": [
+            "Raigarh",
+            "RAIGARH"
+          ]
+        },
+        {
+          "name": "Raipur",
+          "ids": [
+            541,
+            122114
+          ],
+          "raw_names": [
+            "Raipur",
+            "RAIPUR"
+          ]
+        },
+        {
+          "name": "Rajnadgaon",
+          "ids": [
+            542
+          ],
+          "raw_names": [
+            "Rajnadgaon"
+          ]
+        },
+        {
+          "name": "RAJNANDGAON",
+          "ids": [
+            122115
+          ],
+          "raw_names": [
+            "RAJNANDGAON"
+          ]
+        },
+        {
+          "name": "Surguja",
+          "ids": [
+            543,
+            122116
+          ],
+          "raw_names": [
+            "Surguja",
+            "SURGUJA"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "43",
+      "state": "Dadra & Nagar Haveli",
+      "districts": [
+        {
+          "name": "Dadra And Nagar Haveli",
+          "ids": [
+            126101
+          ],
+          "raw_names": [
+            "Dadra And Nagar Haveli"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "45",
+      "state": "Delhi",
+      "districts": [
+        {
+          "name": "CENTRAL",
+          "ids": [
+            107105
+          ],
+          "raw_names": [
+            "CENTRAL"
+          ]
+        },
+        {
+          "name": "EAST",
+          "ids": [
+            107102
+          ],
+          "raw_names": [
+            "EAST"
+          ]
+        },
+        {
+          "name": "NEW DELHI",
+          "ids": [
+            107104
+          ],
+          "raw_names": [
+            "NEW DELHI"
+          ]
+        },
+        {
+          "name": "NORTH EAST",
+          "ids": [
+            107101
+          ],
+          "raw_names": [
+            "NORTH EAST"
+          ]
+        },
+        {
+          "name": "NORTH WEST",
+          "ids": [
+            107107
+          ],
+          "raw_names": [
+            "NORTH WEST"
+          ]
+        },
+        {
+          "name": "SOUTH",
+          "ids": [
+            107103
+          ],
+          "raw_names": [
+            "SOUTH"
+          ]
+        },
+        {
+          "name": "SOUTH WEST",
+          "ids": [
+            107109
+          ],
+          "raw_names": [
+            "SOUTH WEST"
+          ]
+        },
+        {
+          "name": "WEST",
+          "ids": [
+            107108
+          ],
+          "raw_names": [
+            "WEST"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "05",
+      "state": "Goa",
+      "districts": [
+        {
+          "name": "NORTH GOA",
+          "ids": [
+            130101
+          ],
+          "raw_names": [
+            "NORTH GOA"
+          ]
+        },
+        {
+          "name": "SOUTH GOA",
+          "ids": [
+            130102
+          ],
+          "raw_names": [
+            "SOUTH GOA"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "06",
+      "state": "Gujarat",
+      "districts": [
+        {
+          "name": "Ahmedabad",
+          "ids": [
+            124107
+          ],
+          "raw_names": [
+            "Ahmedabad"
+          ]
+        },
+        {
+          "name": "Amreli",
+          "ids": [
+            124113
+          ],
+          "raw_names": [
+            "Amreli"
+          ]
+        },
+        {
+          "name": "Anand",
+          "ids": [
+            124115
+          ],
+          "raw_names": [
+            "Anand"
+          ]
+        },
+        {
+          "name": "Aravalli",
+          "ids": [
+            124129
+          ],
+          "raw_names": [
+            "Aravalli"
+          ]
+        },
+        {
+          "name": "Banaskantha",
+          "ids": [
+            124102
+          ],
+          "raw_names": [
+            "Banaskantha"
+          ]
+        },
+        {
+          "name": "Bharuch",
+          "ids": [
+            124121
+          ],
+          "raw_names": [
+            "Bharuch"
+          ]
+        },
+        {
+          "name": "Bhavnagar",
+          "ids": [
+            124114
+          ],
+          "raw_names": [
+            "Bhavnagar"
+          ]
+        },
+        {
+          "name": "Chhota Udaipur",
+          "ids": [
+            124131
+          ],
+          "raw_names": [
+            "Chhota Udaipur"
+          ]
+        },
+        {
+          "name": "DAMAN",
+          "ids": [
+            124128
+          ],
+          "raw_names": [
+            "DAMAN"
+          ]
+        },
+        {
+          "name": "Dang",
+          "ids": [
+            124126
+          ],
+          "raw_names": [
+            "Dang"
+          ]
+        },
+        {
+          "name": "Devbhumi Dwarka",
+          "ids": [
+            124132
+          ],
+          "raw_names": [
+            "Devbhumi Dwarka"
+          ]
+        },
+        {
+          "name": "DIU",
+          "ids": [
+            124127
+          ],
+          "raw_names": [
+            "DIU"
+          ]
+        },
+        {
+          "name": "Dohad",
+          "ids": [
+            124118
+          ],
+          "raw_names": [
+            "Dohad"
+          ]
+        },
+        {
+          "name": "Gandhinagar",
+          "ids": [
+            105,
+            124106
+          ],
+          "raw_names": [
+            "Gandhinagar"
+          ]
+        },
+        {
+          "name": "Jamnagar",
+          "ids": [
+            124110
+          ],
+          "raw_names": [
+            "Jamnagar"
+          ]
+        },
+        {
+          "name": "Junagadh",
+          "ids": [
+            124112
+          ],
+          "raw_names": [
+            "Junagadh"
+          ]
+        },
+        {
+          "name": "Kachchh",
+          "ids": [
+            124101
+          ],
+          "raw_names": [
+            "Kachchh"
+          ]
+        },
+        {
+          "name": "Kheda",
+          "ids": [
+            124116
+          ],
+          "raw_names": [
+            "Kheda"
+          ]
+        },
+        {
+          "name": "Kheda (Nadiad)",
+          "ids": [
+            108
+          ],
+          "raw_names": [
+            "Kheda (Nadiad)"
+          ]
+        },
+        {
+          "name": "Mahesana",
+          "ids": [
+            124104
+          ],
+          "raw_names": [
+            "Mahesana"
+          ]
+        },
+        {
+          "name": "Mehana",
+          "ids": [
+            111
+          ],
+          "raw_names": [
+            "Mehana"
+          ]
+        },
+        {
+          "name": "Narmada",
+          "ids": [
+            124120
+          ],
+          "raw_names": [
+            "Narmada"
+          ]
+        },
+        {
+          "name": "Navsari",
+          "ids": [
+            124124
+          ],
+          "raw_names": [
+            "Navsari"
+          ]
+        },
+        {
+          "name": "Panchmahals",
+          "ids": [
+            124117
+          ],
+          "raw_names": [
+            "Panchmahals"
+          ]
+        },
+        {
+          "name": "Patan",
+          "ids": [
+            124103
+          ],
+          "raw_names": [
+            "Patan"
+          ]
+        },
+        {
+          "name": "Porbandar",
+          "ids": [
+            124111
+          ],
+          "raw_names": [
+            "Porbandar"
+          ]
+        },
+        {
+          "name": "Rajkot",
+          "ids": [
+            124109
+          ],
+          "raw_names": [
+            "Rajkot"
+          ]
+        },
+        {
+          "name": "Sabarkantha",
+          "ids": [
+            124105
+          ],
+          "raw_names": [
+            "Sabarkantha"
+          ]
+        },
+        {
+          "name": "Surat",
+          "ids": [
+            124122
+          ],
+          "raw_names": [
+            "Surat"
+          ]
+        },
+        {
+          "name": "Surendranagar",
+          "ids": [
+            124108
+          ],
+          "raw_names": [
+            "Surendranagar"
+          ]
+        },
+        {
+          "name": "Vadodara",
+          "ids": [
+            124119
+          ],
+          "raw_names": [
+            "Vadodara"
+          ]
+        },
+        {
+          "name": "Valsad",
+          "ids": [
+            124125
+          ],
+          "raw_names": [
+            "Valsad"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "07",
+      "state": "Haryana",
+      "districts": [
+        {
+          "name": "Ambala",
+          "ids": [
+            119,
+            106119
+          ],
+          "raw_names": [
+            "Ambala",
+            "AMBALA"
+          ]
+        },
+        {
+          "name": "Bhiwani",
+          "ids": [
+            120,
+            106101
+          ],
+          "raw_names": [
+            "Bhiwani",
+            "BHIWANI"
+          ]
+        },
+        {
+          "name": "Charkhi Dadri",
+          "ids": [
+            106120
+          ],
+          "raw_names": [
+            "Charkhi Dadri"
+          ]
+        },
+        {
+          "name": "Faridabad",
+          "ids": [
+            121,
+            106102
+          ],
+          "raw_names": [
+            "Faridabad",
+            "FARIDABAD"
+          ]
+        },
+        {
+          "name": "Fatehabad",
+          "ids": [
+            122,
+            106103
+          ],
+          "raw_names": [
+            "Fatehabad",
+            "FATEHABAD"
+          ]
+        },
+        {
+          "name": "Gurgaon",
+          "ids": [
+            123
+          ],
+          "raw_names": [
+            "Gurgaon"
+          ]
+        },
+        {
+          "name": "GURUGRAM",
+          "ids": [
+            106104
+          ],
+          "raw_names": [
+            "GURUGRAM"
+          ]
+        },
+        {
+          "name": "Hisar",
+          "ids": [
+            124,
+            106105
+          ],
+          "raw_names": [
+            "Hisar",
+            "HISAR"
+          ]
+        },
+        {
+          "name": "Jhajjar",
+          "ids": [
+            125,
+            106106
+          ],
+          "raw_names": [
+            "Jhajjar",
+            "JHAJJAR"
+          ]
+        },
+        {
+          "name": "Jind",
+          "ids": [
+            126,
+            106107
+          ],
+          "raw_names": [
+            "Jind",
+            "JIND"
+          ]
+        },
+        {
+          "name": "Kaithal",
+          "ids": [
+            127,
+            106108
+          ],
+          "raw_names": [
+            "Kaithal",
+            "KAITHAL"
+          ]
+        },
+        {
+          "name": "Karnal",
+          "ids": [
+            128,
+            106109
+          ],
+          "raw_names": [
+            "Karnal",
+            "KARNAL"
+          ]
+        },
+        {
+          "name": "Kurukshetra",
+          "ids": [
+            129,
+            106110
+          ],
+          "raw_names": [
+            "Kurukshetra",
+            "KURUKSHETRA"
+          ]
+        },
+        {
+          "name": "Mahendragarh",
+          "ids": [
+            130,
+            106111
+          ],
+          "raw_names": [
+            "Mahendragarh",
+            "MAHENDRAGARH"
+          ]
+        },
+        {
+          "name": "Nuh",
+          "ids": [
+            240034
+          ],
+          "raw_names": [
+            "Nuh"
+          ]
+        },
+        {
+          "name": "Palwal",
+          "ids": [
+            106122
+          ],
+          "raw_names": [
+            "Palwal"
+          ]
+        },
+        {
+          "name": "Panchkula",
+          "ids": [
+            131,
+            106112
+          ],
+          "raw_names": [
+            "Panchkula",
+            "PANCHKULA"
+          ]
+        },
+        {
+          "name": "Panipat",
+          "ids": [
+            132,
+            106117
+          ],
+          "raw_names": [
+            "Panipat",
+            "PANIPAT"
+          ]
+        },
+        {
+          "name": "Rewari",
+          "ids": [
+            133,
+            106116
+          ],
+          "raw_names": [
+            "Rewari",
+            "REWARI"
+          ]
+        },
+        {
+          "name": "Rohtak",
+          "ids": [
+            134,
+            106115
+          ],
+          "raw_names": [
+            "Rohtak",
+            "ROHTAK"
+          ]
+        },
+        {
+          "name": "Sirsa",
+          "ids": [
+            135,
+            106114
+          ],
+          "raw_names": [
+            "Sirsa",
+            "SIRSA"
+          ]
+        },
+        {
+          "name": "Sonipat",
+          "ids": [
+            136,
+            106113
+          ],
+          "raw_names": [
+            "Sonipat",
+            "SONIPAT"
+          ]
+        },
+        {
+          "name": "Yamunanagar",
+          "ids": [
+            137,
+            106118
+          ],
+          "raw_names": [
+            "Yamunanagar",
+            "YAMUNANAGAR"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "08",
+      "state": "Himachal Pradesh",
+      "districts": [
+        {
+          "name": "HAMIRPUR",
+          "ids": [
+            102103
+          ],
+          "raw_names": [
+            "HAMIRPUR"
+          ]
+        },
+        {
+          "name": "KANGRA",
+          "ids": [
+            102104
+          ],
+          "raw_names": [
+            "KANGRA"
+          ]
+        },
+        {
+          "name": "KULLU",
+          "ids": [
+            102106
+          ],
+          "raw_names": [
+            "KULLU"
+          ]
+        },
+        {
+          "name": "MANDI",
+          "ids": [
+            102108
+          ],
+          "raw_names": [
+            "MANDI"
+          ]
+        },
+        {
+          "name": "SIRMAUR",
+          "ids": [
+            102110
+          ],
+          "raw_names": [
+            "SIRMAUR"
+          ]
+        },
+        {
+          "name": "SOLAN",
+          "ids": [
+            102111
+          ],
+          "raw_names": [
+            "SOLAN"
+          ]
+        },
+        {
+          "name": "UNA",
+          "ids": [
+            102112
+          ],
+          "raw_names": [
+            "UNA"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "09",
+      "state": "Jammu & Kashmir",
+      "districts": [
+        {
+          "name": "ANANTNAG",
+          "ids": [
+            101101
+          ],
+          "raw_names": [
+            "ANANTNAG"
+          ]
+        },
+        {
+          "name": "Bandipora",
+          "ids": [
+            240037
+          ],
+          "raw_names": [
+            "Bandipora"
+          ]
+        },
+        {
+          "name": "Baramula",
+          "ids": [
+            152,
+            101103
+          ],
+          "raw_names": [
+            "Baramula",
+            "BARAMULA"
+          ]
+        },
+        {
+          "name": "Ganderbal",
+          "ids": [
+            240036
+          ],
+          "raw_names": [
+            "Ganderbal"
+          ]
+        },
+        {
+          "name": "JAMMU",
+          "ids": [
+            101105
+          ],
+          "raw_names": [
+            "JAMMU"
+          ]
+        },
+        {
+          "name": "KATHUA",
+          "ids": [
+            101107
+          ],
+          "raw_names": [
+            "KATHUA"
+          ]
+        },
+        {
+          "name": "Kupwara",
+          "ids": [
+            157,
+            101108
+          ],
+          "raw_names": [
+            "Kupwara",
+            "KUPWARA"
+          ]
+        },
+        {
+          "name": "Pulwama",
+          "ids": [
+            159,
+            101110
+          ],
+          "raw_names": [
+            "Pulwama",
+            "PULWAMA"
+          ]
+        },
+        {
+          "name": "RAJAURI",
+          "ids": [
+            101112
+          ],
+          "raw_names": [
+            "RAJAURI"
+          ]
+        },
+        {
+          "name": "Reasi",
+          "ids": [
+            240035
+          ],
+          "raw_names": [
+            "Reasi"
+          ]
+        },
+        {
+          "name": "Srinagar",
+          "ids": [
+            162,
+            101113
+          ],
+          "raw_names": [
+            "Srinagar",
+            "SRINAGAR"
+          ]
+        },
+        {
+          "name": "UDHAMPUR",
+          "ids": [
+            101114
+          ],
+          "raw_names": [
+            "UDHAMPUR"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "27",
+      "state": "Jharkhand",
+      "districts": [
+        {
+          "name": "Bokaro",
+          "ids": [
+            544,
+            120101
+          ],
+          "raw_names": [
+            "Bokaro",
+            "BOKARO"
+          ]
+        },
+        {
+          "name": "Chatra",
+          "ids": [
+            545,
+            120102
+          ],
+          "raw_names": [
+            "Chatra",
+            "CHATRA"
+          ]
+        },
+        {
+          "name": "DEOGHAR",
+          "ids": [
+            120103
+          ],
+          "raw_names": [
+            "DEOGHAR"
+          ]
+        },
+        {
+          "name": "DHANBAD",
+          "ids": [
+            120104
+          ],
+          "raw_names": [
+            "DHANBAD"
+          ]
+        },
+        {
+          "name": "Dumka",
+          "ids": [
+            548,
+            120105
+          ],
+          "raw_names": [
+            "Dumka",
+            "DUMKA"
+          ]
+        },
+        {
+          "name": "GARHWA",
+          "ids": [
+            120106
+          ],
+          "raw_names": [
+            "GARHWA"
+          ]
+        },
+        {
+          "name": "GIRIDIH",
+          "ids": [
+            120107
+          ],
+          "raw_names": [
+            "GIRIDIH"
+          ]
+        },
+        {
+          "name": "GODDA",
+          "ids": [
+            120108
+          ],
+          "raw_names": [
+            "GODDA"
+          ]
+        },
+        {
+          "name": "Gumla",
+          "ids": [
+            552,
+            120109
+          ],
+          "raw_names": [
+            "Gumla",
+            "GUMLA"
+          ]
+        },
+        {
+          "name": "Hazaribag",
+          "ids": [
+            553,
+            120110
+          ],
+          "raw_names": [
+            "Hazaribag",
+            "HAZARIBAG"
+          ]
+        },
+        {
+          "name": "Kodarma",
+          "ids": [
+            554,
+            120111
+          ],
+          "raw_names": [
+            "Kodarma",
+            "KODARMA"
+          ]
+        },
+        {
+          "name": "LOHARDAGA",
+          "ids": [
+            120112
+          ],
+          "raw_names": [
+            "LOHARDAGA"
+          ]
+        },
+        {
+          "name": "Pakur",
+          "ids": [
+            556,
+            120113
+          ],
+          "raw_names": [
+            "Pakur"
+          ]
+        },
+        {
+          "name": "PALAMAU",
+          "ids": [
+            120114
+          ],
+          "raw_names": [
+            "PALAMAU"
+          ]
+        },
+        {
+          "name": "Paschim Singbhum",
+          "ids": [
+            558
+          ],
+          "raw_names": [
+            "Paschim Singbhum"
+          ]
+        },
+        {
+          "name": "PASHCHIMI SINGHBHUM",
+          "ids": [
+            120115
+          ],
+          "raw_names": [
+            "PASHCHIMI SINGHBHUM"
+          ]
+        },
+        {
+          "name": "PURBI SINGHBHUM",
+          "ids": [
+            120116
+          ],
+          "raw_names": [
+            "PURBI SINGHBHUM"
+          ]
+        },
+        {
+          "name": "Ranchi",
+          "ids": [
+            560,
+            120117
+          ],
+          "raw_names": [
+            "Ranchi",
+            "RANCHI"
+          ]
+        },
+        {
+          "name": "Sahebganj",
+          "ids": [
+            120118
+          ],
+          "raw_names": [
+            "Sahebganj"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "10",
+      "state": "Karnataka",
+      "districts": [
+        {
+          "name": "Bagalkote",
+          "ids": [
+            129102
+          ],
+          "raw_names": [
+            "Bagalkote"
+          ]
+        },
+        {
+          "name": "Ballari",
+          "ids": [
+            129112
+          ],
+          "raw_names": [
+            "Ballari"
+          ]
+        },
+        {
+          "name": "Ballari (Bellary)",
+          "ids": [
+            168
+          ],
+          "raw_names": [
+            "Ballari (Bellary)"
+          ]
+        },
+        {
+          "name": "Bangalore Rural",
+          "ids": [
+            165,
+            129121
+          ],
+          "raw_names": [
+            "Bangalore Rural"
+          ]
+        },
+        {
+          "name": "Bangalore Urban",
+          "ids": [
+            129120
+          ],
+          "raw_names": [
+            "Bangalore Urban"
+          ]
+        },
+        {
+          "name": "Belagavi",
+          "ids": [
+            129131
+          ],
+          "raw_names": [
+            "Belagavi"
+          ]
+        },
+        {
+          "name": "Belgaum",
+          "ids": [
+            129101
+          ],
+          "raw_names": [
+            "Belgaum"
+          ]
+        },
+        {
+          "name": "Bidar",
+          "ids": [
+            169,
+            129105
+          ],
+          "raw_names": [
+            "Bidar"
+          ]
+        },
+        {
+          "name": "Bijapur",
+          "ids": [
+            129103
+          ],
+          "raw_names": [
+            "Bijapur"
+          ]
+        },
+        {
+          "name": "Chamarajanagara",
+          "ids": [
+            129127
+          ],
+          "raw_names": [
+            "Chamarajanagara"
+          ]
+        },
+        {
+          "name": "Chikkaballapura",
+          "ids": [
+            129130
+          ],
+          "raw_names": [
+            "Chikkaballapura"
+          ]
+        },
+        {
+          "name": "Chikkamagaluru",
+          "ids": [
+            129117
+          ],
+          "raw_names": [
+            "Chikkamagaluru"
+          ]
+        },
+        {
+          "name": "Chitradurga",
+          "ids": [
+            129113
+          ],
+          "raw_names": [
+            "Chitradurga"
+          ]
+        },
+        {
+          "name": "Coorg",
+          "ids": [
+            174
+          ],
+          "raw_names": [
+            "Coorg"
+          ]
+        },
+        {
+          "name": "Dakshin Kannada",
+          "ids": [
+            129124
+          ],
+          "raw_names": [
+            "Dakshin Kannada"
+          ]
+        },
+        {
+          "name": "Davanagere",
+          "ids": [
+            129114
+          ],
+          "raw_names": [
+            "Davanagere"
+          ]
+        },
+        {
+          "name": "Dharwad",
+          "ids": [
+            129109
+          ],
+          "raw_names": [
+            "Dharwad"
+          ]
+        },
+        {
+          "name": "Gadag",
+          "ids": [
+            129108
+          ],
+          "raw_names": [
+            "Gadag"
+          ]
+        },
+        {
+          "name": "Gulbarga",
+          "ids": [
+            178
+          ],
+          "raw_names": [
+            "Gulbarga"
+          ]
+        },
+        {
+          "name": "Hassan",
+          "ids": [
+            129123
+          ],
+          "raw_names": [
+            "Hassan"
+          ]
+        },
+        {
+          "name": "Haveri",
+          "ids": [
+            129111
+          ],
+          "raw_names": [
+            "Haveri"
+          ]
+        },
+        {
+          "name": "Kalaburagi",
+          "ids": [
+            129104
+          ],
+          "raw_names": [
+            "Kalaburagi"
+          ]
+        },
+        {
+          "name": "Kodagu",
+          "ids": [
+            129125
+          ],
+          "raw_names": [
+            "Kodagu"
+          ]
+        },
+        {
+          "name": "Kolar",
+          "ids": [
+            182,
+            129119
+          ],
+          "raw_names": [
+            "Kolar"
+          ]
+        },
+        {
+          "name": "Koppal",
+          "ids": [
+            129107
+          ],
+          "raw_names": [
+            "Koppal"
+          ]
+        },
+        {
+          "name": "Mandya",
+          "ids": [
+            129122
+          ],
+          "raw_names": [
+            "Mandya"
+          ]
+        },
+        {
+          "name": "Mysore",
+          "ids": [
+            129126
+          ],
+          "raw_names": [
+            "Mysore"
+          ]
+        },
+        {
+          "name": "Raichur",
+          "ids": [
+            129106
+          ],
+          "raw_names": [
+            "Raichur"
+          ]
+        },
+        {
+          "name": "Ramanagar",
+          "ids": [
+            129129
+          ],
+          "raw_names": [
+            "Ramanagar"
+          ]
+        },
+        {
+          "name": "Shivamogga",
+          "ids": [
+            129115
+          ],
+          "raw_names": [
+            "Shivamogga"
+          ]
+        },
+        {
+          "name": "Tumkur",
+          "ids": [
+            192,
+            129118
+          ],
+          "raw_names": [
+            "Tumkur"
+          ]
+        },
+        {
+          "name": "Udupi",
+          "ids": [
+            129116
+          ],
+          "raw_names": [
+            "Udupi"
+          ]
+        },
+        {
+          "name": "Uttara Kannada",
+          "ids": [
+            129110
+          ],
+          "raw_names": [
+            "Uttara Kannada"
+          ]
+        },
+        {
+          "name": "Vijayanagara",
+          "ids": [
+            240044
+          ],
+          "raw_names": [
+            "Vijayanagara"
+          ]
+        },
+        {
+          "name": "vijayapur",
+          "ids": [
+            129132
+          ],
+          "raw_names": [
+            "vijayapur"
+          ]
+        },
+        {
+          "name": "Yadgir",
+          "ids": [
+            129128
+          ],
+          "raw_names": [
+            "Yadgir"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "11",
+      "state": "Kerala",
+      "districts": [
+        {
+          "name": "Alappuzha",
+          "ids": [
+            132101
+          ],
+          "raw_names": [
+            "Alappuzha"
+          ]
+        },
+        {
+          "name": "ERNAKULAM",
+          "ids": [
+            132102
+          ],
+          "raw_names": [
+            "ERNAKULAM"
+          ]
+        },
+        {
+          "name": "IDUKKI",
+          "ids": [
+            132103
+          ],
+          "raw_names": [
+            "IDUKKI"
+          ]
+        },
+        {
+          "name": "KANNUR",
+          "ids": [
+            132104
+          ],
+          "raw_names": [
+            "KANNUR"
+          ]
+        },
+        {
+          "name": "KASARAGOD",
+          "ids": [
+            132105
+          ],
+          "raw_names": [
+            "KASARAGOD"
+          ]
+        },
+        {
+          "name": "Kollam",
+          "ids": [
+            132106
+          ],
+          "raw_names": [
+            "Kollam"
+          ]
+        },
+        {
+          "name": "KOTTAYAM",
+          "ids": [
+            132107
+          ],
+          "raw_names": [
+            "KOTTAYAM"
+          ]
+        },
+        {
+          "name": "KOZHIKODE",
+          "ids": [
+            132108
+          ],
+          "raw_names": [
+            "KOZHIKODE"
+          ]
+        },
+        {
+          "name": "MALAPPURAM",
+          "ids": [
+            132110
+          ],
+          "raw_names": [
+            "MALAPPURAM"
+          ]
+        },
+        {
+          "name": "PALAKKAD",
+          "ids": [
+            132111
+          ],
+          "raw_names": [
+            "PALAKKAD"
+          ]
+        },
+        {
+          "name": "PATHANAMTHITTA",
+          "ids": [
+            132112
+          ],
+          "raw_names": [
+            "PATHANAMTHITTA"
+          ]
+        },
+        {
+          "name": "THIRUVANANTHAPURAM",
+          "ids": [
+            132113
+          ],
+          "raw_names": [
+            "THIRUVANANTHAPURAM"
+          ]
+        },
+        {
+          "name": "THRISSUR",
+          "ids": [
+            132114
+          ],
+          "raw_names": [
+            "THRISSUR"
+          ]
+        },
+        {
+          "name": "Trichur",
+          "ids": [
+            126002
+          ],
+          "raw_names": [
+            "Trichur"
+          ]
+        },
+        {
+          "name": "WAYANAD",
+          "ids": [
+            132115
+          ],
+          "raw_names": [
+            "WAYANAD"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "12",
+      "state": "Madhya Pradesh",
+      "districts": [
+        {
+          "name": "AGAR MALWA",
+          "ids": [
+            123151
+          ],
+          "raw_names": [
+            "AGAR MALWA"
+          ]
+        },
+        {
+          "name": "ALIRAJPUR",
+          "ids": [
+            123149
+          ],
+          "raw_names": [
+            "ALIRAJPUR"
+          ]
+        },
+        {
+          "name": "ANUPPUR",
+          "ids": [
+            123148
+          ],
+          "raw_names": [
+            "ANUPPUR"
+          ]
+        },
+        {
+          "name": "ASHOK NAGAR",
+          "ids": [
+            123146
+          ],
+          "raw_names": [
+            "ASHOK NAGAR"
+          ]
+        },
+        {
+          "name": "BALAGHAT",
+          "ids": [
+            123101
+          ],
+          "raw_names": [
+            "BALAGHAT"
+          ]
+        },
+        {
+          "name": "BARWANI",
+          "ids": [
+            123102
+          ],
+          "raw_names": [
+            "BARWANI"
+          ]
+        },
+        {
+          "name": "Betul",
+          "ids": [
+            210,
+            123103
+          ],
+          "raw_names": [
+            "Betul",
+            "BETUL"
+          ]
+        },
+        {
+          "name": "BHIND",
+          "ids": [
+            123104
+          ],
+          "raw_names": [
+            "BHIND"
+          ]
+        },
+        {
+          "name": "BHOPAL",
+          "ids": [
+            123105
+          ],
+          "raw_names": [
+            "BHOPAL"
+          ]
+        },
+        {
+          "name": "BURHANPUR",
+          "ids": [
+            123147
+          ],
+          "raw_names": [
+            "BURHANPUR"
+          ]
+        },
+        {
+          "name": "CHHATARPUR",
+          "ids": [
+            123106
+          ],
+          "raw_names": [
+            "CHHATARPUR"
+          ]
+        },
+        {
+          "name": "CHHINDWARA",
+          "ids": [
+            123107
+          ],
+          "raw_names": [
+            "CHHINDWARA"
+          ]
+        },
+        {
+          "name": "DAMOH",
+          "ids": [
+            123108
+          ],
+          "raw_names": [
+            "DAMOH"
+          ]
+        },
+        {
+          "name": "DATIA",
+          "ids": [
+            123109
+          ],
+          "raw_names": [
+            "DATIA"
+          ]
+        },
+        {
+          "name": "DEWAS",
+          "ids": [
+            123110
+          ],
+          "raw_names": [
+            "DEWAS"
+          ]
+        },
+        {
+          "name": "DHAR",
+          "ids": [
+            123111
+          ],
+          "raw_names": [
+            "DHAR"
+          ]
+        },
+        {
+          "name": "Dindori",
+          "ids": [
+            219,
+            123112
+          ],
+          "raw_names": [
+            "Dindori",
+            "DINDORI"
+          ]
+        },
+        {
+          "name": "EAST NIMAR",
+          "ids": [
+            123113
+          ],
+          "raw_names": [
+            "EAST NIMAR"
+          ]
+        },
+        {
+          "name": "GUNA",
+          "ids": [
+            123114
+          ],
+          "raw_names": [
+            "GUNA"
+          ]
+        },
+        {
+          "name": "GWALIOR",
+          "ids": [
+            123115
+          ],
+          "raw_names": [
+            "GWALIOR"
+          ]
+        },
+        {
+          "name": "HARDA",
+          "ids": [
+            123116
+          ],
+          "raw_names": [
+            "HARDA"
+          ]
+        },
+        {
+          "name": "HOSHANGABAD",
+          "ids": [
+            123117
+          ],
+          "raw_names": [
+            "HOSHANGABAD"
+          ]
+        },
+        {
+          "name": "INDORE",
+          "ids": [
+            123118
+          ],
+          "raw_names": [
+            "INDORE"
+          ]
+        },
+        {
+          "name": "JABALPUR",
+          "ids": [
+            123119
+          ],
+          "raw_names": [
+            "JABALPUR"
+          ]
+        },
+        {
+          "name": "JHABUA",
+          "ids": [
+            123120
+          ],
+          "raw_names": [
+            "JHABUA"
+          ]
+        },
+        {
+          "name": "KATNI",
+          "ids": [
+            123121
+          ],
+          "raw_names": [
+            "KATNI"
+          ]
+        },
+        {
+          "name": "MANDLA",
+          "ids": [
+            123122
+          ],
+          "raw_names": [
+            "MANDLA"
+          ]
+        },
+        {
+          "name": "MANDSAUR",
+          "ids": [
+            123123
+          ],
+          "raw_names": [
+            "MANDSAUR"
+          ]
+        },
+        {
+          "name": "MORENA",
+          "ids": [
+            123124
+          ],
+          "raw_names": [
+            "MORENA"
+          ]
+        },
+        {
+          "name": "NARSIMHAPUR",
+          "ids": [
+            123125
+          ],
+          "raw_names": [
+            "NARSIMHAPUR"
+          ]
+        },
+        {
+          "name": "NEEMUCH",
+          "ids": [
+            123126
+          ],
+          "raw_names": [
+            "NEEMUCH"
+          ]
+        },
+        {
+          "name": "PANNA",
+          "ids": [
+            123127
+          ],
+          "raw_names": [
+            "PANNA"
+          ]
+        },
+        {
+          "name": "RAISEN",
+          "ids": [
+            123128
+          ],
+          "raw_names": [
+            "RAISEN"
+          ]
+        },
+        {
+          "name": "RAJGARH",
+          "ids": [
+            123129
+          ],
+          "raw_names": [
+            "RAJGARH"
+          ]
+        },
+        {
+          "name": "Rajnandgaon",
+          "ids": [
+            596
+          ],
+          "raw_names": [
+            "Rajnandgaon"
+          ]
+        },
+        {
+          "name": "RATLAM",
+          "ids": [
+            123130
+          ],
+          "raw_names": [
+            "RATLAM"
+          ]
+        },
+        {
+          "name": "REWA",
+          "ids": [
+            123131
+          ],
+          "raw_names": [
+            "REWA"
+          ]
+        },
+        {
+          "name": "Sagar",
+          "ids": [
+            241,
+            123132
+          ],
+          "raw_names": [
+            "Sagar",
+            "SAGAR"
+          ]
+        },
+        {
+          "name": "SATNA",
+          "ids": [
+            123133
+          ],
+          "raw_names": [
+            "SATNA"
+          ]
+        },
+        {
+          "name": "SEHORE",
+          "ids": [
+            123134
+          ],
+          "raw_names": [
+            "SEHORE"
+          ]
+        },
+        {
+          "name": "SEONI",
+          "ids": [
+            123135
+          ],
+          "raw_names": [
+            "SEONI"
+          ]
+        },
+        {
+          "name": "SHAHDOL",
+          "ids": [
+            123136
+          ],
+          "raw_names": [
+            "SHAHDOL"
+          ]
+        },
+        {
+          "name": "SHAJAPUR",
+          "ids": [
+            123137
+          ],
+          "raw_names": [
+            "SHAJAPUR"
+          ]
+        },
+        {
+          "name": "SHEOPUR",
+          "ids": [
+            123138
+          ],
+          "raw_names": [
+            "SHEOPUR"
+          ]
+        },
+        {
+          "name": "SHIVPURI",
+          "ids": [
+            123139
+          ],
+          "raw_names": [
+            "SHIVPURI"
+          ]
+        },
+        {
+          "name": "SIDHI",
+          "ids": [
+            123140
+          ],
+          "raw_names": [
+            "SIDHI"
+          ]
+        },
+        {
+          "name": "SINGRAULI",
+          "ids": [
+            123150
+          ],
+          "raw_names": [
+            "SINGRAULI"
+          ]
+        },
+        {
+          "name": "TIKAMGARH",
+          "ids": [
+            123141
+          ],
+          "raw_names": [
+            "TIKAMGARH"
+          ]
+        },
+        {
+          "name": "UJJAIN",
+          "ids": [
+            123142
+          ],
+          "raw_names": [
+            "UJJAIN"
+          ]
+        },
+        {
+          "name": "Umaria",
+          "ids": [
+            251,
+            123143
+          ],
+          "raw_names": [
+            "Umaria",
+            "UMARIA"
+          ]
+        },
+        {
+          "name": "VIDISHA",
+          "ids": [
+            123144
+          ],
+          "raw_names": [
+            "VIDISHA"
+          ]
+        },
+        {
+          "name": "WEST NIMAR",
+          "ids": [
+            123145
+          ],
+          "raw_names": [
+            "WEST NIMAR"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "13",
+      "state": "Maharashtra",
+      "districts": [
+        {
+          "name": "Amaravati",
+          "ids": [
+            611
+          ],
+          "raw_names": [
+            "Amaravati"
+          ]
+        },
+        {
+          "name": "Amravati",
+          "ids": [
+            127107
+          ],
+          "raw_names": [
+            "Amravati"
+          ]
+        },
+        {
+          "name": "Aurangabad",
+          "ids": [
+            127136
+          ],
+          "raw_names": [
+            "Aurangabad"
+          ]
+        },
+        {
+          "name": "Beed",
+          "ids": [
+            258,
+            127127
+          ],
+          "raw_names": [
+            "Beed"
+          ]
+        },
+        {
+          "name": "Bhandara",
+          "ids": [
+            259,
+            127110
+          ],
+          "raw_names": [
+            "Bhandara"
+          ]
+        },
+        {
+          "name": "Buldana",
+          "ids": [
+            127104
+          ],
+          "raw_names": [
+            "Buldana"
+          ]
+        },
+        {
+          "name": "Chandrapur",
+          "ids": [
+            261,
+            127113
+          ],
+          "raw_names": [
+            "Chandrapur"
+          ]
+        },
+        {
+          "name": "Dhule",
+          "ids": [
+            262,
+            127102
+          ],
+          "raw_names": [
+            "Dhule"
+          ]
+        },
+        {
+          "name": "Gadchiroli",
+          "ids": [
+            127112
+          ],
+          "raw_names": [
+            "Gadchiroli"
+          ]
+        },
+        {
+          "name": "Gondia",
+          "ids": [
+            127111
+          ],
+          "raw_names": [
+            "Gondia"
+          ]
+        },
+        {
+          "name": "Hingoli",
+          "ids": [
+            127116
+          ],
+          "raw_names": [
+            "Hingoli"
+          ]
+        },
+        {
+          "name": "Jalgaon",
+          "ids": [
+            267,
+            127103
+          ],
+          "raw_names": [
+            "Jalgaon"
+          ]
+        },
+        {
+          "name": "Jalna",
+          "ids": [
+            127118
+          ],
+          "raw_names": [
+            "Jalna"
+          ]
+        },
+        {
+          "name": "Kolhapur",
+          "ids": [
+            127134
+          ],
+          "raw_names": [
+            "Kolhapur"
+          ]
+        },
+        {
+          "name": "Latur",
+          "ids": [
+            270,
+            127128
+          ],
+          "raw_names": [
+            "Latur"
+          ]
+        },
+        {
+          "name": "MUMBAI CITY",
+          "ids": [
+            127137
+          ],
+          "raw_names": [
+            "MUMBAI CITY"
+          ]
+        },
+        {
+          "name": "Mumbai Suburban",
+          "ids": [
+            127122
+          ],
+          "raw_names": [
+            "Mumbai Suburban"
+          ]
+        },
+        {
+          "name": "Nagpur",
+          "ids": [
+            127109
+          ],
+          "raw_names": [
+            "Nagpur"
+          ]
+        },
+        {
+          "name": "Nanded",
+          "ids": [
+            273,
+            127115
+          ],
+          "raw_names": [
+            "Nanded"
+          ]
+        },
+        {
+          "name": "Nandurbar",
+          "ids": [
+            127101
+          ],
+          "raw_names": [
+            "Nandurbar"
+          ]
+        },
+        {
+          "name": "Nashik",
+          "ids": [
+            127120
+          ],
+          "raw_names": [
+            "Nashik"
+          ]
+        },
+        {
+          "name": "Osmanabad",
+          "ids": [
+            276,
+            127129
+          ],
+          "raw_names": [
+            "Osmanabad"
+          ]
+        },
+        {
+          "name": "Palghar",
+          "ids": [
+            240031
+          ],
+          "raw_names": [
+            "Palghar"
+          ]
+        },
+        {
+          "name": "Parbhani",
+          "ids": [
+            127117
+          ],
+          "raw_names": [
+            "Parbhani"
+          ]
+        },
+        {
+          "name": "Pune",
+          "ids": [
+            127125
+          ],
+          "raw_names": [
+            "Pune"
+          ]
+        },
+        {
+          "name": "Raigad",
+          "ids": [
+            279,
+            127124
+          ],
+          "raw_names": [
+            "Raigad"
+          ]
+        },
+        {
+          "name": "Ratnagiri",
+          "ids": [
+            280,
+            127132
+          ],
+          "raw_names": [
+            "Ratnagiri"
+          ]
+        },
+        {
+          "name": "Sangli",
+          "ids": [
+            127135
+          ],
+          "raw_names": [
+            "Sangli"
+          ]
+        },
+        {
+          "name": "Satara",
+          "ids": [
+            282,
+            127131
+          ],
+          "raw_names": [
+            "Satara"
+          ]
+        },
+        {
+          "name": "Sindudurg",
+          "ids": [
+            284,
+            127133
+          ],
+          "raw_names": [
+            "Sindudurg"
+          ]
+        },
+        {
+          "name": "Solapur",
+          "ids": [
+            283,
+            127130
+          ],
+          "raw_names": [
+            "Solapur"
+          ]
+        },
+        {
+          "name": "Thane",
+          "ids": [
+            127121
+          ],
+          "raw_names": [
+            "Thane"
+          ]
+        },
+        {
+          "name": "Wardha",
+          "ids": [
+            127108
+          ],
+          "raw_names": [
+            "Wardha"
+          ]
+        },
+        {
+          "name": "Washim",
+          "ids": [
+            127106
+          ],
+          "raw_names": [
+            "Washim"
+          ]
+        },
+        {
+          "name": "Yavatmal",
+          "ids": [
+            288,
+            127114
+          ],
+          "raw_names": [
+            "Yavatmal"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "14",
+      "state": "Manipur",
+      "districts": [
+        {
+          "name": "BISHNUPUR",
+          "ids": [
+            114101
+          ],
+          "raw_names": [
+            "BISHNUPUR"
+          ]
+        },
+        {
+          "name": "IMPHAL EAST",
+          "ids": [
+            114104
+          ],
+          "raw_names": [
+            "IMPHAL EAST"
+          ]
+        },
+        {
+          "name": "SENAPATI",
+          "ids": [
+            114106
+          ],
+          "raw_names": [
+            "SENAPATI"
+          ]
+        },
+        {
+          "name": "THOUBAL",
+          "ids": [
+            114108
+          ],
+          "raw_names": [
+            "THOUBAL"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "15",
+      "state": "Meghalaya",
+      "districts": [
+        {
+          "name": "East Garo Hills",
+          "ids": [
+            117101
+          ],
+          "raw_names": [
+            "East Garo Hills"
+          ]
+        },
+        {
+          "name": "East Jaintia Hills",
+          "ids": [
+            117103
+          ],
+          "raw_names": [
+            "East Jaintia Hills"
+          ]
+        },
+        {
+          "name": "East Khasi Hills",
+          "ids": [
+            117102
+          ],
+          "raw_names": [
+            "East Khasi Hills"
+          ]
+        },
+        {
+          "name": "RI BHOI",
+          "ids": [
+            117104
+          ],
+          "raw_names": [
+            "RI BHOI"
+          ]
+        },
+        {
+          "name": "South Garo Hills",
+          "ids": [
+            117105
+          ],
+          "raw_names": [
+            "South Garo Hills"
+          ]
+        },
+        {
+          "name": "west Garo Hills",
+          "ids": [
+            117106
+          ],
+          "raw_names": [
+            "west Garo Hills"
+          ]
+        },
+        {
+          "name": "West Jaintia Hills",
+          "ids": [
+            117111
+          ],
+          "raw_names": [
+            "West Jaintia Hills"
+          ]
+        },
+        {
+          "name": "West Khasi Hills",
+          "ids": [
+            117107
+          ],
+          "raw_names": [
+            "West Khasi Hills"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "17",
+      "state": "Nagaland",
+      "districts": [
+        {
+          "name": "DIMAPUR",
+          "ids": [
+            113101
+          ],
+          "raw_names": [
+            "DIMAPUR"
+          ]
+        },
+        {
+          "name": "KIPHIRE",
+          "ids": [
+            113109
+          ],
+          "raw_names": [
+            "KIPHIRE"
+          ]
+        },
+        {
+          "name": "KOHIMA",
+          "ids": [
+            113102
+          ],
+          "raw_names": [
+            "KOHIMA"
+          ]
+        },
+        {
+          "name": "MOKOKCHUNG",
+          "ids": [
+            113103
+          ],
+          "raw_names": [
+            "MOKOKCHUNG"
+          ]
+        },
+        {
+          "name": "MON",
+          "ids": [
+            113104
+          ],
+          "raw_names": [
+            "MON"
+          ]
+        },
+        {
+          "name": "Peren",
+          "ids": [
+            113111
+          ],
+          "raw_names": [
+            "Peren"
+          ]
+        },
+        {
+          "name": "TUENSANG",
+          "ids": [
+            113106
+          ],
+          "raw_names": [
+            "TUENSANG"
+          ]
+        },
+        {
+          "name": "WOKHA",
+          "ids": [
+            113107
+          ],
+          "raw_names": [
+            "WOKHA"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "18",
+      "state": "Odisha",
+      "districts": [
+        {
+          "name": "ANUGUL",
+          "ids": [
+            121101
+          ],
+          "raw_names": [
+            "ANUGUL"
+          ]
+        },
+        {
+          "name": "BALANGIR",
+          "ids": [
+            121102
+          ],
+          "raw_names": [
+            "BALANGIR"
+          ]
+        },
+        {
+          "name": "Baleshwar",
+          "ids": [
+            121103
+          ],
+          "raw_names": [
+            "Baleshwar"
+          ]
+        },
+        {
+          "name": "BARGARH",
+          "ids": [
+            121104
+          ],
+          "raw_names": [
+            "BARGARH"
+          ]
+        },
+        {
+          "name": "BAUDH",
+          "ids": [
+            121105
+          ],
+          "raw_names": [
+            "BAUDH"
+          ]
+        },
+        {
+          "name": "BHADRAK",
+          "ids": [
+            121106
+          ],
+          "raw_names": [
+            "BHADRAK"
+          ]
+        },
+        {
+          "name": "CUTTACK",
+          "ids": [
+            121107
+          ],
+          "raw_names": [
+            "CUTTACK"
+          ]
+        },
+        {
+          "name": "DEBAGARH",
+          "ids": [
+            121108
+          ],
+          "raw_names": [
+            "DEBAGARH"
+          ]
+        },
+        {
+          "name": "DHENKANAL",
+          "ids": [
+            121109
+          ],
+          "raw_names": [
+            "DHENKANAL"
+          ]
+        },
+        {
+          "name": "GAJAPATI",
+          "ids": [
+            121110
+          ],
+          "raw_names": [
+            "GAJAPATI"
+          ]
+        },
+        {
+          "name": "GANJAM",
+          "ids": [
+            121111
+          ],
+          "raw_names": [
+            "GANJAM"
+          ]
+        },
+        {
+          "name": "JAGATSINGHAPUR",
+          "ids": [
+            121112
+          ],
+          "raw_names": [
+            "JAGATSINGHAPUR"
+          ]
+        },
+        {
+          "name": "JAJAPUR",
+          "ids": [
+            121113
+          ],
+          "raw_names": [
+            "JAJAPUR"
+          ]
+        },
+        {
+          "name": "Jharsuguda",
+          "ids": [
+            334,
+            121114
+          ],
+          "raw_names": [
+            "Jharsuguda",
+            "JHARSUGUDA"
+          ]
+        },
+        {
+          "name": "KALAHANDI",
+          "ids": [
+            121115
+          ],
+          "raw_names": [
+            "KALAHANDI"
+          ]
+        },
+        {
+          "name": "KANDHAMAL",
+          "ids": [
+            121116
+          ],
+          "raw_names": [
+            "KANDHAMAL"
+          ]
+        },
+        {
+          "name": "KENDRAPARA",
+          "ids": [
+            121117
+          ],
+          "raw_names": [
+            "KENDRAPARA"
+          ]
+        },
+        {
+          "name": "KENDUJHAR",
+          "ids": [
+            121118
+          ],
+          "raw_names": [
+            "KENDUJHAR"
+          ]
+        },
+        {
+          "name": "KHORDHA",
+          "ids": [
+            121119
+          ],
+          "raw_names": [
+            "KHORDHA"
+          ]
+        },
+        {
+          "name": "KORAPUT",
+          "ids": [
+            121120
+          ],
+          "raw_names": [
+            "KORAPUT"
+          ]
+        },
+        {
+          "name": "MALKANGIRI",
+          "ids": [
+            121121
+          ],
+          "raw_names": [
+            "MALKANGIRI"
+          ]
+        },
+        {
+          "name": "MAYURBHANJ",
+          "ids": [
+            121122
+          ],
+          "raw_names": [
+            "MAYURBHANJ"
+          ]
+        },
+        {
+          "name": "Nabarangapur",
+          "ids": [
+            121123
+          ],
+          "raw_names": [
+            "Nabarangapur"
+          ]
+        },
+        {
+          "name": "NAYAGARH",
+          "ids": [
+            121124
+          ],
+          "raw_names": [
+            "NAYAGARH"
+          ]
+        },
+        {
+          "name": "NUAPADA",
+          "ids": [
+            121125
+          ],
+          "raw_names": [
+            "NUAPADA"
+          ]
+        },
+        {
+          "name": "Puri",
+          "ids": [
+            346,
+            121126
+          ],
+          "raw_names": [
+            "Puri",
+            "PURI"
+          ]
+        },
+        {
+          "name": "RAYAGADA",
+          "ids": [
+            121127
+          ],
+          "raw_names": [
+            "RAYAGADA"
+          ]
+        },
+        {
+          "name": "SAMBALPUR",
+          "ids": [
+            121128
+          ],
+          "raw_names": [
+            "SAMBALPUR"
+          ]
+        },
+        {
+          "name": "SONAPUR",
+          "ids": [
+            121129
+          ],
+          "raw_names": [
+            "SONAPUR"
+          ]
+        },
+        {
+          "name": "SUNDARGARH",
+          "ids": [
+            121130
+          ],
+          "raw_names": [
+            "SUNDARGARH"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "47",
+      "state": "Puducherry",
+      "districts": [
+        {
+          "name": "Karaikal",
+          "ids": [
+            134104
+          ],
+          "raw_names": [
+            "Karaikal"
+          ]
+        },
+        {
+          "name": "Puducherry",
+          "ids": [
+            134102
+          ],
+          "raw_names": [
+            "Puducherry"
+          ]
+        },
+        {
+          "name": "Yanam",
+          "ids": [
+            134101
+          ],
+          "raw_names": [
+            "Yanam"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "19",
+      "state": "Punjab",
+      "districts": [
+        {
+          "name": "Amritsar",
+          "ids": [
+            351,
+            103117
+          ],
+          "raw_names": [
+            "Amritsar",
+            "AMRITSAR"
+          ]
+        },
+        {
+          "name": "Barnala",
+          "ids": [
+            689,
+            103106
+          ],
+          "raw_names": [
+            "Barnala",
+            "BARNALA"
+          ]
+        },
+        {
+          "name": "Bathinda",
+          "ids": [
+            352,
+            103101
+          ],
+          "raw_names": [
+            "Bathinda",
+            "BATHINDA"
+          ]
+        },
+        {
+          "name": "FARIDKOT",
+          "ids": [
+            103102
+          ],
+          "raw_names": [
+            "FARIDKOT"
+          ]
+        },
+        {
+          "name": "FATEHGARH SAHIB",
+          "ids": [
+            103103
+          ],
+          "raw_names": [
+            "FATEHGARH SAHIB"
+          ]
+        },
+        {
+          "name": "FAZILKA",
+          "ids": [
+            103119
+          ],
+          "raw_names": [
+            "FAZILKA"
+          ]
+        },
+        {
+          "name": "Ferozepur",
+          "ids": [
+            355,
+            103104
+          ],
+          "raw_names": [
+            "Ferozepur",
+            "FEROZEPUR"
+          ]
+        },
+        {
+          "name": "GURDASPUR",
+          "ids": [
+            103105
+          ],
+          "raw_names": [
+            "GURDASPUR"
+          ]
+        },
+        {
+          "name": "Hoshiarpur",
+          "ids": [
+            357,
+            103107
+          ],
+          "raw_names": [
+            "Hoshiarpur",
+            "HOSHIARPUR"
+          ]
+        },
+        {
+          "name": "Jalandhar",
+          "ids": [
+            358,
+            103108
+          ],
+          "raw_names": [
+            "Jalandhar",
+            "JALANDHAR"
+          ]
+        },
+        {
+          "name": "KAPURTHALA",
+          "ids": [
+            103109
+          ],
+          "raw_names": [
+            "KAPURTHALA"
+          ]
+        },
+        {
+          "name": "Ludhiana",
+          "ids": [
+            360,
+            103110
+          ],
+          "raw_names": [
+            "Ludhiana",
+            "LUDHIANA"
+          ]
+        },
+        {
+          "name": "MANSA",
+          "ids": [
+            103112
+          ],
+          "raw_names": [
+            "MANSA"
+          ]
+        },
+        {
+          "name": "MOGA",
+          "ids": [
+            103111
+          ],
+          "raw_names": [
+            "MOGA"
+          ]
+        },
+        {
+          "name": "MOHALI",
+          "ids": [
+            103121
+          ],
+          "raw_names": [
+            "MOHALI"
+          ]
+        },
+        {
+          "name": "MUKATSAR",
+          "ids": [
+            103118
+          ],
+          "raw_names": [
+            "MUKATSAR"
+          ]
+        },
+        {
+          "name": "NAWAN SHAHR",
+          "ids": [
+            103123
+          ],
+          "raw_names": [
+            "NAWAN SHAHR"
+          ]
+        },
+        {
+          "name": "Nawanshahr(Bhagat Singh Nagar)",
+          "ids": [
+            364
+          ],
+          "raw_names": [
+            "Nawanshahr(Bhagat Singh Nagar)"
+          ]
+        },
+        {
+          "name": "PATHANKOT",
+          "ids": [
+            103120
+          ],
+          "raw_names": [
+            "PATHANKOT"
+          ]
+        },
+        {
+          "name": "Patiala",
+          "ids": [
+            365,
+            103116
+          ],
+          "raw_names": [
+            "Patiala",
+            "PATIALA"
+          ]
+        },
+        {
+          "name": "ROPAR",
+          "ids": [
+            103115
+          ],
+          "raw_names": [
+            "ROPAR"
+          ]
+        },
+        {
+          "name": "Sahibzada Ajit Singh Nagar",
+          "ids": [
+            686
+          ],
+          "raw_names": [
+            "Sahibzada Ajit Singh Nagar"
+          ]
+        },
+        {
+          "name": "Sangrur",
+          "ids": [
+            367,
+            103114
+          ],
+          "raw_names": [
+            "Sangrur",
+            "SANGRUR"
+          ]
+        },
+        {
+          "name": "SBS NAGAR",
+          "ids": [
+            103113
+          ],
+          "raw_names": [
+            "SBS NAGAR"
+          ]
+        },
+        {
+          "name": "Shri Muktsar sahib",
+          "ids": [
+            363
+          ],
+          "raw_names": [
+            "Shri Muktsar sahib"
+          ]
+        },
+        {
+          "name": "Tarn Taran",
+          "ids": [
+            688,
+            103122
+          ],
+          "raw_names": [
+            "Tarn Taran",
+            "TARN TARAN"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "20",
+      "state": "Rajasthan",
+      "districts": [
+        {
+          "name": "Ajmer",
+          "ids": [
+            368,
+            108101
+          ],
+          "raw_names": [
+            "Ajmer",
+            "AJMER"
+          ]
+        },
+        {
+          "name": "Alwar",
+          "ids": [
+            369,
+            108102
+          ],
+          "raw_names": [
+            "Alwar",
+            "ALWAR"
+          ]
+        },
+        {
+          "name": "Banswara",
+          "ids": [
+            370,
+            108103
+          ],
+          "raw_names": [
+            "Banswara",
+            "BANSWARA"
+          ]
+        },
+        {
+          "name": "Baran",
+          "ids": [
+            371,
+            108104
+          ],
+          "raw_names": [
+            "Baran",
+            "BARAN"
+          ]
+        },
+        {
+          "name": "Barmer",
+          "ids": [
+            372,
+            108105
+          ],
+          "raw_names": [
+            "Barmer",
+            "BARMER"
+          ]
+        },
+        {
+          "name": "Bharatpur",
+          "ids": [
+            373,
+            108106
+          ],
+          "raw_names": [
+            "Bharatpur",
+            "BHARATPUR"
+          ]
+        },
+        {
+          "name": "Bhilwara",
+          "ids": [
+            374,
+            108107
+          ],
+          "raw_names": [
+            "Bhilwara",
+            "BHILWARA"
+          ]
+        },
+        {
+          "name": "Bikaner",
+          "ids": [
+            375,
+            108108
+          ],
+          "raw_names": [
+            "Bikaner",
+            "BIKANER"
+          ]
+        },
+        {
+          "name": "Bundi",
+          "ids": [
+            376,
+            108109
+          ],
+          "raw_names": [
+            "Bundi",
+            "BUNDI"
+          ]
+        },
+        {
+          "name": "Chittorgarh",
+          "ids": [
+            377,
+            108110
+          ],
+          "raw_names": [
+            "Chittorgarh",
+            "CHITTORGARH"
+          ]
+        },
+        {
+          "name": "Churu",
+          "ids": [
+            378,
+            108111
+          ],
+          "raw_names": [
+            "Churu",
+            "CHURU"
+          ]
+        },
+        {
+          "name": "Dausa",
+          "ids": [
+            379,
+            108112
+          ],
+          "raw_names": [
+            "Dausa",
+            "DAUSA"
+          ]
+        },
+        {
+          "name": "Dholpur",
+          "ids": [
+            380,
+            108113
+          ],
+          "raw_names": [
+            "Dholpur",
+            "DHOLPUR"
+          ]
+        },
+        {
+          "name": "Dungarpur",
+          "ids": [
+            381,
+            108132
+          ],
+          "raw_names": [
+            "Dungarpur",
+            "DUNGARPUR"
+          ]
+        },
+        {
+          "name": "Ganganagar",
+          "ids": [
+            382,
+            108114
+          ],
+          "raw_names": [
+            "Ganganagar",
+            "GANGANAGAR"
+          ]
+        },
+        {
+          "name": "HANUMANGARH",
+          "ids": [
+            108115
+          ],
+          "raw_names": [
+            "HANUMANGARH"
+          ]
+        },
+        {
+          "name": "Jaipur",
+          "ids": [
+            384,
+            108116
+          ],
+          "raw_names": [
+            "Jaipur",
+            "JAIPUR"
+          ]
+        },
+        {
+          "name": "Jaisalmer",
+          "ids": [
+            385,
+            108117
+          ],
+          "raw_names": [
+            "Jaisalmer",
+            "JAISALMER"
+          ]
+        },
+        {
+          "name": "Jalore",
+          "ids": [
+            386,
+            108118
+          ],
+          "raw_names": [
+            "Jalore",
+            "JALORE"
+          ]
+        },
+        {
+          "name": "Jhalawar",
+          "ids": [
+            387,
+            108119
+          ],
+          "raw_names": [
+            "Jhalawar",
+            "JHALAWAR"
+          ]
+        },
+        {
+          "name": "JHUNJHUNU",
+          "ids": [
+            108120
+          ],
+          "raw_names": [
+            "JHUNJHUNU"
+          ]
+        },
+        {
+          "name": "Jhunjhunun",
+          "ids": [
+            388
+          ],
+          "raw_names": [
+            "Jhunjhunun"
+          ]
+        },
+        {
+          "name": "Jodhpur",
+          "ids": [
+            389,
+            108121
+          ],
+          "raw_names": [
+            "Jodhpur",
+            "JODHPUR"
+          ]
+        },
+        {
+          "name": "Karauli",
+          "ids": [
+            390,
+            108122
+          ],
+          "raw_names": [
+            "Karauli",
+            "KARAULI"
+          ]
+        },
+        {
+          "name": "Kota",
+          "ids": [
+            391,
+            108123
+          ],
+          "raw_names": [
+            "Kota",
+            "KOTA"
+          ]
+        },
+        {
+          "name": "Nagaur",
+          "ids": [
+            392,
+            108124
+          ],
+          "raw_names": [
+            "Nagaur",
+            "NAGAUR"
+          ]
+        },
+        {
+          "name": "Pali",
+          "ids": [
+            393,
+            108125
+          ],
+          "raw_names": [
+            "Pali",
+            "PALI"
+          ]
+        },
+        {
+          "name": "Pratapgarh",
+          "ids": [
+            681,
+            108133
+          ],
+          "raw_names": [
+            "Pratapgarh",
+            "PRATAPGARH"
+          ]
+        },
+        {
+          "name": "Rajsamand",
+          "ids": [
+            394,
+            108126
+          ],
+          "raw_names": [
+            "Rajsamand",
+            "RAJSAMAND"
+          ]
+        },
+        {
+          "name": "Sawai Madhopur",
+          "ids": [
+            395,
+            108127
+          ],
+          "raw_names": [
+            "Sawai Madhopur",
+            "SAWAI MADHOPUR"
+          ]
+        },
+        {
+          "name": "Sikar",
+          "ids": [
+            396,
+            108128
+          ],
+          "raw_names": [
+            "Sikar",
+            "SIKAR"
+          ]
+        },
+        {
+          "name": "Sirohi",
+          "ids": [
+            397,
+            108129
+          ],
+          "raw_names": [
+            "Sirohi",
+            "SIROHI"
+          ]
+        },
+        {
+          "name": "Tonk",
+          "ids": [
+            398,
+            108130
+          ],
+          "raw_names": [
+            "Tonk",
+            "TONK"
+          ]
+        },
+        {
+          "name": "Udaipur",
+          "ids": [
+            399,
+            108131
+          ],
+          "raw_names": [
+            "Udaipur",
+            "UDAIPUR"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "22",
+      "state": "Tamil Nadu",
+      "districts": [
+        {
+          "name": "Ariyalur",
+          "ids": [
+            133132
+          ],
+          "raw_names": [
+            "Ariyalur"
+          ]
+        },
+        {
+          "name": "Chennai",
+          "ids": [
+            133102
+          ],
+          "raw_names": [
+            "Chennai"
+          ]
+        },
+        {
+          "name": "Coimbatore",
+          "ids": [
+            133112
+          ],
+          "raw_names": [
+            "Coimbatore"
+          ]
+        },
+        {
+          "name": "Cuddalore",
+          "ids": [
+            407,
+            133118
+          ],
+          "raw_names": [
+            "Cuddalore"
+          ]
+        },
+        {
+          "name": "Dharmapuri",
+          "ids": [
+            408,
+            133105
+          ],
+          "raw_names": [
+            "Dharmapuri"
+          ]
+        },
+        {
+          "name": "Dindigul",
+          "ids": [
+            409,
+            133113
+          ],
+          "raw_names": [
+            "Dindigul"
+          ]
+        },
+        {
+          "name": "Erode",
+          "ids": [
+            133110
+          ],
+          "raw_names": [
+            "Erode"
+          ]
+        },
+        {
+          "name": "Kancheepuram",
+          "ids": [
+            133103
+          ],
+          "raw_names": [
+            "Kancheepuram"
+          ]
+        },
+        {
+          "name": "Kanyakumari",
+          "ids": [
+            133130
+          ],
+          "raw_names": [
+            "Kanyakumari"
+          ]
+        },
+        {
+          "name": "Karur",
+          "ids": [
+            133114
+          ],
+          "raw_names": [
+            "Karur"
+          ]
+        },
+        {
+          "name": "Krishnagiri",
+          "ids": [
+            133117
+          ],
+          "raw_names": [
+            "Krishnagiri"
+          ]
+        },
+        {
+          "name": "Madurai",
+          "ids": [
+            416,
+            133124
+          ],
+          "raw_names": [
+            "Madurai"
+          ]
+        },
+        {
+          "name": "Nagapattinam",
+          "ids": [
+            133119
+          ],
+          "raw_names": [
+            "Nagapattinam"
+          ]
+        },
+        {
+          "name": "Namakkal",
+          "ids": [
+            133109
+          ],
+          "raw_names": [
+            "Namakkal"
+          ]
+        },
+        {
+          "name": "Nilgiris",
+          "ids": [
+            133111
+          ],
+          "raw_names": [
+            "Nilgiris"
+          ]
+        },
+        {
+          "name": "Perambalur",
+          "ids": [
+            133116
+          ],
+          "raw_names": [
+            "Perambalur"
+          ]
+        },
+        {
+          "name": "Pudukkottai",
+          "ids": [
+            133122
+          ],
+          "raw_names": [
+            "Pudukkottai"
+          ]
+        },
+        {
+          "name": "Ramanathapuram",
+          "ids": [
+            133127
+          ],
+          "raw_names": [
+            "Ramanathapuram"
+          ]
+        },
+        {
+          "name": "Salem",
+          "ids": [
+            133108
+          ],
+          "raw_names": [
+            "Salem"
+          ]
+        },
+        {
+          "name": "Sivaganga",
+          "ids": [
+            133123
+          ],
+          "raw_names": [
+            "Sivaganga"
+          ]
+        },
+        {
+          "name": "Thanjavur",
+          "ids": [
+            133121
+          ],
+          "raw_names": [
+            "Thanjavur"
+          ]
+        },
+        {
+          "name": "Theni",
+          "ids": [
+            426,
+            133125
+          ],
+          "raw_names": [
+            "Theni"
+          ]
+        },
+        {
+          "name": "Thiruchirapalli",
+          "ids": [
+            427
+          ],
+          "raw_names": [
+            "Thiruchirapalli"
+          ]
+        },
+        {
+          "name": "Thoothukudi (Tuticorin)",
+          "ids": [
+            432
+          ],
+          "raw_names": [
+            "Thoothukudi (Tuticorin)"
+          ]
+        },
+        {
+          "name": "Tiruchirappalli",
+          "ids": [
+            133115
+          ],
+          "raw_names": [
+            "Tiruchirappalli"
+          ]
+        },
+        {
+          "name": "Tirunelveli",
+          "ids": [
+            133129
+          ],
+          "raw_names": [
+            "Tirunelveli"
+          ]
+        },
+        {
+          "name": "Tiruppur",
+          "ids": [
+            133131
+          ],
+          "raw_names": [
+            "Tiruppur"
+          ]
+        },
+        {
+          "name": "Tiruvallur",
+          "ids": [
+            133101
+          ],
+          "raw_names": [
+            "Tiruvallur"
+          ]
+        },
+        {
+          "name": "Tiruvannamalai",
+          "ids": [
+            133106
+          ],
+          "raw_names": [
+            "Tiruvannamalai"
+          ]
+        },
+        {
+          "name": "Tiruvarur",
+          "ids": [
+            133120
+          ],
+          "raw_names": [
+            "Tiruvarur"
+          ]
+        },
+        {
+          "name": "Tuticorin",
+          "ids": [
+            133128
+          ],
+          "raw_names": [
+            "Tuticorin"
+          ]
+        },
+        {
+          "name": "Vellore",
+          "ids": [
+            133104
+          ],
+          "raw_names": [
+            "Vellore"
+          ]
+        },
+        {
+          "name": "Villupuram",
+          "ids": [
+            434
+          ],
+          "raw_names": [
+            "Villupuram"
+          ]
+        },
+        {
+          "name": "Viluppuram",
+          "ids": [
+            133107
+          ],
+          "raw_names": [
+            "Viluppuram"
+          ]
+        },
+        {
+          "name": "Virudhunagar",
+          "ids": [
+            435,
+            133126
+          ],
+          "raw_names": [
+            "Virudhunagar"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "29",
+      "state": "Telangana",
+      "districts": [
+        {
+          "name": "ADILABAD",
+          "ids": [
+            136101
+          ],
+          "raw_names": [
+            "ADILABAD"
+          ]
+        },
+        {
+          "name": "BHADRADRI",
+          "ids": [
+            136102
+          ],
+          "raw_names": [
+            "BHADRADRI"
+          ]
+        },
+        {
+          "name": "BHUPALPALLY",
+          "ids": [
+            136123
+          ],
+          "raw_names": [
+            "BHUPALPALLY"
+          ]
+        },
+        {
+          "name": "HYDERABAD",
+          "ids": [
+            136107
+          ],
+          "raw_names": [
+            "HYDERABAD"
+          ]
+        },
+        {
+          "name": "JAGITYAL",
+          "ids": [
+            136103
+          ],
+          "raw_names": [
+            "JAGITYAL"
+          ]
+        },
+        {
+          "name": "JANGAON",
+          "ids": [
+            136104
+          ],
+          "raw_names": [
+            "JANGAON"
+          ]
+        },
+        {
+          "name": "JOGULAMBA(GADWAL)",
+          "ids": [
+            136106
+          ],
+          "raw_names": [
+            "JOGULAMBA(GADWAL)"
+          ]
+        },
+        {
+          "name": "KAMAREDDY",
+          "ids": [
+            136110
+          ],
+          "raw_names": [
+            "KAMAREDDY"
+          ]
+        },
+        {
+          "name": "KARIMNAGAR",
+          "ids": [
+            136108
+          ],
+          "raw_names": [
+            "KARIMNAGAR"
+          ]
+        },
+        {
+          "name": "Khammam",
+          "ids": [
+            636,
+            136109
+          ],
+          "raw_names": [
+            "Khammam",
+            "KHAMMAM"
+          ]
+        },
+        {
+          "name": "KUMURAM BHEEM",
+          "ids": [
+            136111
+          ],
+          "raw_names": [
+            "KUMURAM BHEEM"
+          ]
+        },
+        {
+          "name": "MAHABUBABAD",
+          "ids": [
+            136105
+          ],
+          "raw_names": [
+            "MAHABUBABAD"
+          ]
+        },
+        {
+          "name": "MAHBUBNAGAR",
+          "ids": [
+            136112
+          ],
+          "raw_names": [
+            "MAHBUBNAGAR"
+          ]
+        },
+        {
+          "name": "MANCHERIAL",
+          "ids": [
+            136115
+          ],
+          "raw_names": [
+            "MANCHERIAL"
+          ]
+        },
+        {
+          "name": "MEDAK",
+          "ids": [
+            136113
+          ],
+          "raw_names": [
+            "MEDAK"
+          ]
+        },
+        {
+          "name": "MEDCHAL",
+          "ids": [
+            136117
+          ],
+          "raw_names": [
+            "MEDCHAL"
+          ]
+        },
+        {
+          "name": "MULUGU",
+          "ids": [
+            136119
+          ],
+          "raw_names": [
+            "MULUGU"
+          ]
+        },
+        {
+          "name": "NAGARKURNOOL",
+          "ids": [
+            136120
+          ],
+          "raw_names": [
+            "NAGARKURNOOL"
+          ]
+        },
+        {
+          "name": "NALGONDA",
+          "ids": [
+            136114
+          ],
+          "raw_names": [
+            "NALGONDA"
+          ]
+        },
+        {
+          "name": "NARAYANPET",
+          "ids": [
+            136121
+          ],
+          "raw_names": [
+            "NARAYANPET"
+          ]
+        },
+        {
+          "name": "NIRMAL",
+          "ids": [
+            136124
+          ],
+          "raw_names": [
+            "NIRMAL"
+          ]
+        },
+        {
+          "name": "NIZAMABAD",
+          "ids": [
+            136116
+          ],
+          "raw_names": [
+            "NIZAMABAD"
+          ]
+        },
+        {
+          "name": "PEDDAPALLY",
+          "ids": [
+            136125
+          ],
+          "raw_names": [
+            "PEDDAPALLY"
+          ]
+        },
+        {
+          "name": "RANGA REDDY",
+          "ids": [
+            136118
+          ],
+          "raw_names": [
+            "RANGA REDDY"
+          ]
+        },
+        {
+          "name": "Rangareddy",
+          "ids": [
+            631
+          ],
+          "raw_names": [
+            "Rangareddy"
+          ]
+        },
+        {
+          "name": "SANGA REDDY",
+          "ids": [
+            136126
+          ],
+          "raw_names": [
+            "SANGA REDDY"
+          ]
+        },
+        {
+          "name": "SIDDIPET",
+          "ids": [
+            136127
+          ],
+          "raw_names": [
+            "SIDDIPET"
+          ]
+        },
+        {
+          "name": "SIRCILLA",
+          "ids": [
+            136128
+          ],
+          "raw_names": [
+            "SIRCILLA"
+          ]
+        },
+        {
+          "name": "SURYAPET",
+          "ids": [
+            136129
+          ],
+          "raw_names": [
+            "SURYAPET"
+          ]
+        },
+        {
+          "name": "VIKARABAD",
+          "ids": [
+            136130
+          ],
+          "raw_names": [
+            "VIKARABAD"
+          ]
+        },
+        {
+          "name": "WANAPARTHY",
+          "ids": [
+            136131
+          ],
+          "raw_names": [
+            "WANAPARTHY"
+          ]
+        },
+        {
+          "name": "WARANGAL RURAL",
+          "ids": [
+            136122
+          ],
+          "raw_names": [
+            "WARANGAL RURAL"
+          ]
+        },
+        {
+          "name": "WARANGAL URBAN",
+          "ids": [
+            136132
+          ],
+          "raw_names": [
+            "WARANGAL URBAN"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "23",
+      "state": "Tripura",
+      "districts": [
+        {
+          "name": "DHALAI",
+          "ids": [
+            116101
+          ],
+          "raw_names": [
+            "DHALAI"
+          ]
+        },
+        {
+          "name": "Khowai",
+          "ids": [
+            655
+          ],
+          "raw_names": [
+            "Khowai"
+          ]
+        },
+        {
+          "name": "NORTH TRIPURA",
+          "ids": [
+            116102
+          ],
+          "raw_names": [
+            "NORTH TRIPURA"
+          ]
+        },
+        {
+          "name": "SOUTH TRIPURA",
+          "ids": [
+            116103
+          ],
+          "raw_names": [
+            "SOUTH TRIPURA"
+          ]
+        },
+        {
+          "name": "WEST TRIPURA",
+          "ids": [
+            116104
+          ],
+          "raw_names": [
+            "WEST TRIPURA"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "24",
+      "state": "Uttar Pradesh",
+      "districts": [
+        {
+          "name": "AGRA",
+          "ids": [
+            109101
+          ],
+          "raw_names": [
+            "AGRA"
+          ]
+        },
+        {
+          "name": "ALIGARH",
+          "ids": [
+            109102
+          ],
+          "raw_names": [
+            "ALIGARH"
+          ]
+        },
+        {
+          "name": "Allahabad",
+          "ids": [
+            240001
+          ],
+          "raw_names": [
+            "Allahabad"
+          ]
+        },
+        {
+          "name": "AMBEDKAR NAGAR",
+          "ids": [
+            109104
+          ],
+          "raw_names": [
+            "AMBEDKAR NAGAR"
+          ]
+        },
+        {
+          "name": "Auraiya",
+          "ids": [
+            444,
+            109105
+          ],
+          "raw_names": [
+            "Auraiya",
+            "AURAIYA"
+          ]
+        },
+        {
+          "name": "Ayodhya",
+          "ids": [
+            109123
+          ],
+          "raw_names": [
+            "Ayodhya"
+          ]
+        },
+        {
+          "name": "AZAMGARH",
+          "ids": [
+            109106
+          ],
+          "raw_names": [
+            "AZAMGARH"
+          ]
+        },
+        {
+          "name": "BAGHPAT",
+          "ids": [
+            109107
+          ],
+          "raw_names": [
+            "BAGHPAT"
+          ]
+        },
+        {
+          "name": "BAHRAICH",
+          "ids": [
+            109108
+          ],
+          "raw_names": [
+            "BAHRAICH"
+          ]
+        },
+        {
+          "name": "BALLIA",
+          "ids": [
+            109109
+          ],
+          "raw_names": [
+            "BALLIA"
+          ]
+        },
+        {
+          "name": "Balrampur",
+          "ids": [
+            449,
+            109110
+          ],
+          "raw_names": [
+            "Balrampur",
+            "BALRAMPUR"
+          ]
+        },
+        {
+          "name": "BANDA",
+          "ids": [
+            109111
+          ],
+          "raw_names": [
+            "BANDA"
+          ]
+        },
+        {
+          "name": "BARABANKI",
+          "ids": [
+            109112
+          ],
+          "raw_names": [
+            "BARABANKI"
+          ]
+        },
+        {
+          "name": "BAREILLY",
+          "ids": [
+            109113
+          ],
+          "raw_names": [
+            "BAREILLY"
+          ]
+        },
+        {
+          "name": "BASTI",
+          "ids": [
+            109114
+          ],
+          "raw_names": [
+            "BASTI"
+          ]
+        },
+        {
+          "name": "Bhadohi",
+          "ids": [
+            240038
+          ],
+          "raw_names": [
+            "Bhadohi"
+          ]
+        },
+        {
+          "name": "BIJNOR",
+          "ids": [
+            109115
+          ],
+          "raw_names": [
+            "BIJNOR"
+          ]
+        },
+        {
+          "name": "BUDAUN",
+          "ids": [
+            109116
+          ],
+          "raw_names": [
+            "BUDAUN"
+          ]
+        },
+        {
+          "name": "Buland Shahar",
+          "ids": [
+            109117
+          ],
+          "raw_names": [
+            "Buland Shahar"
+          ]
+        },
+        {
+          "name": "CHANDAULI",
+          "ids": [
+            109118
+          ],
+          "raw_names": [
+            "CHANDAULI"
+          ]
+        },
+        {
+          "name": "CHITRAKOOT",
+          "ids": [
+            109119
+          ],
+          "raw_names": [
+            "CHITRAKOOT"
+          ]
+        },
+        {
+          "name": "DEORIA",
+          "ids": [
+            109120
+          ],
+          "raw_names": [
+            "DEORIA"
+          ]
+        },
+        {
+          "name": "ETAH",
+          "ids": [
+            109121
+          ],
+          "raw_names": [
+            "ETAH"
+          ]
+        },
+        {
+          "name": "ETAWAH",
+          "ids": [
+            109122
+          ],
+          "raw_names": [
+            "ETAWAH"
+          ]
+        },
+        {
+          "name": "FARRUKHABAD",
+          "ids": [
+            109124
+          ],
+          "raw_names": [
+            "FARRUKHABAD"
+          ]
+        },
+        {
+          "name": "FATEHPUR",
+          "ids": [
+            109125
+          ],
+          "raw_names": [
+            "FATEHPUR"
+          ]
+        },
+        {
+          "name": "FIROZABAD",
+          "ids": [
+            109126
+          ],
+          "raw_names": [
+            "FIROZABAD"
+          ]
+        },
+        {
+          "name": "G.B. Nagar",
+          "ids": [
+            109127
+          ],
+          "raw_names": [
+            "G.B. Nagar"
+          ]
+        },
+        {
+          "name": "Gautam Buddha Nagar",
+          "ids": [
+            466
+          ],
+          "raw_names": [
+            "Gautam Buddha Nagar"
+          ]
+        },
+        {
+          "name": "GHAZIABAD",
+          "ids": [
+            109128
+          ],
+          "raw_names": [
+            "GHAZIABAD"
+          ]
+        },
+        {
+          "name": "GHAZIPUR",
+          "ids": [
+            109129
+          ],
+          "raw_names": [
+            "GHAZIPUR"
+          ]
+        },
+        {
+          "name": "GONDA",
+          "ids": [
+            109130
+          ],
+          "raw_names": [
+            "GONDA"
+          ]
+        },
+        {
+          "name": "GORAKHPUR",
+          "ids": [
+            109131
+          ],
+          "raw_names": [
+            "GORAKHPUR"
+          ]
+        },
+        {
+          "name": "HAMIRPUR",
+          "ids": [
+            109132
+          ],
+          "raw_names": [
+            "HAMIRPUR"
+          ]
+        },
+        {
+          "name": "HARDOI",
+          "ids": [
+            109133
+          ],
+          "raw_names": [
+            "HARDOI"
+          ]
+        },
+        {
+          "name": "HATHRAS",
+          "ids": [
+            109134
+          ],
+          "raw_names": [
+            "HATHRAS"
+          ]
+        },
+        {
+          "name": "JALAUN",
+          "ids": [
+            109135
+          ],
+          "raw_names": [
+            "JALAUN"
+          ]
+        },
+        {
+          "name": "JAUNPUR",
+          "ids": [
+            109136
+          ],
+          "raw_names": [
+            "JAUNPUR"
+          ]
+        },
+        {
+          "name": "JHANSI",
+          "ids": [
+            109137
+          ],
+          "raw_names": [
+            "JHANSI"
+          ]
+        },
+        {
+          "name": "JYOTIBA PHULE NAGAR",
+          "ids": [
+            109138
+          ],
+          "raw_names": [
+            "JYOTIBA PHULE NAGAR"
+          ]
+        },
+        {
+          "name": "KANNAUJ",
+          "ids": [
+            109139
+          ],
+          "raw_names": [
+            "KANNAUJ"
+          ]
+        },
+        {
+          "name": "KANPUR DEHAT",
+          "ids": [
+            109140
+          ],
+          "raw_names": [
+            "KANPUR DEHAT"
+          ]
+        },
+        {
+          "name": "KANPUR NAGAR",
+          "ids": [
+            109141
+          ],
+          "raw_names": [
+            "KANPUR NAGAR"
+          ]
+        },
+        {
+          "name": "KAUSHAMBI",
+          "ids": [
+            109142
+          ],
+          "raw_names": [
+            "KAUSHAMBI"
+          ]
+        },
+        {
+          "name": "KHERI",
+          "ids": [
+            109143
+          ],
+          "raw_names": [
+            "KHERI"
+          ]
+        },
+        {
+          "name": "KUSHINAGAR",
+          "ids": [
+            109144
+          ],
+          "raw_names": [
+            "KUSHINAGAR"
+          ]
+        },
+        {
+          "name": "LALITPUR",
+          "ids": [
+            109145
+          ],
+          "raw_names": [
+            "LALITPUR"
+          ]
+        },
+        {
+          "name": "LUCKNOW",
+          "ids": [
+            109146
+          ],
+          "raw_names": [
+            "LUCKNOW"
+          ]
+        },
+        {
+          "name": "Maharajganj",
+          "ids": [
+            109148
+          ],
+          "raw_names": [
+            "Maharajganj"
+          ]
+        },
+        {
+          "name": "MAHOBA",
+          "ids": [
+            109147
+          ],
+          "raw_names": [
+            "MAHOBA"
+          ]
+        },
+        {
+          "name": "MAINPURI",
+          "ids": [
+            109149
+          ],
+          "raw_names": [
+            "MAINPURI"
+          ]
+        },
+        {
+          "name": "MATHURA",
+          "ids": [
+            109150
+          ],
+          "raw_names": [
+            "MATHURA"
+          ]
+        },
+        {
+          "name": "MAU",
+          "ids": [
+            109151
+          ],
+          "raw_names": [
+            "MAU"
+          ]
+        },
+        {
+          "name": "MEERUT",
+          "ids": [
+            109152
+          ],
+          "raw_names": [
+            "MEERUT"
+          ]
+        },
+        {
+          "name": "MIRZAPUR",
+          "ids": [
+            109153
+          ],
+          "raw_names": [
+            "MIRZAPUR"
+          ]
+        },
+        {
+          "name": "MORADABAD",
+          "ids": [
+            109154
+          ],
+          "raw_names": [
+            "MORADABAD"
+          ]
+        },
+        {
+          "name": "MUZAFFARNAGAR",
+          "ids": [
+            109155
+          ],
+          "raw_names": [
+            "MUZAFFARNAGAR"
+          ]
+        },
+        {
+          "name": "PILIBHIT",
+          "ids": [
+            109156
+          ],
+          "raw_names": [
+            "PILIBHIT"
+          ]
+        },
+        {
+          "name": "Pratapgarh",
+          "ids": [
+            496,
+            109157
+          ],
+          "raw_names": [
+            "Pratapgarh",
+            "PRATAPGARH"
+          ]
+        },
+        {
+          "name": "PRAYGRAJ",
+          "ids": [
+            109103
+          ],
+          "raw_names": [
+            "PRAYGRAJ"
+          ]
+        },
+        {
+          "name": "Raibareli",
+          "ids": [
+            109158
+          ],
+          "raw_names": [
+            "Raibareli"
+          ]
+        },
+        {
+          "name": "RAMPUR",
+          "ids": [
+            109159
+          ],
+          "raw_names": [
+            "RAMPUR"
+          ]
+        },
+        {
+          "name": "SAHARANPUR",
+          "ids": [
+            109160
+          ],
+          "raw_names": [
+            "SAHARANPUR"
+          ]
+        },
+        {
+          "name": "SANT KABIR NAGAR",
+          "ids": [
+            109161
+          ],
+          "raw_names": [
+            "SANT KABIR NAGAR"
+          ]
+        },
+        {
+          "name": "SANT RAVIDAS NAGAR",
+          "ids": [
+            109162
+          ],
+          "raw_names": [
+            "SANT RAVIDAS NAGAR"
+          ]
+        },
+        {
+          "name": "Shahjhanpur",
+          "ids": [
+            109163
+          ],
+          "raw_names": [
+            "Shahjhanpur"
+          ]
+        },
+        {
+          "name": "SHRAWASTI",
+          "ids": [
+            109164
+          ],
+          "raw_names": [
+            "SHRAWASTI"
+          ]
+        },
+        {
+          "name": "SIDDHARTHNAGAR",
+          "ids": [
+            109165
+          ],
+          "raw_names": [
+            "SIDDHARTHNAGAR"
+          ]
+        },
+        {
+          "name": "SITAPUR",
+          "ids": [
+            109166
+          ],
+          "raw_names": [
+            "SITAPUR"
+          ]
+        },
+        {
+          "name": "SONBHADRA",
+          "ids": [
+            109167
+          ],
+          "raw_names": [
+            "SONBHADRA"
+          ]
+        },
+        {
+          "name": "SULTANPUR",
+          "ids": [
+            109168
+          ],
+          "raw_names": [
+            "SULTANPUR"
+          ]
+        },
+        {
+          "name": "UNNAO",
+          "ids": [
+            109169
+          ],
+          "raw_names": [
+            "UNNAO"
+          ]
+        },
+        {
+          "name": "VARANASI",
+          "ids": [
+            109170
+          ],
+          "raw_names": [
+            "VARANASI"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "28",
+      "state": "Uttarakhand",
+      "districts": [
+        {
+          "name": "Champawat",
+          "ids": [
+            105110
+          ],
+          "raw_names": [
+            "Champawat"
+          ]
+        },
+        {
+          "name": "Dehradun",
+          "ids": [
+            105105
+          ],
+          "raw_names": [
+            "Dehradun"
+          ]
+        },
+        {
+          "name": "Haridwar",
+          "ids": [
+            105113
+          ],
+          "raw_names": [
+            "Haridwar"
+          ]
+        },
+        {
+          "name": "Nainital",
+          "ids": [
+            105111
+          ],
+          "raw_names": [
+            "Nainital"
+          ]
+        },
+        {
+          "name": "UDHAM SINGH NAGAR",
+          "ids": [
+            105112
+          ],
+          "raw_names": [
+            "UDHAM SINGH NAGAR"
+          ]
+        }
+      ]
+    },
+    {
+      "state_code": "25",
+      "state": "West Bengal",
+      "districts": [
+        {
+          "name": "ALIPURDUAR",
+          "ids": [
+            119120
+          ],
+          "raw_names": [
+            "ALIPURDUAR"
+          ]
+        },
+        {
+          "name": "Bankura",
+          "ids": [
+            510,
+            119106
+          ],
+          "raw_names": [
+            "Bankura",
+            "BANKURA"
+          ]
+        },
+        {
+          "name": "BARDDHAMAN",
+          "ids": [
+            119113
+          ],
+          "raw_names": [
+            "BARDDHAMAN"
+          ]
+        },
+        {
+          "name": "Birbhum",
+          "ids": [
+            512,
+            119112
+          ],
+          "raw_names": [
+            "Birbhum",
+            "BIRBHUM"
+          ]
+        },
+        {
+          "name": "Calcutta",
+          "ids": [
+            119118
+          ],
+          "raw_names": [
+            "Calcutta"
+          ]
+        },
+        {
+          "name": "COOCH BEHAR",
+          "ids": [
+            119103
+          ],
+          "raw_names": [
+            "COOCH BEHAR"
+          ]
+        },
+        {
+          "name": "DAKSHIN DINAJPUR",
+          "ids": [
+            119010
+          ],
+          "raw_names": [
+            "DAKSHIN DINAJPUR"
+          ]
+        },
+        {
+          "name": "DARJILING",
+          "ids": [
+            119101
+          ],
+          "raw_names": [
+            "DARJILING"
+          ]
+        },
+        {
+          "name": "East Medinipur",
+          "ids": [
+            119119
+          ],
+          "raw_names": [
+            "East Medinipur"
+          ]
+        },
+        {
+          "name": "Hooghly",
+          "ids": [
+            516
+          ],
+          "raw_names": [
+            "Hooghly"
+          ]
+        },
+        {
+          "name": "HOWRAH",
+          "ids": [
+            119116
+          ],
+          "raw_names": [
+            "HOWRAH"
+          ]
+        },
+        {
+          "name": "HUGLI",
+          "ids": [
+            119108
+          ],
+          "raw_names": [
+            "HUGLI"
+          ]
+        },
+        {
+          "name": "JALPAIGURI",
+          "ids": [
+            119109
+          ],
+          "raw_names": [
+            "JALPAIGURI"
+          ]
+        },
+        {
+          "name": "JHARGRAM",
+          "ids": [
+            240039
+          ],
+          "raw_names": [
+            "JHARGRAM"
+          ]
+        },
+        {
+          "name": "KOLKATA",
+          "ids": [
+            119018
+          ],
+          "raw_names": [
+            "KOLKATA"
+          ]
+        },
+        {
+          "name": "MALDAH",
+          "ids": [
+            119104
+          ],
+          "raw_names": [
+            "MALDAH"
+          ]
+        },
+        {
+          "name": "Mednipur",
+          "ids": [
+            521
+          ],
+          "raw_names": [
+            "Mednipur"
+          ]
+        },
+        {
+          "name": "MURSHIDABAD",
+          "ids": [
+            119111
+          ],
+          "raw_names": [
+            "MURSHIDABAD"
+          ]
+        },
+        {
+          "name": "Nadia",
+          "ids": [
+            523,
+            119107
+          ],
+          "raw_names": [
+            "Nadia",
+            "NADIA"
+          ]
+        },
+        {
+          "name": "North 24 Parganas",
+          "ids": [
+            524,
+            119114
+          ],
+          "raw_names": [
+            "North 24 Parganas",
+            "NORTH 24 PARGANAS"
+          ]
+        },
+        {
+          "name": "NORTH DINAJPUR",
+          "ids": [
+            119102
+          ],
+          "raw_names": [
+            "NORTH DINAJPUR"
+          ]
+        },
+        {
+          "name": "PASCHIM BARDHAMAN",
+          "ids": [
+            240040
+          ],
+          "raw_names": [
+            "PASCHIM BARDHAMAN"
+          ]
+        },
+        {
+          "name": "PURBA BARDHAMAN",
+          "ids": [
+            240041
+          ],
+          "raw_names": [
+            "PURBA BARDHAMAN"
+          ]
+        },
+        {
+          "name": "PURULIYA",
+          "ids": [
+            119105
+          ],
+          "raw_names": [
+            "PURULIYA"
+          ]
+        },
+        {
+          "name": "South 24 Parganas",
+          "ids": [
+            526,
+            119117
+          ],
+          "raw_names": [
+            "South 24 Parganas",
+            "SOUTH 24 PARGANAS"
+          ]
+        },
+        {
+          "name": "South Dinajpur",
+          "ids": [
+            119110
+          ],
+          "raw_names": [
+            "South Dinajpur"
+          ]
+        },
+        {
+          "name": "UTTAR DINAJPUR",
+          "ids": [
+            119002
+          ],
+          "raw_names": [
+            "UTTAR DINAJPUR"
+          ]
+        },
+        {
+          "name": "West Medinipur",
+          "ids": [
+            119115
+          ],
+          "raw_names": [
+            "West Medinipur"
+          ]
+        }
+      ]
+    }
+  ]
+}

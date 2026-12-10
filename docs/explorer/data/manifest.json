@@ -1,0 +1,190 @@
+{
+  "version": 1,
+  "india_outline_file": "data/india_outline.geojson",
+  "basins_file": "data/basins.geojson",
+  "states_file": "data/states.geojson",
+  "datasets": [
+    {
+      "id": "reservoir",
+      "label": "Reservoir Storage",
+      "short_label": "Reservoir Storage",
+      "unit_singular": "dam",
+      "unit_plural": "dams",
+      "data_file": "data/reservoir.json",
+      "count": 178,
+      "accent": "#0284c7",
+      "id_field": "id",
+      "python_fn": "wris.reservoir",
+      "id_kwarg": null,
+      "default_start": 2020,
+      "default_end": 2025,
+      "categoryField": "has_wris_history",
+      "categoryLabel": "Record Length",
+      "marker_radius": 5.2,
+      "categories": [
+        {
+          "value": true,
+          "label": "Long-term (1991\u2013present)",
+          "color": "#0284c7"
+        },
+        {
+          "value": false,
+          "label": "Recent (2024\u2013present)",
+          "color": "#d97706"
+        }
+      ],
+      "detail_fields": [
+        {
+          "key": "state",
+          "label": "State"
+        },
+        {
+          "key": "district",
+          "label": "District"
+        },
+        {
+          "key": "basin",
+          "label": "Basin"
+        },
+        {
+          "key": "sub_basin",
+          "label": "Sub-basin"
+        },
+        {
+          "key": "frl_m",
+          "label": "FRL",
+          "suffix": " m"
+        },
+        {
+          "key": "live_cap_bcm",
+          "label": "Live Capacity",
+          "suffix": " BCM"
+        },
+        {
+          "key": "wris_min_date",
+          "label": "History From"
+        },
+        {
+          "key": "wris_max_date",
+          "label": "Latest Record"
+        }
+      ]
+    },
+    {
+      "id": "reservoir_operations",
+      "label": "Reservoir Operations",
+      "short_label": "Reservoir Operations",
+      "unit_singular": "dam",
+      "unit_plural": "dams",
+      "data_file": "data/reservoir_operations.json",
+      "count": 145,
+      "accent": "#ea580c",
+      "id_field": "id",
+      "python_fn": "wris.reservoir_operations",
+      "id_kwarg": "station_code",
+      "default_start": 2024,
+      "default_end": 2025,
+      "categoryField": null,
+      "categoryLabel": null,
+      "marker_radius": 5.0,
+      "categories": [],
+      "detail_fields": [
+        {
+          "key": "state",
+          "label": "State"
+        },
+        {
+          "key": "district",
+          "label": "District"
+        },
+        {
+          "key": "basin",
+          "label": "Basin"
+        },
+        {
+          "key": "river",
+          "label": "River"
+        },
+        {
+          "key": "frl_m",
+          "label": "FRL",
+          "suffix": " m"
+        },
+        {
+          "key": "mwl_m",
+          "label": "MWL",
+          "suffix": " m"
+        }
+      ]
+    },
+    {
+      "id": "groundwater",
+      "label": "Groundwater",
+      "short_label": "Groundwater",
+      "unit_singular": "well",
+      "unit_plural": "wells",
+      "data_file": "data/groundwater.json",
+      "count": 53287,
+      "accent": "#0d9488",
+      "id_field": "id",
+      "python_fn": "wris.groundwater",
+      "id_kwarg": "station",
+      "default_start": 2023,
+      "default_end": 2023,
+      "categoryField": "mode",
+      "categoryLabel": "Mode",
+      "marker_radius": 4.0,
+      "categories": [
+        {
+          "value": "Manual",
+          "label": "Manual",
+          "color": "#0d9488"
+        },
+        {
+          "value": "Telemetric",
+          "label": "Telemetric",
+          "color": "#ea580c"
+        }
+      ],
+      "detail_fields": [
+        {
+          "key": "state",
+          "label": "State"
+        },
+        {
+          "key": "district",
+          "label": "District"
+        },
+        {
+          "key": "basin",
+          "label": "Basin"
+        },
+        {
+          "key": "sub_basin",
+          "label": "Sub-basin"
+        },
+        {
+          "key": "agency",
+          "label": "Agency"
+        },
+        {
+          "key": "mode",
+          "label": "Mode"
+        },
+        {
+          "key": "well_type",
+          "label": "Well Type"
+        },
+        {
+          "key": "well_depth_m",
+          "label": "Well Depth",
+          "suffix": " m"
+        },
+        {
+          "key": "aquifer_type",
+          "label": "Aquifer"
+        }
+      ]
+    }
+  ]
+}

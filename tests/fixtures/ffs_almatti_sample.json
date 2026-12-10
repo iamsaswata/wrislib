@@ -1,0 +1,407 @@
+[
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-05T08:00:00",
+      "datatypeCode": "FOL",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 36.0,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.192.239.38, 100.64.241.23",
+    "datatypeCode": "FOL",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-05T08:00:00",
+      "datatypeCode": "HZS",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 513.57,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.200.116.81, 100.64.241.23",
+    "datatypeCode": "HZS",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-05T08:00:00",
+      "datatypeCode": "FIN",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 0.0,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.192.239.38, 100.64.241.23",
+    "datatypeCode": "FIN",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-05T08:00:00",
+      "datatypeCode": "STR",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 958.92,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.192.239.38, 100.64.241.23",
+    "datatypeCode": "STR",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-05T08:00:00",
+      "datatypeCode": "HHS",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 513.57,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.200.116.81, 100.64.241.23",
+    "datatypeCode": "HHS",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-05T13:00:00",
+      "datatypeCode": "HHS",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 513.57,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.200.116.81, 100.64.241.23",
+    "datatypeCode": "HHS",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-05T13:00:00",
+      "datatypeCode": "HZS",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 513.57,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.200.116.81, 100.64.241.23",
+    "datatypeCode": "HZS",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-05T18:00:00",
+      "datatypeCode": "HHS",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 513.57,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.200.116.81, 100.64.241.23",
+    "datatypeCode": "HHS",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-05T18:00:00",
+      "datatypeCode": "HZS",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 513.57,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.200.116.81, 100.64.241.23",
+    "datatypeCode": "HZS",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-06T08:00:00",
+      "datatypeCode": "HHS",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 513.56,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.192.236.223, 100.64.241.23",
+    "datatypeCode": "HHS",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-06T08:00:00",
+      "datatypeCode": "FOL",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 24.0,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.192.236.223, 100.64.241.23",
+    "datatypeCode": "FOL",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-06T08:00:00",
+      "datatypeCode": "FIN",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 0.0,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.192.236.223, 100.64.241.23",
+    "datatypeCode": "FIN",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-06T08:00:00",
+      "datatypeCode": "HZS",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 513.56,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.192.236.223, 100.64.241.23",
+    "datatypeCode": "HZS",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-06T08:00:00",
+      "datatypeCode": "STR",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 956.85,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.192.236.223, 100.64.241.23",
+    "datatypeCode": "STR",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-06T13:00:00",
+      "datatypeCode": "HZS",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 513.56,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.192.236.223, 100.64.241.23",
+    "datatypeCode": "HZS",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-06T13:00:00",
+      "datatypeCode": "HHS",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 513.56,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.192.236.223, 100.64.241.23",
+    "datatypeCode": "HHS",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-06T18:00:00",
+      "datatypeCode": "HZS",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 513.56,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.192.236.223, 100.64.241.23",
+    "datatypeCode": "HZS",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-06T18:00:00",
+      "datatypeCode": "HHS",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 513.56,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.192.236.223, 100.64.241.23",
+    "datatypeCode": "HHS",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-07T08:00:00",
+      "datatypeCode": "STR",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 954.81,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.192.236.223, 100.64.241.23",
+    "datatypeCode": "STR",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-07T08:00:00",
+      "datatypeCode": "FIN",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 0.0,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.192.236.223, 100.64.241.23",
+    "datatypeCode": "FIN",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-07T08:00:00",
+      "datatypeCode": "FOL",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 24.0,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.192.236.223, 100.64.241.23",
+    "datatypeCode": "FOL",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-07T08:00:00",
+      "datatypeCode": "HHS",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 513.55,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.200.119.8, 100.64.241.23",
+    "datatypeCode": "HHS",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-07T08:00:00",
+      "datatypeCode": "HZS",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 513.55,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.200.119.8, 100.64.241.23",
+    "datatypeCode": "HZS",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-07T13:00:00",
+      "datatypeCode": "HZS",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 513.55,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.200.119.8, 100.64.241.23",
+    "datatypeCode": "HZS",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-07T13:00:00",
+      "datatypeCode": "HHS",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 513.55,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.200.119.8, 100.64.241.23",
+    "datatypeCode": "HHS",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-07T18:00:00",
+      "datatypeCode": "HZS",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 513.55,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.200.119.8, 100.64.241.23",
+    "datatypeCode": "HZS",
+    "stationCode": "001-LKDHYD"
+  },
+  {
+    "@class": "com.eptisa.dto.SimpleNewEntryDataDto",
+    "id": {
+      "dataTime": "2026-12-07T18:00:00",
+      "datatypeCode": "HHS",
+      "stationCode": "001-LKDHYD"
+    },
+    "dataValidatedValue": null,
+    "dataValue": 513.55,
+    "userId": null,
+    "dataReceptionDate": null,
+    "clientIpAddress": "117.200.119.8, 100.64.241.23",
+    "datatypeCode": "HHS",
+    "stationCode": "001-LKDHYD"
+  }
+]

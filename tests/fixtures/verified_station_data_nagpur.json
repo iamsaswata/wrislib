@@ -1,0 +1,153 @@
+{
+  "statusCode": 200,
+  "message": "Data fetched successfully",
+  "data": [
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-01T00:00:00",
+      "dataValue": -4.68,
+      "unitCode": "m"
+    },
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-01T06:00:00",
+      "dataValue": -4.68,
+      "unitCode": "m"
+    },
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-01T12:00:00",
+      "dataValue": -4.71,
+      "unitCode": "m"
+    },
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-01T18:00:00",
+      "dataValue": -4.69,
+      "unitCode": "m"
+    },
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-02T00:00:00",
+      "dataValue": -4.71,
+      "unitCode": "m"
+    },
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-02T06:00:00",
+      "dataValue": -4.7,
+      "unitCode": "m"
+    },
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-02T12:00:00",
+      "dataValue": -4.72,
+      "unitCode": "m"
+    },
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-02T18:00:00",
+      "dataValue": -4.7,
+      "unitCode": "m"
+    },
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-03T00:00:00",
+      "dataValue": -4.73,
+      "unitCode": "m"
+    },
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-03T06:00:00",
+      "dataValue": -4.72,
+      "unitCode": "m"
+    },
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-03T12:00:00",
+      "dataValue": -4.74,
+      "unitCode": "m"
+    },
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-03T18:00:00",
+      "dataValue": -4.72,
+      "unitCode": "m"
+    },
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-04T00:00:00",
+      "dataValue": -4.75,
+      "unitCode": "m"
+    },
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-04T06:00:00",
+      "dataValue": -4.75,
+      "unitCode": "m"
+    },
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-04T12:00:00",
+      "dataValue": -4.77,
+      "unitCode": "m"
+    },
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-04T18:00:00",
+      "dataValue": -4.75,
+      "unitCode": "m"
+    },
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-05T00:00:00",
+      "dataValue": -4.77,
+      "unitCode": "m"
+    },
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-05T06:00:00",
+      "dataValue": -4.76,
+      "unitCode": "m"
+    },
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-05T12:00:00",
+      "dataValue": -4.78,
+      "unitCode": "m"
+    },
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-05T18:00:00",
+      "dataValue": -4.75,
+      "unitCode": "m"
+    },
+    {
+      "datatypeCode": "GGZ",
+      "datatypeDescription": "GPRS-Water Level",
+      "dataTime": "2024-01-06T00:00:00",
+      "dataValue": -4.78,
+      "unitCode": "m"
+    }
+  ]
+}

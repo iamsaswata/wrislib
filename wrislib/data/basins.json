@@ -1,0 +1,327 @@
+{
+  "version": 1,
+  "source": "indiawris_adminboundaries",
+  "basin_count": 25,
+  "sub_basin_count": 99,
+  "basins": [
+    {
+      "basin_code": "19",
+      "basin": "Area of Inland drainage in Rajasthan",
+      "basin_wris": "Area of Inland drainage in Rajasthan Basin",
+      "sub_basins": [
+        "Area of Inland drainage in Rajasthan"
+      ],
+      "aliases": []
+    },
+    {
+      "basin_code": "21",
+      "basin": "Area of North Ladakh not draining into Indus",
+      "basin_wris": "Area of North Ladakh not draining into Indus Basin",
+      "sub_basins": [
+        "Shaksgam",
+        "Sulmar"
+      ],
+      "aliases": []
+    },
+    {
+      "basin_code": "2C",
+      "basin": "Barak and Others",
+      "basin_wris": "Barak and Others Basin",
+      "sub_basins": [
+        "Barak",
+        "Kynchiang and other south flowing rivers",
+        "Naoch chara and others"
+      ],
+      "aliases": [
+        "Barak"
+      ]
+    },
+    {
+      "basin_code": "07",
+      "basin": "Brahmani and Baitarni",
+      "basin_wris": "Brahmani and Baitarni Basin",
+      "sub_basins": [
+        "Baitarni",
+        "Brahmani"
+      ],
+      "aliases": [
+        "Brahmani and Baitarani"
+      ]
+    },
+    {
+      "basin_code": "2B",
+      "basin": "Brahmaputra",
+      "basin_wris": "Brahamaputra Basin",
+      "sub_basins": [
+        "Brahmaputra Lower",
+        "Brahmaputra Upper"
+      ],
+      "aliases": [
+        "Brahamaputra"
+      ]
+    },
+    {
+      "basin_code": "05",
+      "basin": "Cauvery",
+      "basin_wris": "Cauvery Basin",
+      "sub_basins": [
+        "Cauvery Lower",
+        "Cauvery Middle",
+        "Cauvery Upper"
+      ],
+      "aliases": [
+        "Kaveri"
+      ]
+    },
+    {
+      "basin_code": "22",
+      "basin": "Drainage area of Andaman & Nicobar Islands",
+      "basin_wris": "Drainage area of Andaman & Nicobar Islands",
+      "sub_basins": [
+        "Drainage area of Andaman & Nicobar Islands"
+      ],
+      "aliases": []
+    },
+    {
+      "basin_code": "23",
+      "basin": "Drainage area of Lakshadweep Islands",
+      "basin_wris": "Drainage area of Lakshadweep Islands",
+      "sub_basins": [
+        "Drainage area of Lakshadweep Islands"
+      ],
+      "aliases": []
+    },
+    {
+      "basin_code": "16",
+      "basin": "East flowing rivers between Mahanadi and Pennar",
+      "basin_wris": "East flowing rivers between Mahanadi and Pennar Basin",
+      "sub_basins": [
+        "East flowing rivers between Godavari and krishna",
+        "East flowing rivers between krishna and Pennar",
+        "Nagvati and other",
+        "Vamsadhara and other"
+      ],
+      "aliases": []
+    },
+    {
+      "basin_code": "17",
+      "basin": "East flowing rivers between Pennar and Kanyakumari",
+      "basin_wris": "East flowing rivers between Pennar and Kanyakumari Basin",
+      "sub_basins": [
+        "Palar and other",
+        "Ponnaiyar and other",
+        "Vaigai and others",
+        "Vaippar and others"
+      ],
+      "aliases": []
+    },
+    {
+      "basin_code": "2A",
+      "basin": "Ganga",
+      "basin_wris": "Ganga Basin",
+      "sub_basins": [
+        "Above Ramganga Confluence",
+        "Banas",
+        "Bhagirathi and others (Ganga Lower)",
+        "Chambal Lower",
+        "Chambal Upper",
+        "Damodar",
+        "Gandak and others",
+        "Ghaghara",
+        "Ghaghara Confluence to Gomti confluence",
+        "Gomti",
+        "Kali Sindh and others up to Confluence with Parbati",
+        "Kosi",
+        "Ramganga",
+        "Sone",
+        "Tons",
+        "Upstream of Gomti confluece to Muzaffarnagar",
+        "Yamuna Lower",
+        "Yamuna Middle",
+        "Yamuna Upper"
+      ],
+      "aliases": []
+    },
+    {
+      "basin_code": "03",
+      "basin": "Godavari",
+      "basin_wris": "Godavari Basin",
+      "sub_basins": [
+        "Godavari Lower",
+        "Godavari Middle",
+        "Godavari Upper",
+        "Indravati",
+        "Manjra",
+        "Pranhita and others",
+        "Wardha",
+        "Weinganga"
+      ],
+      "aliases": []
+    },
+    {
+      "basin_code": "01",
+      "basin": "Indus (Up to border)",
+      "basin_wris": "Indus (Up to border) Basin",
+      "sub_basins": [
+        "Beas",
+        "Chenab",
+        "Ghaghar and others",
+        "Gilgit",
+        "Jhelum",
+        "Lower Indus",
+        "Ravi",
+        "Shyok",
+        "Sutlaj Lower",
+        "Sutlaj Upper",
+        "Upper Indus"
+      ],
+      "aliases": [
+        "Indus",
+        "Indus Up to border"
+      ]
+    },
+    {
+      "basin_code": "04",
+      "basin": "Krishna",
+      "basin_wris": "Krishna Basin",
+      "sub_basins": [
+        "Bhima Lower",
+        "Bhima Upper",
+        "Krishna Lower",
+        "Krishna Middle",
+        "Krishna Upper",
+        "Tungabhadra Lower",
+        "Tungabhadra Upper"
+      ],
+      "aliases": []
+    },
+    {
+      "basin_code": "08",
+      "basin": "Mahanadi",
+      "basin_wris": "Mahanadi Basin",
+      "sub_basins": [
+        "Mahanadi Lower",
+        "Mahanadi Middle",
+        "Mahanadi Upper"
+      ],
+      "aliases": []
+    },
+    {
+      "basin_code": "10",
+      "basin": "Mahi",
+      "basin_wris": "Mahi Basin",
+      "sub_basins": [
+        "Mahi Lower",
+        "Mahi Upper"
+      ],
+      "aliases": []
+    },
+    {
+      "basin_code": "20",
+      "basin": "Minor rivers draining into Myanmar and Bangladesh",
+      "basin_wris": "Minor rivers draining into Myanmar and Bangladesh Basin",
+      "sub_basins": [
+        "Chhimtuipui & Others",
+        "Imphal and others",
+        "Khawthlangtuipui & Others",
+        "Muhury and Others"
+      ],
+      "aliases": []
+    },
+    {
+      "basin_code": "12",
+      "basin": "Narmada",
+      "basin_wris": "Narmada Basin",
+      "sub_basins": [
+        "Narmada Lower",
+        "Narmada Middle",
+        "Narmada Upper"
+      ],
+      "aliases": []
+    },
+    {
+      "basin_code": "09",
+      "basin": "Pennar",
+      "basin_wris": "Pennar Basin",
+      "sub_basins": [
+        "Pennar Lower",
+        "Pennar Upper"
+      ],
+      "aliases": [
+        "Penna",
+        "Penner"
+      ]
+    },
+    {
+      "basin_code": "11",
+      "basin": "Sabarmati",
+      "basin_wris": "Sabarmati Basin",
+      "sub_basins": [
+        "Sabarmati Lower",
+        "Sabarmati Upper"
+      ],
+      "aliases": []
+    },
+    {
+      "basin_code": "06",
+      "basin": "Subarnarekha",
+      "basin_wris": "Subernarekha Basin",
+      "sub_basins": [
+        "Subernarekha"
+      ],
+      "aliases": [
+        "Subernarekha"
+      ]
+    },
+    {
+      "basin_code": "13",
+      "basin": "Tapi",
+      "basin_wris": "Tapi Basin",
+      "sub_basins": [
+        "Tapi Lower",
+        "Tapi Middle",
+        "Tapi Upper"
+      ],
+      "aliases": [
+        "Tapti"
+      ]
+    },
+    {
+      "basin_code": "15",
+      "basin": "West flowing rivers from Tadri to Kanyakumari",
+      "basin_wris": "West flowing rivers from Tadri to Kanyakumari Basin",
+      "sub_basins": [
+        "Netravati and others",
+        "Periyar and others",
+        "Varrar and others"
+      ],
+      "aliases": []
+    },
+    {
+      "basin_code": "14",
+      "basin": "West flowing rivers from Tapi to Tadri",
+      "basin_wris": "West flowing rivers from Tapi to Tadri Basin",
+      "sub_basins": [
+        "Bhatsol and others",
+        "Vasishti and others"
+      ],
+      "aliases": []
+    },
+    {
+      "basin_code": "18",
+      "basin": "West flowing rivers of Kutch and Saurashtra including Luni",
+      "basin_wris": "West flowing rivers of Kutch and Saurashtra including Luni Basin",
+      "sub_basins": [
+        "Bhadar and other west flowing rivers",
+        "Drainage of Rann",
+        "Luni Lower",
+        "Luni Upper",
+        "Saraswati",
+        "Shetranjuli and other east flowing rivers"
+      ],
+      "aliases": [
+        "Luni"
+      ]
+    }
+  ]
+}

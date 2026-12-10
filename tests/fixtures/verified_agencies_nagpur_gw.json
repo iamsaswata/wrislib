@@ -1,0 +1,26 @@
+{
+  "statusCode": 200,
+  "message": "Data fetched successfully",
+  "data": [
+    {
+      "rownum": 1,
+      "agencyid": 113,
+      "agencyname": "CGWB",
+      "district_id": 127109,
+      "localriverid": 0,
+      "datasetcode": "GWATERLVL",
+      "basincode": "0",
+      "tributary_id": 0
+    },
+    {
+      "rownum": 2,
+      "agencyid": 179,
+      "agencyname": "Maharashtra GW",
+      "district_id": 127109,
+      "localriverid": 0,
+      "datasetcode": "GWATERLVL",
+      "basincode": "0",
+      "tributary_id": 0
+    }
+  ]
+}

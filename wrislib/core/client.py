@@ -1,0 +1,292 @@
+from __future__ import annotations
+
+import os
+import threading
+import time
+from collections.abc import Callable
+from types import TracebackType
+from typing import Any
+
+import requests
+import urllib3
+from urllib3.exceptions import InsecureRequestWarning
+
+from ..config import WrisConfig, get_config, resolve_proxy
+from ..exceptions import ApiError, GeoBlockError
+
+RETRY_DELAYS: tuple[float, ...] = (1.5, 4.0, 10.0)
+
+DEFAULT_USER_AGENT: str = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/126.0.0.0 Safari/537.36"
+)
+
+_EMPTY_DATA_MARKERS: tuple[str, ...] = (
+    "no data found",
+    "data not fetch",
+    "required data not found",
+)
+
+
+class TokenBucket:
+    def __init__(
+        self,
+        rate_per_sec: float,
+        clock: Callable[[], float] | None = None,
+        sleep_fn: Callable[[float], None] | None = None,
+    ) -> None:
+        self._rate: float = float(rate_per_sec)
+        self._interval: float = 1.0 / self._rate if self._rate > 0 else 0.0
+        self._clock: Callable[[], float] = clock if clock is not None else time.monotonic
+        self._sleep: Callable[[float], None] = sleep_fn if sleep_fn is not None else time.sleep
+        self._lock: threading.Lock = threading.Lock()
+        self._next_slot: float = 0.0
+
+    def acquire(self) -> None:
+        if self._interval <= 0.0:
+            return
+        with self._lock:
+            now = self._clock()
+            scheduled = now if now >= self._next_slot else self._next_slot
+            self._next_slot = scheduled + self._interval
+            wait_time = scheduled - now
+        if wait_time > 0.0:
+            self._sleep(wait_time)
+
+
+def _has_env_proxy() -> bool:
+    for key in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "HTTP_PROXY", "http_proxy"):
+        value = os.environ.get(key)
+        if value and value.strip():
+            return True
+    return False
+
+
+def _resolve_client_proxies(
+    config: WrisConfig,
+    proxy: str | dict[str, str] | None,
+) -> dict[str, str] | None:
+    if isinstance(proxy, dict):
+        return dict(proxy) if proxy else None
+    if proxy is not None:
+        cleaned = proxy.strip()
+        return {"http": cleaned, "https": cleaned} if cleaned else None
+    configured = config.proxy if config.proxy is not None else resolve_proxy()
+    if configured:
+        return {"http": configured, "https": configured}
+    return None
+
+
+def _is_tcp_connect_timeout(exc: BaseException) -> bool:
+    if isinstance(exc, requests.exceptions.ConnectTimeout):
+        return True
+    if isinstance(exc, requests.exceptions.ConnectionError):
+        detail = str(exc).lower()
+        return "timed out" in detail or "connect timeout" in detail
+    return False
+
+
+def _extract_http_error_message(response: requests.Response) -> str:
+    try:
+        body = response.json()
+    except ValueError:
+        body = None
+    if isinstance(body, dict):
+        for key in ("message", "error", "detail"):
+            value = body.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+    text = (response.text or "").strip()
+    if text:
+        return text[:300]
+    return response.reason or f"HTTP {response.status_code}"
+
+
+def _extract_envelope_data(payload: dict[str, Any], path: str) -> list[dict[str, Any]]:
+    status_code = payload.get("statusCode")
+    message = str(payload.get("message") or "").strip()
+    data = payload.get("data")
+    if status_code == 200:
+        if data is None:
+            return []
+        if isinstance(data, list):
+            return data
+        raise ApiError(f"Unexpected data payload type from {path}", status_code=200)
+    if status_code == 500:
+        lowered = message.lower()
+        if any(marker in lowered for marker in _EMPTY_DATA_MARKERS):
+            return []
+    code_int = status_code if isinstance(status_code, int) else None
+    error_message = message or f"Unexpected WRIS response status {status_code} from {path}"
+    raise ApiError(error_message, status_code=code_int)
+
+
+class WrisClient:
+    def __init__(
+        self,
+        config: WrisConfig | None = None,
+        proxy: str | dict[str, str] | None = None,
+        session: requests.Session | None = None,
+        sleep_fn: Callable[[float], None] | None = None,
+    ) -> None:
+        self._config: WrisConfig = config if config is not None else get_config()
+        self._base_url: str = self._config.base_url.rstrip("/")
+        self._sleep: Callable[[float], None] = sleep_fn if sleep_fn is not None else time.sleep
+        self._limiter: TokenBucket = TokenBucket(
+            self._config.rate_limit,
+            sleep_fn=self._sleep,
+        )
+        self._owns_session: bool = session is None
+        self._session: requests.Session = session if session is not None else requests.Session()
+        if not self._config.verify_ssl:
+            urllib3.disable_warnings(InsecureRequestWarning)
+        self._configure_session_headers()
+        proxies = _resolve_client_proxies(self._config, proxy)
+        if proxies:
+            self._session.proxies.update(proxies)
+        self._has_proxy: bool = bool(
+            proxies
+            or self._session.proxies
+            or (self._session.trust_env and _has_env_proxy())
+        )
+
+    def _configure_session_headers(self) -> None:
+        headers = {
+            "User-Agent": DEFAULT_USER_AGENT,
+            "Accept": "application/json, text/plain, */*",
+            "Origin": self._base_url,
+            "Referer": f"{self._base_url}/",
+        }
+        if self._owns_session:
+            self._session.headers.update(headers)
+        else:
+            for key, value in headers.items():
+                self._session.headers.setdefault(key, value)
+
+    def _backoff_delay(self, attempt: int) -> float:
+        index = min(attempt, len(RETRY_DELAYS) - 1)
+        return RETRY_DELAYS[index]
+
+    def _should_raise_geoblock(self, exc: BaseException) -> bool:
+        if self._has_proxy:
+            return False
+        if "indiawris.gov.in" not in self._base_url.lower():
+            return False
+        return _is_tcp_connect_timeout(exc)
+
+    def _geoblock_message(self, path: str) -> str:
+        return (
+            f"Connection to {self._base_url}{path} timed out without a proxy. "
+            "India-WRIS geo-blocks non-Indian IP addresses by dropping TCP packets. "
+            "Configure an Indian proxy via wris.configure(proxy='socks5://host:port') "
+            "or set the WRIS_PROXY environment variable."
+        )
+
+    def _post_raw_json_with_status(
+        self,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json_body: dict[str, Any] | None = None,
+        empty_on_500_markers: tuple[str, ...] = (),
+    ) -> tuple[Any, int]:
+        url = f"{self._base_url}/{path.lstrip('/')}"
+        max_attempts = self._config.max_retries + 1
+        for attempt in range(max_attempts):
+            self._limiter.acquire()
+            try:
+                response = self._session.post(
+                    url,
+                    params=params,
+                    json=json_body,
+                    timeout=self._config.timeout,
+                    verify=self._config.verify_ssl,
+                )
+            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
+                if attempt < self._config.max_retries:
+                    self._sleep(self._backoff_delay(attempt))
+                    continue
+                if self._should_raise_geoblock(exc):
+                    raise GeoBlockError(self._geoblock_message(path)) from exc
+                raise ApiError(f"Network error requesting {path}: {exc}", status_code=None) from exc
+            if response.status_code >= 500:
+                message = _extract_http_error_message(response)
+                if response.status_code == 500 and empty_on_500_markers:
+                    haystack = f"{message}\n{response.text or ''}".lower()
+                    if any(marker.lower() in haystack for marker in empty_on_500_markers):
+                        return [], response.status_code
+                if attempt < self._config.max_retries:
+                    self._sleep(self._backoff_delay(attempt))
+                    continue
+                raise ApiError(message, status_code=response.status_code)
+            if response.status_code >= 400:
+                message = _extract_http_error_message(response)
+                raise ApiError(message, status_code=response.status_code)
+            try:
+                payload = response.json()
+            except ValueError as exc:
+                raise ApiError(
+                    f"Invalid JSON response from {path}",
+                    status_code=response.status_code,
+                ) from exc
+            return payload, response.status_code
+        raise ApiError(f"Request retries exhausted for {path}", status_code=None)
+
+    def post_raw_json(
+        self,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json_body: dict[str, Any] | None = None,
+        empty_on_500_markers: tuple[str, ...] = (),
+    ) -> Any:
+        payload, _ = self._post_raw_json_with_status(
+            path,
+            params=params,
+            json_body=json_body,
+            empty_on_500_markers=empty_on_500_markers,
+        )
+        return payload
+
+    def post_json(
+        self,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json_body: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        payload, status_code = self._post_raw_json_with_status(
+            path,
+            params=params,
+            json_body=json_body,
+        )
+        if not isinstance(payload, dict):
+            raise ApiError(
+                f"Expected JSON object from {path}",
+                status_code=status_code,
+            )
+        return payload
+
+    def post_dataset(self, path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+        payload = self.post_json(path, params=params)
+        return _extract_envelope_data(payload, path)
+
+    def post_master(self, path: str, json_body: dict[str, Any]) -> list[dict[str, Any]]:
+        payload = self.post_json(path, json_body=json_body)
+        return _extract_envelope_data(payload, path)
+
+    def close(self) -> None:
+        if self._owns_session:
+            self._session.close()
+
+    def __enter__(self) -> WrisClient:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()

@@ -1,0 +1,443 @@
+{
+  "version": 1,
+  "datasets": {
+    "groundwater": [
+      {
+        "agency": "CGWB",
+        "state": "Andaman & Nicobar"
+      },
+      {
+        "agency": "Andhra Pradesh GW",
+        "state": "Andhra Pradesh"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Andhra Pradesh"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Arunachal Pradesh"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Assam"
+      },
+      {
+        "agency": "Bihar GW",
+        "state": "Bihar"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Bihar"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Chandigarh"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Chhattisgarh"
+      },
+      {
+        "agency": "Chhattisgarh GW",
+        "state": "Chhattisgarh"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Dadra & Nagar Haveli"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Delhi"
+      },
+      {
+        "agency": "Delhi SW GW",
+        "state": "Delhi"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Goa"
+      },
+      {
+        "agency": "Goa",
+        "state": "Goa"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Gujarat"
+      },
+      {
+        "agency": "Gujarat SW GW",
+        "state": "Gujarat"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Haryana"
+      },
+      {
+        "agency": "Haryana GW",
+        "state": "Haryana"
+      },
+      {
+        "agency": "Irrigation & Water Resources Department, Haryana",
+        "state": "Haryana"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Himachal Pradesh"
+      },
+      {
+        "agency": "Himachal Pradesh",
+        "state": "Himachal Pradesh"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Jammu & Kashmir"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Jharkhand"
+      },
+      {
+        "agency": "Jharkhand GW",
+        "state": "Jharkhand"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Karnataka"
+      },
+      {
+        "agency": "Karnataka GW",
+        "state": "Karnataka"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Kerala"
+      },
+      {
+        "agency": "Kerala Ground Water",
+        "state": "Kerala"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Madhya Pradesh"
+      },
+      {
+        "agency": "Madhya Pradesh GW",
+        "state": "Madhya Pradesh"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Maharashtra"
+      },
+      {
+        "agency": "Maharashtra GW",
+        "state": "Maharashtra"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Manipur"
+      },
+      {
+        "agency": "Manipur",
+        "state": "Manipur"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Meghalaya"
+      },
+      {
+        "agency": "Meghalaya",
+        "state": "Meghalaya"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Nagaland"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Odisha"
+      },
+      {
+        "agency": "Odisha GW",
+        "state": "Odisha"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Puducherry"
+      },
+      {
+        "agency": "Puducherry",
+        "state": "Puducherry"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Punjab"
+      },
+      {
+        "agency": "Punjab GW",
+        "state": "Punjab"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Rajasthan"
+      },
+      {
+        "agency": "Rajasthan GW",
+        "state": "Rajasthan"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Tamil Nadu"
+      },
+      {
+        "agency": "Tamil Nadu SW GW",
+        "state": "Tamil Nadu"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Telangana"
+      },
+      {
+        "agency": "Telangana GW",
+        "state": "Telangana"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Tripura"
+      },
+      {
+        "agency": "Tripura",
+        "state": "Tripura"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Uttar Pradesh"
+      },
+      {
+        "agency": "UPGW",
+        "state": "Uttar Pradesh"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Uttarakhand"
+      },
+      {
+        "agency": "Uttarakhand",
+        "state": "Uttarakhand"
+      },
+      {
+        "agency": "CGWB",
+        "state": "West Bengal"
+      },
+      {
+        "agency": "DWRID, Govt. of West Bengal",
+        "state": "West Bengal"
+      }
+    ],
+    "reservoir": [
+      {
+        "agency": "APWRIMS",
+        "state": "Andhra Pradesh"
+      },
+      {
+        "agency": "CWC",
+        "state": "Andhra Pradesh"
+      },
+      {
+        "agency": "CWC",
+        "state": "Assam"
+      },
+      {
+        "agency": "CWC",
+        "state": "Bihar"
+      },
+      {
+        "agency": "CWC",
+        "state": "Chhattisgarh"
+      },
+      {
+        "agency": "CWC",
+        "state": "Goa"
+      },
+      {
+        "agency": "CWC",
+        "state": "Gujarat"
+      },
+      {
+        "agency": "Gujarat",
+        "state": "Gujarat"
+      },
+      {
+        "agency": "CWC",
+        "state": "Himachal Pradesh"
+      },
+      {
+        "agency": "CWC",
+        "state": "Jharkhand"
+      },
+      {
+        "agency": "CWC",
+        "state": "Karnataka"
+      },
+      {
+        "agency": "CWC",
+        "state": "Kerala"
+      },
+      {
+        "agency": "CWC",
+        "state": "Madhya Pradesh"
+      },
+      {
+        "agency": "CWC",
+        "state": "Maharashtra"
+      },
+      {
+        "agency": "CWC",
+        "state": "Meghalaya"
+      },
+      {
+        "agency": "CWC",
+        "state": "Mizoram"
+      },
+      {
+        "agency": "CWC",
+        "state": "Nagaland"
+      },
+      {
+        "agency": "APWRIMS",
+        "state": "Odisha"
+      },
+      {
+        "agency": "CWC",
+        "state": "Odisha"
+      },
+      {
+        "agency": "CWC",
+        "state": "Punjab"
+      },
+      {
+        "agency": "CWC",
+        "state": "Rajasthan"
+      },
+      {
+        "agency": "CWC",
+        "state": "Tamil Nadu"
+      },
+      {
+        "agency": "APWRIMS",
+        "state": "Telangana"
+      },
+      {
+        "agency": "CWC",
+        "state": "Telangana"
+      },
+      {
+        "agency": "CWC",
+        "state": "Tripura"
+      },
+      {
+        "agency": "CWC",
+        "state": "Uttar Pradesh"
+      },
+      {
+        "agency": "CWC",
+        "state": "Uttarakhand"
+      },
+      {
+        "agency": "CWC",
+        "state": "West Bengal"
+      }
+    ],
+    "reservoir_operations": [
+      {
+        "agency": "CWC",
+        "state": "Andhra Pradesh"
+      },
+      {
+        "agency": "CWC",
+        "state": "Arunachal Pradesh"
+      },
+      {
+        "agency": "CWC",
+        "state": "Assam"
+      },
+      {
+        "agency": "CWC",
+        "state": "Bihar"
+      },
+      {
+        "agency": "CWC",
+        "state": "Chhattisgarh"
+      },
+      {
+        "agency": "CWC",
+        "state": "Gujarat"
+      },
+      {
+        "agency": "CWC",
+        "state": "Haryana"
+      },
+      {
+        "agency": "CWC",
+        "state": "Jharkhand"
+      },
+      {
+        "agency": "CWC",
+        "state": "Karnataka"
+      },
+      {
+        "agency": "CWC",
+        "state": "Kerala"
+      },
+      {
+        "agency": "CWC",
+        "state": "Madhya Pradesh"
+      },
+      {
+        "agency": "CWC",
+        "state": "Maharashtra"
+      },
+      {
+        "agency": "CWC",
+        "state": "Mizoram"
+      },
+      {
+        "agency": "CWC",
+        "state": "Nagaland"
+      },
+      {
+        "agency": "CWC",
+        "state": "Odisha"
+      },
+      {
+        "agency": "CWC",
+        "state": "Rajasthan"
+      },
+      {
+        "agency": "CWC",
+        "state": "Sikkim"
+      },
+      {
+        "agency": "CWC",
+        "state": "Tamil Nadu"
+      },
+      {
+        "agency": "CWC",
+        "state": "Telangana"
+      },
+      {
+        "agency": "CWC",
+        "state": "Uttar Pradesh"
+      },
+      {
+        "agency": "CWC",
+        "state": "Uttarakhand"
+      },
+      {
+        "agency": "CWC",
+        "state": "West Bengal"
+      }
+    ]
+  }
+}

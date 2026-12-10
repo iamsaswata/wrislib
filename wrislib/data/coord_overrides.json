@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "overrides": [
+    {
+      "station_code": "174444081233901",
+      "action": "keep_coords",
+      "reported_state": "Telangana",
+      "actual_state": "Andhra Pradesh",
+      "reason": "Chintur village transferred from Khammam (Telangana) to East Godavari (Andhra Pradesh) under July 2014 Polavaram Ordinance; coordinates verified genuine."
+    },
+    {
+      "station_code": "175000081400001",
+      "action": "keep_coords",
+      "reported_state": "Telangana",
+      "actual_state": "Andhra Pradesh",
+      "reason": "Mothugundam/Mothugudem village transferred from Khammam (Telangana) to East Godavari (Andhra Pradesh) in 2014; coordinates verified genuine."
+    },
+    {
+      "station_code": "194300074290001",
+      "action": "keep_coords",
+      "reported_state": "Andhra Pradesh",
+      "actual_state": "Maharashtra",
+      "reason": "Rahata (Ahmednagar, Maharashtra) mis-tagged as Andhra Pradesh/Anantapur upstream; coordinates (19.7167, 74.4833) verified genuine."
+    },
+    {
+      "station_code": "260146078475001",
+      "action": "keep_coords",
+      "reported_state": "Andhra Pradesh",
+      "actual_state": "Madhya Pradesh",
+      "reason": "Alampur (Bhind, Madhya Pradesh) mis-tagged as Andhra Pradesh/Anantapur upstream; coordinates (26.0294, 78.7972) verified genuine."
+    }
+  ]
+}

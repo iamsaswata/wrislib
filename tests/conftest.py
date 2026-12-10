@@ -1,0 +1,59 @@
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+import requests
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SAMPLES_DIR = Path(__file__).resolve().parent / "fixtures"
+
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+import wrislib
+
+
+def load_sample(filename: str) -> dict[str, Any]:
+    return json.loads((SAMPLES_DIR / filename).read_text(encoding="utf-8"))
+
+
+@pytest.fixture(autouse=True)
+def isolate_offline_environment(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> Any:
+    def _block_network(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("Live network access is blocked in offline unit tests")
+
+    monkeypatch.setattr(requests.Session, "send", _block_network)
+    for env_var in (
+        "WRIS_PROXY",
+        "WRIS_CACHE_DIR",
+        "WRIS_BULLETIN_URL",
+        "WRIS_CATALOG_URL",
+        "HTTPS_PROXY",
+        "https_proxy",
+        "HTTP_PROXY",
+        "http_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+    ):
+        monkeypatch.delenv(env_var, raising=False)
+    monkeypatch.setenv("WRIS_CACHE_DIR", str(tmp_path / "cache"))
+    wrislib.reset_config()
+    yield
+    wrislib.reset_config()
+
+
+@pytest.fixture
+def samples_dir() -> Path:
+    return SAMPLES_DIR
+
+
+@pytest.fixture
+def sample_loader() -> Any:
+    return load_sample

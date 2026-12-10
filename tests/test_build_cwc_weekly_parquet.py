@@ -1,0 +1,563 @@
+from __future__ import annotations
+
+import csv
+import importlib.util
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+import pytest
+import requests
+
+SCRIPT_PATH = (
+    Path(__file__).resolve().parent.parent / "scripts" / "build_cwc_weekly_parquet.py"
+)
+
+
+def _load_builder_module() -> Any:
+    spec = importlib.util.spec_from_file_location("build_cwc_weekly_parquet", SCRIPT_PATH)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+builder = _load_builder_module()
+
+
+class FakeResponse:
+    def __init__(
+        self,
+        *,
+        status_code: int = 200,
+        content: bytes = b"",
+        json_data: Any = None,
+        url: str = "https://rsms.cwc.gov.in/admin/storage/bulletins/test.pdf",
+    ) -> None:
+        self.status_code = status_code
+        self.content = content
+        self._json_data = json_data
+        self.url = url
+
+    def json(self) -> Any:
+        if isinstance(self._json_data, Exception):
+            raise self._json_data
+        return self._json_data
+
+    def raise_for_status(self) -> None:
+        if self.status_code >= 400:
+            raise requests.HTTPError(f"HTTP {self.status_code}", response=self)
+
+
+class FakeSession:
+    def __init__(self, handler: Any) -> None:
+        self._handler = handler
+        self.headers: dict[str, str] = {}
+        self.proxies: dict[str, str] = {}
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.closed = False
+
+    def get(self, url: str, **kwargs: Any) -> FakeResponse:
+        self.calls.append((url, dict(kwargs)))
+        result = self._handler(url, kwargs)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def _write_crosswalk(path: Path) -> Path:
+    payload = {
+        "reservoirs": [
+            {
+                "reservoir_id": "D00390",
+                "name": "Aliyar",
+                "rsms_name": "ALIYAR",
+                "state": "Tamil Nadu",
+                "district": "Coimbatore",
+                "basin": "West flowing rivers from Tadri to Kanyakumari",
+                "sub_basin": "Varrar and others",
+                "latitude": 10.480842,
+                "longitude": 76.966908,
+                "frl_m": 320.04,
+                "live_cap_bcm": 0.095,
+                "aliases": [],
+            },
+            {
+                "reservoir_id": "D01001",
+                "name": "Tehri",
+                "rsms_name": "TEHRI",
+                "state": "Uttarakhand",
+                "district": "Tehri Garhwal",
+                "basin": "Ganga",
+                "sub_basin": "Above Ramganga Confluence",
+                "latitude": 30.3778,
+                "longitude": 78.4803,
+                "frl_m": 830.0,
+                "live_cap_bcm": 2.615,
+                "aliases": [],
+            },
+        ]
+    }
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
+
+
+def _sample_record(
+    *,
+    date_iso: str,
+    rsms_name: str = "ALIYAR",
+    state: str = "Tamil Nadu",
+    storage_bcm: float = 0.05,
+    source: str = "rsms_bulletin",
+) -> dict[str, Any]:
+    return {
+        "rsms_name": rsms_name,
+        "raw_name": rsms_name,
+        "state": state,
+        "frl_m": 320.04,
+        "live_cap_bcm": 0.095,
+        "date": date_iso,
+        "level_m": 310.5,
+        "storage_bcm": storage_bcm,
+        "storage_pct": 52.63,
+        "last_year_storage_bcm": 0.04,
+        "normal_10yr_storage_bcm": 0.045,
+        "source": source,
+        "cadence": "weekly",
+    }
+
+
+def _read_log_csv(path: Path) -> tuple[list[str], list[dict[str, str]]]:
+    with path.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        return list(reader.fieldnames or []), list(reader)
+
+
+def test_fetch_wayback_pdf_bytes_success_uses_if_modifier(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    target_url = "https://rsms.cwc.gov.in/admin/storage/bulletins/15_01_2026.pdf"
+    expected_wb_url = (
+        f"https://web.archive.org/web/20260120123456if_/{target_url}"
+    )
+    fake_pdf = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF"
+    created: list[FakeSession] = []
+
+    def handler(url: str, kwargs: dict[str, Any]) -> FakeResponse:
+        if url == builder.WAYBACK_AVAILABLE_URL:
+            assert kwargs.get("params") == {"url": target_url}
+            return FakeResponse(
+                status_code=200,
+                json_data={
+                    "archived_snapshots": {
+                        "closest": {
+                            "available": True,
+                            "timestamp": "20260120123456",
+                            "url": f"http://web.archive.org/web/20260120123456/{target_url}",
+                        }
+                    }
+                },
+            )
+        assert url == expected_wb_url
+        return FakeResponse(status_code=200, content=fake_pdf, url=url)
+
+    def make_session() -> FakeSession:
+        sess = FakeSession(handler)
+        created.append(sess)
+        return sess
+
+    monkeypatch.setattr(builder.requests, "Session", make_session)
+
+    pdf_bytes, wb_url, status = builder._fetch_wayback_pdf_bytes(target_url, timeout=15.0)
+    assert pdf_bytes == fake_pdf
+    assert wb_url == expected_wb_url
+    assert status == 200
+    assert len(created) == 1
+    assert created[0].closed is True
+    assert created[0].proxies == {}
+
+
+def test_fetch_wayback_pdf_bytes_rejects_html_wrapper_and_handles_outages(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    target_url = "https://rsms.cwc.gov.in/admin/storage/bulletins/15_01_2026.pdf"
+
+    def html_handler(url: str, kwargs: dict[str, Any]) -> FakeResponse:
+        if url == builder.WAYBACK_AVAILABLE_URL:
+            return FakeResponse(
+                status_code=200,
+                json_data={
+                    "archived_snapshots": {
+                        "closest": {
+                            "available": True,
+                            "timestamp": "20260120123456",
+                            "url": f"http://web.archive.org/web/20260120123456/{target_url}",
+                        }
+                    }
+                },
+            )
+        return FakeResponse(status_code=200, content=b"<html>toolbar</html>", url=url)
+
+    monkeypatch.setattr(builder.requests, "Session", lambda: FakeSession(html_handler))
+    assert builder._fetch_wayback_pdf_bytes(target_url) == (None, None, 200)
+
+    def miss_handler(url: str, kwargs: dict[str, Any]) -> FakeResponse:
+        return FakeResponse(status_code=200, json_data={"archived_snapshots": {}})
+
+    monkeypatch.setattr(builder.requests, "Session", lambda: FakeSession(miss_handler))
+    assert builder._fetch_wayback_pdf_bytes(target_url) == (None, None, None)
+
+    def outage_handler(url: str, kwargs: dict[str, Any]) -> FakeResponse:
+        raise requests.ConnectionError("archive.org unreachable")
+
+    monkeypatch.setattr(builder.requests, "Session", lambda: FakeSession(outage_handler))
+    assert builder._fetch_wayback_pdf_bytes(target_url) == (None, None, None)
+
+
+def test_run_fetch_live_404_recovers_from_wayback(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    crosswalk_path = _write_crosswalk(tmp_path / "crosswalk.json")
+    out_path = tmp_path / "bulletins.parquet"
+    log_path = tmp_path / "bulletin_log.csv"
+
+    url_ok = "https://rsms.cwc.gov.in/admin/storage/bulletins/01_01_2026.pdf"
+    url_404 = "https://rsms.cwc.gov.in/admin/storage/bulletins/15_01_2026.pdf"
+    wb_url = f"https://web.archive.org/web/20260116000000if_/{url_404}"
+
+    def rsms_handler(url: str, kwargs: dict[str, Any]) -> FakeResponse:
+        if url == url_ok:
+            return FakeResponse(status_code=200, content=b"%PDF-ok", url=url)
+        if url == url_404:
+            return FakeResponse(status_code=404, content=b"Not Found", url=url)
+        raise AssertionError(f"Unexpected URL {url}")
+
+    monkeypatch.setattr(builder, "_make_session", lambda proxy: FakeSession(rsms_handler))
+    monkeypatch.setattr(
+        builder,
+        "fetch_rsms_bulletin_catalog",
+        lambda session, since, timeout=30.0: [
+            {"date": "2026-01-01", "url": url_ok, "source": "rsms_bulletin"},
+            {"date": "2026-01-15", "url": url_404, "source": "rsms_bulletin"},
+        ],
+    )
+    monkeypatch.setattr(
+        builder,
+        "fetch_cwc_legacy_catalog",
+        lambda *args, **kwargs: [],
+    )
+    monkeypatch.setattr(
+        builder,
+        "_fetch_wayback_pdf_bytes",
+        lambda url, timeout=30.0: (
+            (b"%PDF-wb", wb_url, 200) if url == url_404 else (None, None, None)
+        ),
+    )
+
+    def fake_parse(pdf_bytes: bytes, report_date: str | None = None) -> list[dict[str, Any]]:
+        if pdf_bytes == b"%PDF-ok":
+            return [_sample_record(date_iso="2026-01-01", rsms_name="ALIYAR")]
+        if pdf_bytes == b"%PDF-wb":
+            return [
+                _sample_record(date_iso="2026-01-15", rsms_name="ALIYAR"),
+                _sample_record(
+                    date_iso="2026-01-15",
+                    rsms_name="TEHRI",
+                    state="Uttarakhand",
+                    storage_bcm=1.5,
+                ),
+            ]
+        return []
+
+    monkeypatch.setattr(builder, "parse_rsms_bulletin_pdf", fake_parse)
+
+    summary = builder.run_fetch_live(
+        crosswalk_path=crosswalk_path,
+        output_path=out_path,
+        since="2026-01-01",
+        proxy=None,
+        log_path=log_path,
+    )
+
+    assert summary["rows"] == 3
+    assert summary["unique_dates"] == ["2026-01-01", "2026-01-15"]
+    assert summary["recovered_wayback_count"] == 1
+    assert summary["failed_dates_count"] == 0
+
+    df = pd.read_parquet(out_path)
+    dates = sorted(pd.to_datetime(df["date"]).dt.strftime("%Y-%m-%d").unique().tolist())
+    assert dates == ["2026-01-01", "2026-01-15"]
+    assert len(df[pd.to_datetime(df["date"]).dt.strftime("%Y-%m-%d") == "2026-01-15"]) == 2
+
+    fieldnames, rows = _read_log_csv(log_path)
+    assert fieldnames == list(builder.BULLETIN_LOG_COLUMNS)
+    by_date = {row["bulletin_date"]: row for row in rows}
+    assert by_date["2026-01-01"]["status"] == "ok"
+    assert by_date["2026-01-01"]["rows"] == "1"
+    assert by_date["2026-01-01"]["http_status"] == "200"
+    assert by_date["2026-01-15"]["status"] == "recovered_wayback"
+    assert by_date["2026-01-15"]["rows"] == "2"
+    assert by_date["2026-01-15"]["http_status"] == "200"
+    assert by_date["2026-01-15"]["url"] == wb_url
+    assert by_date["2026-01-15"]["error"] == ""
+
+
+def test_run_fetch_live_404_miss_and_request_error_skip_cleanly(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    crosswalk_path = _write_crosswalk(tmp_path / "crosswalk.json")
+    out_path = tmp_path / "bulletins.parquet"
+    log_path = tmp_path / "bulletin_log.csv"
+
+    url_404 = "https://rsms.cwc.gov.in/admin/storage/bulletins/08_01_2026.pdf"
+    url_timeout = "https://rsms.cwc.gov.in/admin/storage/bulletins/15_01_2026.pdf"
+    url_ok = "https://rsms.cwc.gov.in/admin/storage/bulletins/22_01_2026.pdf"
+
+    def rsms_handler(url: str, kwargs: dict[str, Any]) -> FakeResponse:
+        if url == url_404:
+            return FakeResponse(status_code=404, content=b"Not Found", url=url)
+        if url == url_timeout:
+            raise requests.ReadTimeout("timed out")
+        if url == url_ok:
+            return FakeResponse(status_code=200, content=b"%PDF-ok", url=url)
+        raise AssertionError(f"Unexpected URL {url}")
+
+    monkeypatch.setattr(builder, "_make_session", lambda proxy: FakeSession(rsms_handler))
+    monkeypatch.setattr(
+        builder,
+        "fetch_rsms_bulletin_catalog",
+        lambda session, since, timeout=30.0: [
+            {"date": "2026-01-08", "url": url_404, "source": "rsms_bulletin"},
+            {"date": "2026-01-15", "url": url_timeout, "source": "rsms_bulletin"},
+            {"date": "2026-01-22", "url": url_ok, "source": "rsms_bulletin"},
+        ],
+    )
+    monkeypatch.setattr(builder, "fetch_cwc_legacy_catalog", lambda *a, **kw: [])
+    monkeypatch.setattr(
+        builder,
+        "_fetch_wayback_pdf_bytes",
+        lambda url, timeout=30.0: (None, None, None),
+    )
+    monkeypatch.setattr(
+        builder,
+        "parse_rsms_bulletin_pdf",
+        lambda pdf_bytes, report_date=None: [
+            _sample_record(date_iso=str(report_date), rsms_name="ALIYAR")
+        ],
+    )
+
+    summary = builder.run_fetch_live(
+        crosswalk_path=crosswalk_path,
+        output_path=out_path,
+        since="2026-01-01",
+        proxy=None,
+        log_path=log_path,
+    )
+
+    assert summary["rows"] == 1
+    assert summary["unique_dates"] == ["2026-01-22"]
+    assert summary["failed_dates_count"] == 2
+    assert summary["failed_dates"] == ["2026-01-08", "2026-01-15"]
+
+    captured = capsys.readouterr()
+    assert "WARNING:" in captured.err
+    assert "2026-01-08" in captured.err
+    assert "2026-01-15" in captured.err
+
+    _, rows = _read_log_csv(log_path)
+    by_date = {row["bulletin_date"]: row for row in rows}
+    assert by_date["2026-01-08"]["status"] == "failed"
+    assert by_date["2026-01-08"]["http_status"] == "404"
+    assert by_date["2026-01-08"]["rows"] == "0"
+    assert "404" in by_date["2026-01-08"]["error"]
+    assert by_date["2026-01-15"]["status"] == "failed"
+    assert by_date["2026-01-15"]["rows"] == "0"
+    assert "timed out" in by_date["2026-01-15"]["error"]
+    assert by_date["2026-01-22"]["status"] == "ok"
+    assert by_date["2026-01-22"]["rows"] == "1"
+
+
+def test_bulletin_log_incremental_merge_preserves_ok_seeds_parquet_and_overwrites_failed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    crosswalk_path = _write_crosswalk(tmp_path / "crosswalk.json")
+    out_path = tmp_path / "bulletins.parquet"
+    log_path = tmp_path / "bulletin_log.csv"
+
+    builder.build_parquet_from_records(
+        [
+            _sample_record(date_iso="2025-12-25", rsms_name="ALIYAR"),
+            _sample_record(
+                date_iso="2025-12-25",
+                rsms_name="TEHRI",
+                state="Uttarakhand",
+                storage_bcm=1.4,
+            ),
+            _sample_record(date_iso="2026-01-01", rsms_name="ALIYAR"),
+        ],
+        crosswalk_path=crosswalk_path,
+        output_path=out_path,
+    )
+
+    builder._write_bulletin_log(
+        log_path,
+        {
+            ("2026-01-01", "rsms_bulletin"): {
+                "bulletin_date": "2026-01-01",
+                "source": "rsms_bulletin",
+                "status": "ok",
+                "rows": 1,
+                "http_status": 200,
+                "url": "https://rsms.cwc.gov.in/admin/storage/bulletins/01_01_2026.pdf",
+                "error": "",
+                "checked_at": "2026-01-02T00:00:00Z",
+            },
+            ("2026-01-08", "rsms_bulletin"): {
+                "bulletin_date": "2026-01-08",
+                "source": "rsms_bulletin",
+                "status": "failed",
+                "rows": 0,
+                "http_status": 404,
+                "url": "https://rsms.cwc.gov.in/admin/storage/bulletins/08_01_2026.pdf",
+                "error": "HTTP 404 (no Wayback snapshot)",
+                "checked_at": "2026-01-09T00:00:00Z",
+            },
+        },
+    )
+
+    url_01 = "https://rsms.cwc.gov.in/admin/storage/bulletins/01_01_2026.pdf"
+    url_08 = "https://rsms.cwc.gov.in/admin/storage/bulletins/08_01_2026.pdf"
+    url_15 = "https://rsms.cwc.gov.in/admin/storage/bulletins/15_01_2026.pdf"
+    wb_08 = f"https://web.archive.org/web/20260110000000if_/{url_08}"
+
+    def rsms_handler(url: str, kwargs: dict[str, Any]) -> FakeResponse:
+        if url == url_08:
+            return FakeResponse(status_code=404, content=b"Not Found", url=url)
+        if url == url_15:
+            return FakeResponse(status_code=200, content=b"%PDF-empty", url=url)
+        raise AssertionError(f"Should not re-fetch existing date URL {url}")
+
+    monkeypatch.setattr(builder, "_make_session", lambda proxy: FakeSession(rsms_handler))
+    monkeypatch.setattr(
+        builder,
+        "fetch_rsms_bulletin_catalog",
+        lambda session, since, timeout=30.0: [
+            {"date": "2026-01-01", "url": url_01, "source": "rsms_bulletin"},
+            {"date": "2026-01-08", "url": url_08, "source": "rsms_bulletin"},
+            {"date": "2026-01-15", "url": url_15, "source": "rsms_bulletin"},
+        ],
+    )
+    monkeypatch.setattr(builder, "fetch_cwc_legacy_catalog", lambda *a, **kw: [])
+    monkeypatch.setattr(
+        builder,
+        "_fetch_wayback_pdf_bytes",
+        lambda url, timeout=30.0: (
+            (b"%PDF-wb-08", wb_08, 200) if url == url_08 else (None, None, None)
+        ),
+    )
+
+    def fake_parse(pdf_bytes: bytes, report_date: str | None = None) -> list[dict[str, Any]]:
+        if pdf_bytes == b"%PDF-wb-08":
+            return [_sample_record(date_iso="2026-01-08", rsms_name="ALIYAR")]
+        return []
+
+    monkeypatch.setattr(builder, "parse_rsms_bulletin_pdf", fake_parse)
+
+    summary = builder.run_fetch_live(
+        crosswalk_path=crosswalk_path,
+        output_path=out_path,
+        since="2025-12-01",
+        proxy=None,
+        log_path=log_path,
+    )
+
+    assert summary["unique_dates"] == ["2025-12-25", "2026-01-01", "2026-01-08"]
+    assert summary["skipped_existing_dates_count"] == 1
+    assert summary["recovered_wayback_count"] == 1
+    assert summary["failed_dates_count"] == 0
+
+    _, rows = _read_log_csv(log_path)
+    assert [row["bulletin_date"] for row in rows] == [
+        "2025-12-25",
+        "2026-01-01",
+        "2026-01-08",
+        "2026-01-15",
+    ]
+    by_date = {row["bulletin_date"]: row for row in rows}
+    assert by_date["2025-12-25"]["status"] == "ok"
+    assert by_date["2025-12-25"]["rows"] == "2"
+    assert by_date["2026-01-01"]["status"] == "ok"
+    assert by_date["2026-01-01"]["checked_at"] == "2026-01-02T00:00:00Z"
+    assert by_date["2026-01-08"]["status"] == "recovered_wayback"
+    assert by_date["2026-01-08"]["rows"] == "1"
+    assert by_date["2026-01-08"]["http_status"] == "200"
+    assert by_date["2026-01-08"]["url"] == wb_08
+    assert by_date["2026-01-08"]["error"] == ""
+    assert by_date["2026-01-15"]["status"] == "empty"
+    assert by_date["2026-01-15"]["rows"] == "0"
+    assert by_date["2026-01-15"]["http_status"] == "200"
+
+
+def test_run_fetch_live_geoblock_error_propagates_immediately(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    crosswalk_path = _write_crosswalk(tmp_path / "crosswalk.json")
+    out_path = tmp_path / "bulletins.parquet"
+    log_path = tmp_path / "bulletin_log.csv"
+
+    url_blocked = "https://rsms.cwc.gov.in/admin/storage/bulletins/08_01_2026.pdf"
+    url_second = "https://rsms.cwc.gov.in/admin/storage/bulletins/15_01_2026.pdf"
+    called_urls: list[str] = []
+
+    def rsms_handler(url: str, kwargs: dict[str, Any]) -> FakeResponse:
+        called_urls.append(url)
+        return FakeResponse(status_code=401, content=b"Unauthorized", url=url)
+
+    monkeypatch.setattr(builder, "_make_session", lambda proxy: FakeSession(rsms_handler))
+    monkeypatch.setattr(
+        builder,
+        "fetch_rsms_bulletin_catalog",
+        lambda session, since, timeout=30.0: [
+            {"date": "2026-01-08", "url": url_blocked, "source": "rsms_bulletin"},
+            {"date": "2026-01-15", "url": url_second, "source": "rsms_bulletin"},
+        ],
+    )
+    monkeypatch.setattr(builder, "fetch_cwc_legacy_catalog", lambda *a, **kw: [])
+
+    with pytest.raises(builder.GeoBlockError):
+        builder.run_fetch_live(
+            crosswalk_path=crosswalk_path,
+            output_path=out_path,
+            since="2026-01-01",
+            proxy=None,
+            log_path=log_path,
+        )
+
+    assert called_urls == [url_blocked]
+    assert not out_path.exists()
+    assert not log_path.exists()
+
+
+def test_arg_parser_accepts_log_out(tmp_path: Path) -> None:
+    parser = builder._build_arg_parser()
+    out_file = tmp_path / "out.parquet"
+    log_file = tmp_path / "bulletin_log.csv"
+
+    args_default = parser.parse_args(["--fetch-live", "--out", str(out_file)])
+    assert args_default.log_out is None
+
+    args_with_log = parser.parse_args(
+        ["--fetch-live", "--out", str(out_file), "--log-out", str(log_file)]
+    )
+    assert args_with_log.log_out == log_file

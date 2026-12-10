@@ -1,0 +1,976 @@
+{
+  "statusCode": 200,
+  "message": "Data fetched successfully",
+  "data": [
+    {
+      "stationcode": "204139079160501",
+      "stationname": "Besur_Pz",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "204443079041101",
+      "stationname": "Singori",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "204559079305901",
+      "stationname": "Bhiwapur",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "204630079004501",
+      "stationname": "Bela_Pz",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "204735078572601",
+      "stationname": "Sonegaon_1",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "204810079254301",
+      "stationname": "Nawegaon (Deshmukh)",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "204959079155601",
+      "stationname": "Pipaldol",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "205100079200001",
+      "stationname": "Umrer",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "205152078581101",
+      "stationname": "Borkhedi_Pz",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "205200079131001",
+      "stationname": "Makardhokda",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "205227079123401",
+      "stationname": "Makardhokda_Pz",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "205237079173001",
+      "stationname": "Umrer (P1)",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "205300078583001",
+      "stationname": "Borkhedi",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "205452078563801",
+      "stationname": "Takalghat",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "205547079001301",
+      "stationname": "Satgaon",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "205600078510001",
+      "stationname": "Kanholi bara",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "205609078511401",
+      "stationname": "Kanholibara_Pz",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "205700079130001",
+      "stationname": "Uti",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "205916079015201",
+      "stationname": "Dongargaon Gumgaon",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "205930079020001",
+      "stationname": "Gumgaon",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "205940078553001",
+      "stationname": "Amgaon",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210045079211001",
+      "stationname": "Kuhi",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210054079213701",
+      "stationname": "Kuhi-1",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210112079025501",
+      "stationname": "Rui_Gavsi Manapur",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210142079181801",
+      "stationname": "Mangli1",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210200079060001",
+      "stationname": "Panchgaon",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210200079100001",
+      "stationname": "Panchgaon",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210358079034001",
+      "stationname": "Nagpur_Chinchbhawan",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210406078531501",
+      "stationname": "Mohgaon Zelpi",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210426078572801",
+      "stationname": "Hingna (Dhangarpura)",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210439078575101",
+      "stationname": "Hingna(Raipur)_Pz",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210518079031801",
+      "stationname": "IMD Nagpur_Pz",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210735079062001",
+      "stationname": "Nagpur_Hanuman nagar",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210742078430101",
+      "stationname": "Ringnabodi-1",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210746078425401",
+      "stationname": "Ringnabodi_Pz",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210750079035001",
+      "stationname": "Nagpur_Ramdaspeth",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210800078390001",
+      "stationname": "Kondhali",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210800078480001",
+      "stationname": "Sathnaori",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210800079020001",
+      "stationname": "Nagpur VNIT_Pz",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210806079180801",
+      "stationname": "Ghumthala",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210806079180901",
+      "stationname": "Ghumthala_1",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210811078540301",
+      "stationname": "Gonkhedi",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210828078483001",
+      "stationname": "Satnaori (Tola)",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210830078454501",
+      "stationname": "Mohpa",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210830078560001",
+      "stationname": "Wardhamna",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210850079240101",
+      "stationname": "Mouda-1",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210900079220002",
+      "stationname": "Mauda_Pz",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210908079010401",
+      "stationname": "Nagpur_Wadi naka",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "210939079100901",
+      "stationname": "Nagpur_Punapur",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211014078364001",
+      "stationname": "Nandora",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211035079035501",
+      "stationname": "Nagpur_Police line takli",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211109078572402",
+      "stationname": "Khairgaon",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211207078580602",
+      "stationname": "Ashti",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211209078595301",
+      "stationname": "Fetri_Pz",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211210078491702",
+      "stationname": "Linga",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211230079045001",
+      "stationname": "Nara_Pz",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211230079123001",
+      "stationname": "Kamptee",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211231079043801",
+      "stationname": "Nagpur_Koradi naka",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211308078420802",
+      "stationname": "Wasboli",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211333079225201",
+      "stationname": "Tarsha",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211340079041002",
+      "stationname": "Bokhara_Pz",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211356078371401",
+      "stationname": "Ridhora",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211400078550001",
+      "stationname": "Kalmeshwar",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211407078500602",
+      "stationname": "Khapri",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211430079324501",
+      "stationname": "Khat",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211500078591401",
+      "stationname": "Khandala_pz_1",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211500078591501",
+      "stationname": "Khandala_pz_2",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211508078485802",
+      "stationname": "Kohli",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211510079044801",
+      "stationname": "Koradi",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211510079143801",
+      "stationname": "Gahuhivra",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211533079025001",
+      "stationname": "Gumthala_Pz",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211557078424602",
+      "stationname": "Metpanjara",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211600078453001",
+      "stationname": "Chargaon (Punarwasi)",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211609078570902",
+      "stationname": "Tondakhairi",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211700078350001",
+      "stationname": "Katol",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211700079203001",
+      "stationname": "Chacher",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211807078450502",
+      "stationname": "Ramgiri",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211808078582302",
+      "stationname": "Sillori",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211810078545001",
+      "stationname": "Dhapewada",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "211905078311001",
+      "stationname": "Paradsinga_Pz",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "212000079130001",
+      "stationname": "Wagholi",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "212007079010001",
+      "stationname": "Patansaongi-2",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "212016079011501",
+      "stationname": "Patansaongi-1",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "212032078432301",
+      "stationname": "Lohgad",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "212112078592601",
+      "stationname": "Bhasali Takli",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "212145078373301",
+      "stationname": "Sonoli_Pz",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "212200079110001",
+      "stationname": "Nayakund",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "212323078562601",
+      "stationname": "Saoner-1",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "212400079180001",
+      "stationname": "Ramtek",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "212415078503901",
+      "stationname": "Pipla Wadi",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "212416078503901",
+      "stationname": "Pipla Wadi_1",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "212510079021801",
+      "stationname": "Kothulna",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "212700078580001",
+      "stationname": "Khubala",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "212735078523501",
+      "stationname": "Kelod",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "212806078264401",
+      "stationname": "Mohad_1",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "213300079100001",
+      "stationname": "Parseoni",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    },
+    {
+      "stationcode": "213400079010001",
+      "stationname": "Nagalwadi",
+      "datasetcode": "GWATERLVL",
+      "agencyid": 113,
+      "district_id": 127109,
+      "tributaryid": null,
+      "localriverid": null,
+      "telemetric": false
+    }
+  ]
+}

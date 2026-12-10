@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Station Explorer · wrislib</title>
+  <script>
+    (function(){
+      var root = document.documentElement;
+      try {
+        if (window.parent && window.parent !== window) {
+          root.setAttribute("data-embedded", "1");
+          var s = window.parent.document.body && window.parent.document.body.getAttribute("data-md-color-scheme");
+          if (s === "slate") root.setAttribute("data-theme", "dark");
+          else if (s) root.setAttribute("data-theme", "light");
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <link rel="stylesheet" href="explorer.css" />
+</head>
+<body class="booting">
+  <div class="stage">
+    <div id="map"></div>
+    <div class="boot-splash" id="boot-splash" aria-live="polite">
+      <svg class="boot-india" viewBox="0 0 160 176" aria-hidden="true">
+        <path d="M4.7,75.1L16.7,74.1L14.4,66.7L11.4,65.3L11.7,61.8L8.2,60.7L8.6,58.2L12.8,53.5L15.5,55.2L21.1,53.8L36.2,36.0L35.7,31.4L39.8,29.5L36.2,28.0L36.2,26.0L30.4,24.5L29.2,17.2L33.1,13.0L24.4,8.5L27.4,4.0L35.5,2.0L39.7,1.9L50.7,11.0L61.4,8.0L66.6,10.3L65.2,15.4L59.0,19.6L59.2,22.9L61.9,23.6L62.8,26.6L59.3,28.8L56.5,27.5L56.6,29.3L59.0,34.9L70.5,40.9L66.9,43.6L65.2,48.8L79.7,56.4L87.1,56.3L93.1,60.6L108.3,62.8L108.8,53.8L112.6,53.5L112.2,58.3L114.3,60.3L130.0,60.1L127.4,54.3L132.8,54.5L144.0,45.9L148.1,47.7L151.7,45.2L153.4,46.4L152.2,48.3L154.1,47.4L154.6,49.1L152.8,51.2L158.9,52.4L156.2,55.8L157.5,58.7L154.6,57.2L147.2,61.1L141.4,77.2L137.0,75.7L136.6,76.1L137.2,81.3L134.6,88.1L133.0,87.8L131.2,77.6L127.7,82.4L125.2,78.6L132.0,70.5L118.0,68.9L117.2,63.6L115.4,64.9L110.3,61.4L108.7,66.0L113.6,68.9L108.2,72.5L112.1,74.8L111.1,78.3L113.5,80.8L113.9,89.9L111.9,90.1L111.9,89.2L112.1,87.8L111.4,87.7L109.6,90.2L109.1,89.5L109.2,88.7L108.7,88.2L109.3,87.3L108.9,86.6L103.4,90.5L101.8,92.9L102.4,94.7L103.2,94.9L99.4,99.4L91.3,103.4L77.4,115.9L77.3,118.6L66.4,123.7L65.1,127.1L66.8,137.5L63.6,147.1L64.2,154.4L61.1,154.6L58.9,159.0L61.9,160.9L60.5,160.2L56.3,161.1L55.1,162.2L54.4,165.3L51.6,167.0L46.2,162.3L41.6,148.0L38.9,144.6L34.4,130.4L29.5,121.7L25.1,99.9L26.5,95.8L24.9,92.9L25.5,89.6L24.3,87.6L26.3,86.4L23.2,87.4L22.2,92.3L16.1,95.1L13.2,94.3L5.1,86.0L5.8,85.0L5.8,85.4L6.5,85.3L6.7,86.2L8.1,85.2L9.7,85.2L10.6,84.2L11.6,84.5L13.0,82.3L6.5,82.9L2.2,79.7L3.7,77.2L1.0,78.7ZM133.9,140.9L135.3,135.7L135.0,137.1L135.3,138.5L134.4,139.3L134.6,139.3L135.0,140.6L134.9,142.3L134.2,142.9L134.5,143.5L133.7,144.7L133.6,147.6L132.5,145.5L133.6,143.0Z"/>
+      </svg>
+      <div class="boot-label">Loading stations…</div>
+    </div>
+    <div class="hover-tooltip" id="hover-tooltip"></div>
+
+    <div class="float-top-left">
+      <div class="glass-pill">
+        <div class="brand-mark standalone-only" style="padding:0 4px">
+          <span class="brand-dot"></span>
+          <span>wrislib</span>
+        </div>
+        <div class="pill-sep standalone-only"></div>
+        <div class="segmented" id="dataset-tabs"></div>
+        <div class="pill-sep"></div>
+        <input class="input" id="filter-search" type="search" placeholder="Search…" style="width:146px" />
+        <button class="btn btn-sm" id="btn-filters">Filters</button>
+      </div>
+
+      <div class="filter-popover" id="filter-popover">
+        <div class="filter-row">
+          <label for="filter-basin">River Basin</label>
+          <select class="select" id="filter-basin"></select>
+        </div>
+        <div class="filter-row">
+          <label for="filter-state">State / UT</label>
+          <select class="select" id="filter-state"></select>
+        </div>
+        <div class="filter-row" id="row-category">
+          <label for="filter-category" id="label-category">Category</label>
+          <select class="select" id="filter-category"></select>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding-top:4px">
+          <button class="btn btn-ghost btn-sm" id="btn-clear-filters">Reset filters</button>
+          <button class="btn btn-soft btn-sm" id="btn-close-filters">Done</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="float-top-right">
+      <div class="loading-pill" id="loading-pill">
+        <span class="spinner"></span>
+        <span id="loading-text">Loading…</span>
+      </div>
+
+      <div class="glass-pill" style="padding:4px 5px">
+        <div class="segmented" id="boundary-tabs">
+          <button data-bmode="states" class="active">States</button>
+          <button data-bmode="basins">Basins</button>
+          <button data-bmode="none">None</button>
+        </div>
+      </div>
+
+      <div class="glass-pill" id="view-mode-wrap" style="padding:4px 5px;display:none">
+        <div class="segmented" id="view-mode-tabs">
+          <button data-vmode="clusters" class="active">Clusters</button>
+          <button data-vmode="dots">Dots</button>
+        </div>
+      </div>
+
+      <div class="glass-pill count-pill" id="live-count">—</div>
+
+      <button class="glass-pill btn-icon standalone-only" id="btn-theme" title="Toggle light/dark mode" style="width:36px;height:36px;justify-content:center;cursor:pointer;font-size:15px">◐</button>
+    </div>
+
+    <div class="tool-rail" aria-label="Map tools">
+      <button class="tool-btn active" data-tool="pointer" title="Pointer · click to inspect, Shift+click to multi-select">
+        <svg viewBox="0 0 24 24"><path d="M5 3l14 9-6.5 1.8L9 20.5 5 3z"/></svg>
+      </button>
+      <button class="tool-btn" data-tool="box" title="Box select · drag rectangle (bbox=)">
+        <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1.5" stroke-dasharray="3 2"/></svg>
+      </button>
+      <button class="tool-btn" data-tool="radius" title="Radius select · click center and drag outward (near=)">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" stroke-dasharray="3 2"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/><path d="M12 12l5.6-5.6"/></svg>
+      </button>
+      <button class="tool-btn" data-tool="polygon" title="Polygon select · click vertices or drag custom shape">
+        <svg viewBox="0 0 24 24"><polygon points="6,5 18,4 20,14 12,20 4,15" stroke-dasharray="3 2"/></svg>
+      </button>
+      <div class="tool-divider"></div>
+      <button class="tool-btn" id="btn-home" title="Reset All-India view">
+        <svg viewBox="0 0 24 24"><path d="M3 10.5L12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>
+      </button>
+    </div>
+
+    <div class="context-strip">
+      <div class="area-chip" id="area-chip">
+        <span id="area-chip-text"></span>
+        <button class="btn btn-soft btn-sm" id="btn-all-india" style="height:22px;padding:0 7px">All India ×</button>
+      </div>
+      <div class="tool-hint" id="tool-hint"></div>
+    </div>
+
+    <div class="bottom-left">
+      <div class="area-readout" id="area-readout"></div>
+      <div class="legend-pill" id="legend-pill">
+        <span id="legend-items" style="display:inline-flex;align-items:center;gap:10px"></span>
+      </div>
+    </div>
+
+    <div class="selection-dock" id="selection-dock">
+      <div class="code-popover" id="code-popover">
+        <div class="code-pop-top">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="mono" style="font-size:11.5px;font-weight:600;color:var(--text-strong)">wrislib</span>
+            <div class="segmented" id="date-presets">
+              <button data-preset="2023">2023</button>
+              <button data-preset="2020-2025">2020–2025</button>
+              <button data-preset="current">Current</button>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px">
+            <button class="btn btn-sm btn-primary" id="btn-pop-copy">Copy Python</button>
+            <button class="btn btn-sm btn-ghost" id="btn-pop-close">✕</button>
+          </div>
+        </div>
+        <pre id="code-pre"></pre>
+        <div class="code-pop-note" id="code-pop-note">
+          <span>Large selection uses your exported station CSV so the code stays clean.</span>
+          <button class="btn btn-sm btn-soft" id="btn-note-csv">Download CSV</button>
+        </div>
+      </div>
+
+      <div class="selection-bar">
+        <span class="sel-count" id="sel-count"></span>
+        <div class="near-adjust" id="near-adjust">
+          <input type="range" id="near-slider" min="15" max="500" step="5" value="100" />
+          <span class="mono" id="near-val">100 km</span>
+        </div>
+        <div class="pill-sep"></div>
+        <button class="btn btn-sm" id="btn-copy-ids">Copy IDs</button>
+        <button class="btn btn-sm btn-primary mono" id="btn-python">&lt;/&gt; Python</button>
+        <button class="btn btn-sm" id="btn-csv">CSV</button>
+        <button class="btn btn-sm" id="btn-geo">GeoJSON</button>
+        <button class="btn btn-sm btn-danger-ghost" id="btn-clear-sel">Clear</button>
+      </div>
+    </div>
+
+    <div class="map-credit">India-WRIS · Survey of India · wrislib</div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="explorer.js"></script>
+</body>
+</html>

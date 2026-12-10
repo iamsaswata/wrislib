@@ -1,0 +1,284 @@
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+
+_SCRIPTS_DIR: Path = Path(__file__).resolve().parent.parent / "scripts"
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+
+import build_explorer_data
+
+
+def _make_square(lon0: float, lat0: float, lon1: float, lat1: float) -> dict[str, Any]:
+    return {
+        "type": "Polygon",
+        "coordinates": [
+            [
+                [lon0, lat0],
+                [lon1, lat0],
+                [lon1, lat1],
+                [lon0, lat1],
+                [lon0, lat0],
+            ]
+        ],
+    }
+
+
+def _write_synthetic_inputs(tmp_path: Path) -> tuple[Path, Path, Path]:
+    subbasins_path = tmp_path / "subbasins.geojson"
+    subbasins_fc = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "properties": {
+                    "ba_name": "Ganga Basin",
+                    "sub_basin": "Upper Ganga",
+                },
+                "geometry": _make_square(77.0, 26.0, 80.0, 29.0),
+            },
+            {
+                "type": "Feature",
+                "properties": {
+                    "ba_name": "Ganga Basin",
+                    "sub_basin": "Lower Ganga",
+                },
+                "geometry": _make_square(80.0, 26.0, 83.0, 29.0),
+            },
+            {
+                "type": "Feature",
+                "properties": {
+                    "ba_name": "Krishna Basin",
+                    "sub_basin": "Upper Krishna",
+                },
+                "geometry": _make_square(74.0, 16.0, 78.0, 19.0),
+            },
+        ],
+    }
+    subbasins_path.write_text(json.dumps(subbasins_fc), encoding="utf-8")
+
+    states_path = tmp_path / "states.geojson"
+    states_fc = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "properties": {"state": "MH"},
+                "geometry": _make_square(73.0, 16.0, 79.0, 21.0),
+            },
+            {
+                "type": "Feature",
+                "properties": {"state": "Uttar Pradesh", "code": "UP"},
+                "geometry": _make_square(77.0, 25.0, 83.0, 29.0),
+            },
+        ],
+    }
+    states_path.write_text(json.dumps(states_fc), encoding="utf-8")
+
+    catalog_path = tmp_path / "station_catalog.parquet"
+    rows = [
+        {
+            "dataset": "groundwater",
+            "station_code": "GW001",
+            "station_name": "Pune Old",
+            "agency": "CGWB",
+            "state": "Maharashtra",
+            "district": "Pune",
+            "basin": None,
+            "sub_basin": None,
+            "latitude": 17.5,
+            "longitude": 75.5,
+            "mode": "manual",
+            "well_type": "Dug Well",
+            "well_depth_m": 12.34,
+            "aquifer_type": "Basalt",
+        },
+        {
+            "dataset": "groundwater",
+            "station_code": "GW001",
+            "station_name": "Pune Updated",
+            "agency": "CGWB",
+            "state": "Maharashtra",
+            "district": "Pune",
+            "basin": None,
+            "sub_basin": None,
+            "latitude": 17.5,
+            "longitude": 75.5,
+            "mode": "telemetric",
+            "well_type": "Piezometer",
+            "well_depth_m": 45.67,
+            "aquifer_type": "Basalt",
+        },
+        {
+            "dataset": "groundwater",
+            "station_code": "GW002",
+            "station_name": "Kanpur Well",
+            "agency": "UPGWD",
+            "state": "Uttar Pradesh",
+            "district": "Kanpur",
+            "basin": "Ganga Basin",
+            "sub_basin": "Upper Ganga",
+            "latitude": 27.5,
+            "longitude": 78.5,
+            "mode": "Manual",
+            "well_type": "Tube Well",
+            "well_depth_m": 30.0,
+            "aquifer_type": "Alluvium",
+        },
+        {
+            "dataset": "groundwater",
+            "station_code": "GW_NULL",
+            "station_name": "Missing Coords",
+            "agency": "CGWB",
+            "state": "Maharashtra",
+            "district": "Pune",
+            "basin": "Krishna",
+            "sub_basin": None,
+            "latitude": None,
+            "longitude": None,
+            "mode": "Manual",
+            "well_type": None,
+            "well_depth_m": None,
+            "aquifer_type": None,
+        },
+        {
+            "dataset": "groundwater",
+            "station_code": "GW_OUTLIER",
+            "station_name": "Out Of Bounds",
+            "agency": "CGWB",
+            "state": "Maharashtra",
+            "district": "Pune",
+            "basin": "Krishna",
+            "sub_basin": None,
+            "latitude": 52.0,
+            "longitude": 10.0,
+            "mode": "Manual",
+            "well_type": None,
+            "well_depth_m": None,
+            "aquifer_type": None,
+        },
+        {
+            "dataset": "reservoir",
+            "station_code": "RES001",
+            "station_name": "Ignored Reservoir Row",
+            "agency": "CWC",
+            "state": "Maharashtra",
+            "district": "Pune",
+            "basin": "Krishna",
+            "sub_basin": None,
+            "latitude": 18.0,
+            "longitude": 75.0,
+            "mode": None,
+            "well_type": None,
+            "well_depth_m": None,
+            "aquifer_type": None,
+        },
+    ]
+    pd.DataFrame(rows).to_parquet(catalog_path, index=False)
+    return subbasins_path, states_path, catalog_path
+
+
+def test_build_explorer_data_full_offline(tmp_path: Path) -> None:
+    subbasins_path, states_path, catalog_path = _write_synthetic_inputs(tmp_path)
+    out_dir = tmp_path / "out"
+
+    summary = build_explorer_data.build_explorer_data(
+        out_dir=out_dir,
+        catalog=catalog_path,
+        subbasins_geojson=subbasins_path,
+        states_geojson=states_path,
+    )
+
+    counts = summary["counts"]
+    assert counts["outline"] == 1
+    assert counts["basins"] == 2
+    assert counts["states"] == 2
+    assert counts["reservoir"] == 178
+    assert counts["reservoir_operations"] == 145
+    assert counts["groundwater"] == 2
+
+    basins_fc = json.loads((out_dir / "basins.geojson").read_text(encoding="utf-8"))
+    basin_names = [f["properties"]["basin"] for f in basins_fc["features"]]
+    assert basin_names == ["Ganga", "Krishna"]
+
+    states_fc = json.loads((out_dir / "states.geojson").read_text(encoding="utf-8"))
+    assert [(f["properties"]["state"], f["properties"]["code"]) for f in states_fc["features"]] == [
+        ("Maharashtra", "MH"),
+        ("Uttar Pradesh", "UP"),
+    ]
+
+    outline_fc = json.loads((out_dir / "india_outline.geojson").read_text(encoding="utf-8"))
+    assert len(outline_fc["features"]) == 1
+    assert outline_fc["features"][0]["properties"]["name"] == "India"
+
+    gw = json.loads((out_dir / "groundwater.json").read_text(encoding="utf-8"))
+    assert gw["format"] == "dict_columnar_v1"
+    assert gw["count"] == 2
+    assert gw["cols"]["code"] == ["GW001", "GW002"]
+    assert gw["cols"]["name"] == ["Pune Updated", "Kanpur Well"]
+    assert gw["dict"]["mode"][gw["cols"]["m"][0]] == "Telemetric"
+    assert gw["dict"]["mode"][gw["cols"]["m"][1]] == "Manual"
+    assert gw["dict"]["basin"][gw["cols"]["b"][0]] == "Krishna"
+    assert gw["dict"]["sub_basin"][gw["cols"]["sb"][0]] == "Upper Krishna"
+    assert gw["dict"]["basin"][gw["cols"]["b"][1]] == "Ganga"
+
+    manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["version"] == 1
+    by_id = {d["id"]: d for d in manifest["datasets"]}
+    assert by_id["reservoir"]["count"] == 178
+    assert by_id["reservoir_operations"]["count"] == 145
+    assert by_id["groundwater"]["count"] == 2
+    assert "fallback_file" not in by_id["groundwater"]
+
+
+def test_build_explorer_data_preserves_existing_and_supports_cli(tmp_path: Path) -> None:
+    subbasins_path, states_path, catalog_path = _write_synthetic_inputs(tmp_path)
+    out_dir = tmp_path / "out"
+
+    rc = build_explorer_data.main(
+        [
+            "--out-dir",
+            str(out_dir),
+            "--catalog",
+            str(catalog_path),
+            "--subbasins-geojson",
+            str(subbasins_path),
+            "--states-geojson",
+            str(states_path),
+        ]
+    )
+    assert rc == 0
+
+    basins_before = (out_dir / "basins.geojson").read_text(encoding="utf-8")
+    states_before = (out_dir / "states.geojson").read_text(encoding="utf-8")
+    outline_before = (out_dir / "india_outline.geojson").read_text(encoding="utf-8")
+    gw_before = (out_dir / "groundwater.json").read_text(encoding="utf-8")
+
+    rc2 = build_explorer_data.main(["--out-dir", str(out_dir)])
+    assert rc2 == 0
+    assert (out_dir / "basins.geojson").read_text(encoding="utf-8") == basins_before
+    assert (out_dir / "states.geojson").read_text(encoding="utf-8") == states_before
+    assert (out_dir / "india_outline.geojson").read_text(encoding="utf-8") == outline_before
+    assert (out_dir / "groundwater.json").read_text(encoding="utf-8") == gw_before
+
+    manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    gw_ds = next(d for d in manifest["datasets"] if d["id"] == "groundwater")
+    assert gw_ds["count"] == 2
+
+
+def test_build_explorer_data_skips_groundwater_when_catalog_omitted(tmp_path: Path) -> None:
+    out_dir = tmp_path / "fresh"
+    summary = build_explorer_data.build_explorer_data(out_dir=out_dir)
+
+    assert not (out_dir / "groundwater.json").exists()
+    assert summary["counts"]["groundwater"] == 0
+    assert summary["counts"]["reservoir"] == 178
+    assert summary["counts"]["reservoir_operations"] == 145
+    manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    gw_ds = next(d for d in manifest["datasets"] if d["id"] == "groundwater")
+    assert gw_ds["count"] == 0
