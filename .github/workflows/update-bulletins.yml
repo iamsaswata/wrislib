@@ -1,0 +1,190 @@
+name: Update CWC Weekly Bulletins
+
+on:
+  schedule:
+    - cron: "0 6 * * 5"
+  workflow_dispatch:
+    inputs:
+      refetch_since:
+        description: "Optional YYYY-MM-DD date to re-fetch and backfill"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: update-cwc-bulletins
+  cancel-in-progress: false
+
+jobs:
+  update-bulletins:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      WIREPROXY_VERSION: v1.1.3
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install harvest dependencies
+        run: pip install requests PySocks pandas pyarrow cryptography
+
+      - name: Start wireproxy (Indian SOCKS5 proxy)
+        env:
+          WIREPROXY_CONF: ${{ secrets.WIREPROXY_CONF }}
+        run: |
+          if [ -z "$WIREPROXY_CONF" ]; then
+            echo "ERROR: WIREPROXY_CONF secret is not set."
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/wp"
+          curl -fsSL "https://github.com/windtf/wireproxy/releases/download/${WIREPROXY_VERSION}/wireproxy_linux_amd64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP/wp"
+          printf '%s\n' "$WIREPROXY_CONF" > "$RUNNER_TEMP/wp/wireproxy.conf"
+          chmod 600 "$RUNNER_TEMP/wp/wireproxy.conf"
+          "$RUNNER_TEMP/wp/wireproxy" -c "$RUNNER_TEMP/wp/wireproxy.conf" > "$RUNNER_TEMP/wp/wireproxy.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/wp/wireproxy.pid"
+          python -c "
+          import socket, sys, time
+          for _ in range(30):
+              try:
+                  with socket.create_connection(('127.0.0.1', 1080), timeout=1):
+                      print('wireproxy listening on 127.0.0.1:1080')
+                      sys.exit(0)
+              except OSError:
+                  time.sleep(0.5)
+          print('ERROR: wireproxy did not start on 127.0.0.1:1080', file=sys.stderr)
+          sys.exit(1)
+          "
+
+      - name: Download current release assets
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          gh release download data-latest \
+            --repo "${{ github.repository }}" \
+            -p cwc_weekly_bulletins.parquet \
+            -p bulletin_log.csv \
+            -D "$RUNNER_TEMP/release" \
+            --clobber
+          cp "$RUNNER_TEMP/release/bulletin_log.csv" "$RUNNER_TEMP/bulletin_log_before.csv"
+
+      - name: Fetch new CWC weekly bulletins
+        env:
+          REFETCH_SINCE: ${{ inputs.refetch_since }}
+        run: |
+          ARGS=(
+            scripts/build_cwc_weekly_parquet.py
+            --fetch-live
+            --out "$RUNNER_TEMP/release/cwc_weekly_bulletins.parquet"
+            --log-out "$RUNNER_TEMP/release/bulletin_log.csv"
+            --proxy socks5://127.0.0.1:1080
+          )
+          if [ -n "$REFETCH_SINCE" ]; then
+            ARGS+=(--refetch-since "$REFETCH_SINCE")
+          fi
+          python "${ARGS[@]}" | tee "$RUNNER_TEMP/summary.json"
+
+      - name: Upload refreshed assets to data-latest
+        run: |
+          test -s "$RUNNER_TEMP/release/cwc_weekly_bulletins.parquet"
+          test -s "$RUNNER_TEMP/release/bulletin_log.csv"
+          gh release upload data-latest \
+            --repo "${{ github.repository }}" \
+            "$RUNNER_TEMP/release/cwc_weekly_bulletins.parquet" \
+            "$RUNNER_TEMP/release/bulletin_log.csv" \
+            --clobber
+
+      - name: Notify on unmatched reservoirs or failed bulletins
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          python - <<'PY'
+          import csv
+          import json
+          import os
+          import subprocess
+
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "summary.json"), encoding="utf-8") as fh:
+              summary = json.load(fh)
+
+          prior_failed = set()
+          before_log = os.path.join(os.environ["RUNNER_TEMP"], "bulletin_log_before.csv")
+          if os.path.isfile(before_log):
+              with open(before_log, encoding="utf-8", newline="") as fh:
+                  for row in csv.DictReader(fh):
+                      if (row.get("status") or "").strip() == "failed":
+                          prior_failed.add((row.get("bulletin_date") or "").strip())
+
+          repo = os.environ["REPO"]
+          run_url = os.environ["RUN_URL"]
+
+          def open_or_comment(title: str, body: str) -> None:
+              out = subprocess.check_output(
+                  ["gh", "issue", "list", "--repo", repo, "--state", "open", "--json", "number,title"],
+                  text=True,
+              )
+              for issue in json.loads(out):
+                  if issue["title"] == title:
+                      subprocess.check_call(
+                          ["gh", "issue", "comment", str(issue["number"]), "--repo", repo, "--body", body]
+                      )
+                      return
+              subprocess.check_call(
+                  ["gh", "issue", "create", "--repo", repo, "--title", title, "--body", body]
+              )
+
+          unmatched_by_date = summary.get("unmatched_by_date") or {}
+          unmatched_names = summary.get("unmatched_names") or []
+          if unmatched_by_date or unmatched_names:
+              lines = [
+                  "Automated weekly CWC bulletin harvest detected reservoir name(s) not present in `wrislib/data/reservoirs_cwc.json`.",
+                  "",
+                  f"- **Workflow run:** {run_url}",
+                  f"- **Unmatched count:** {len(unmatched_names)}",
+                  f"- **Unmatched names:** {', '.join(unmatched_names)}",
+              ]
+              if unmatched_by_date:
+                  lines.append("- **By bulletin date:**")
+                  for dt, names in sorted(unmatched_by_date.items()):
+                      lines.append(f"  - `{dt}`: {', '.join(names)}")
+              lines.append("")
+              lines.append("Follow `playbooks/new_cwc_reservoir.md` to register new reservoir(s) and backfill with `--refetch-since`.")
+              open_or_comment(
+                  "[Action Needed] New unmatched CWC reservoir(s) detected",
+                  "\n".join(lines),
+              )
+
+          new_failed_dates = [
+              dt for dt in (summary.get("failed_dates") or []) if dt not in prior_failed
+          ]
+          if new_failed_dates:
+              lines = [
+                  "Automated weekly CWC bulletin harvest encountered new failed PDF download(s).",
+                  "",
+                  f"- **Workflow run:** {run_url}",
+                  f"- **New failed date(s):** {', '.join(new_failed_dates)}",
+                  "",
+                  "Inspect `bulletin_log.csv` on the `data-latest` release for HTTP status and error details.",
+              ]
+              open_or_comment(
+                  "[Alert] CWC weekly bulletin fetch failed",
+                  "\n".join(lines),
+              )
+          PY
+
+      - name: Stop wireproxy and remove temp config
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/wp/wireproxy.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/wp/wireproxy.pid")" 2>/dev/null || true
+          fi
+          rm -rf "$RUNNER_TEMP/wp" "$RUNNER_TEMP/release" "$RUNNER_TEMP/summary.json"

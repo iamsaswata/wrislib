@@ -1,0 +1,77 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wrislib"
+dynamic = ["version"]
+description = "Python library for Indian hydrological and water-resources data from India-WRIS and CWC"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [
+  { name = "Saswata Nandi", email = "iamsaswata@yahoo.com" },
+]
+keywords = [
+  "india-wris",
+  "cwc",
+  "hydrology",
+  "groundwater",
+  "reservoir",
+  "water-resources",
+  "india",
+  "data",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Hydrology",
+]
+dependencies = [
+  "geopandas>=0.14",
+  "numpy>=1.24",
+  "pandas>=2.0",
+  "pyarrow>=14.0",
+  "PySocks>=1.7",
+  "requests>=2.31",
+  "shapely>=2.0",
+  "urllib3>=2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "build>=1.2",
+  "cryptography>=42.0",
+  "pytest>=8.0",
+  "twine>=5.0",
+]
+docs = [
+  "zensical",
+]
+
+[project.urls]
+Homepage = "https://wrislib.github.io/"
+Documentation = "https://wrislib.github.io/"
+Repository = "https://github.com/iamsaswata/wrislib"
+Issues = "https://github.com/iamsaswata/wrislib/issues"
+Changelog = "https://wrislib.github.io/reference/changelog/"
+
+[tool.setuptools.dynamic]
+version = { attr = "wrislib.version.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["wrislib*"]
+
+[tool.setuptools.package-data]
+wrislib = ["data/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
