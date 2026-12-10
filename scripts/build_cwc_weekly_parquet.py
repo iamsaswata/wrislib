@@ -34,6 +34,7 @@ BULLETIN_LOG_COLUMNS: tuple[str, ...] = (
     "source",
     "status",
     "rows",
+    "unmatched",
     "http_status",
     "url",
     "error",
@@ -1141,6 +1142,30 @@ def _normalize_record_for_parquet(
     return row, None
 
 
+def _find_unmatched_names(
+    records: list[dict[str, Any]],
+    by_id: dict[str, dict[str, Any]],
+    by_norm: dict[str, dict[str, Any]],
+) -> list[str]:
+    unmatched: set[str] = set()
+    for rec in records:
+        row, missed = _normalize_record_for_parquet(rec, by_id, by_norm)
+        if row is None and missed:
+            unmatched.add(missed)
+    return sorted(unmatched)
+
+
+def _validate_iso_date(value: str, label: str) -> str:
+    cleaned = value.strip()
+    if not ISO_DATE_RE.match(cleaned):
+        raise ValueError(f"Invalid {label} date (expected YYYY-MM-DD): {value}")
+    try:
+        datetime.strptime(cleaned, "%Y-%m-%d")
+    except ValueError as exc:
+        raise ValueError(f"Invalid {label} date: {value}") from exc
+    return cleaned
+
+
 def prepare_normalized_rows(
     records: list[dict[str, Any]],
     crosswalk_path: str | Path,
@@ -1567,6 +1592,7 @@ def _load_bulletin_log(path: Path | None) -> dict[tuple[str, str], dict[str, Any
                 "source": source,
                 "status": str(row.get("status") or "").strip(),
                 "rows": rows_val if isinstance(rows_val, int) else 0,
+                "unmatched": str(row.get("unmatched") or "").strip(),
                 "http_status": _format_int_or_empty(row.get("http_status")),
                 "url": str(row.get("url") or "").strip(),
                 "error": str(row.get("error") or "").strip(),
@@ -1598,6 +1624,7 @@ def _write_bulletin_log(
                         "source": str(item.get("source") or key[1]),
                         "status": str(item.get("status") or ""),
                         "rows": int(item.get("rows") or 0),
+                        "unmatched": str(item.get("unmatched") or ""),
                         "http_status": _format_int_or_empty(item.get("http_status")),
                         "url": str(item.get("url") or ""),
                         "error": str(item.get("error") or ""),
@@ -1631,6 +1658,7 @@ def _seed_bulletin_log_from_existing(
                 "source": source,
                 "status": "ok",
                 "rows": int(row_count),
+                "unmatched": "",
                 "http_status": "",
                 "url": str(existing_log.get("url") or "") if existing_log else "",
                 "error": "",
@@ -1673,7 +1701,16 @@ def run_fetch_live(
     compression: str = "zstd",
     timeout: float = 45.0,
     log_path: Path | None = None,
+    refetch_since: str | None = None,
 ) -> dict[str, Any]:
+    validated_refetch_since = (
+        _validate_iso_date(refetch_since, "refetch_since")
+        if refetch_since is not None
+        else None
+    )
+    crosswalk_entries = _load_crosswalk_entries(Path(crosswalk_path))
+    by_id, by_norm = _build_crosswalk_index(crosswalk_entries)
+
     existing_rows, existing_dates = _load_existing_parquet_records(output_path)
     run_checked_at = _utc_now_iso()
     log_entries = _load_bulletin_log(log_path)
@@ -1700,16 +1737,23 @@ def run_fetch_live(
 
     new_records: list[dict[str, Any]] = []
     fetched_dates: list[str] = []
+    refetched_dates: list[str] = []
     skipped_dates: list[str] = []
     recovered_dates: list[str] = []
     failed_dates: list[str] = []
+    unmatched_by_date: dict[str, list[str]] = {}
 
     for item in all_targets:
         b_date = item["date"]
         source = item["source"]
         url = item["url"]
         log_key = (b_date, source)
-        if b_date in existing_dates:
+        is_refetch = (
+            b_date in existing_dates
+            and validated_refetch_since is not None
+            and b_date >= validated_refetch_since
+        )
+        if b_date in existing_dates and not is_refetch:
             skipped_dates.append(b_date)
             existing_entry = log_entries.get(log_key)
             if existing_entry is not None and not existing_entry.get("url"):
@@ -1730,6 +1774,7 @@ def run_fetch_live(
                 "source": source,
                 "status": "failed",
                 "rows": 0,
+                "unmatched": "",
                 "http_status": _format_int_or_empty(http_status),
                 "url": url,
                 "error": err_msg,
@@ -1751,13 +1796,25 @@ def run_fetch_live(
                 source=source,
                 report_date=b_date,
             )
+            pdf_unmatched = _find_unmatched_names(parsed, by_id, by_norm)
+            if pdf_unmatched:
+                unmatched_by_date[b_date] = sorted(
+                    set(unmatched_by_date.get(b_date, [])) | set(pdf_unmatched)
+                )
+                print(
+                    f"WARNING: {len(pdf_unmatched)} unmatched reservoir(s) in {source} bulletin {b_date}: {'; '.join(pdf_unmatched)}",
+                    file=sys.stderr,
+                )
             new_records.extend(parsed)
             fetched_dates.append(b_date)
+            if is_refetch:
+                refetched_dates.append(b_date)
             log_entries[log_key] = {
                 "bulletin_date": b_date,
                 "source": source,
                 "status": "ok" if len(parsed) > 0 else "empty",
                 "rows": len(parsed),
+                "unmatched": "; ".join(pdf_unmatched),
                 "http_status": 200,
                 "url": url,
                 "error": "",
@@ -1777,14 +1834,26 @@ def run_fetch_live(
                     source=source,
                     report_date=b_date,
                 )
+                pdf_unmatched = _find_unmatched_names(parsed, by_id, by_norm)
+                if pdf_unmatched:
+                    unmatched_by_date[b_date] = sorted(
+                        set(unmatched_by_date.get(b_date, [])) | set(pdf_unmatched)
+                    )
+                    print(
+                        f"WARNING: {len(pdf_unmatched)} unmatched reservoir(s) in {source} bulletin {b_date}: {'; '.join(pdf_unmatched)}",
+                        file=sys.stderr,
+                    )
                 new_records.extend(parsed)
                 fetched_dates.append(b_date)
+                if is_refetch:
+                    refetched_dates.append(b_date)
                 recovered_dates.append(b_date)
                 log_entries[log_key] = {
                     "bulletin_date": b_date,
                     "source": source,
                     "status": "recovered_wayback" if len(parsed) > 0 else "empty",
                     "rows": len(parsed),
+                    "unmatched": "; ".join(pdf_unmatched),
                     "http_status": 200,
                     "url": wb_url,
                     "error": "",
@@ -1805,6 +1874,7 @@ def run_fetch_live(
             "source": source,
             "status": "failed",
             "rows": 0,
+            "unmatched": "",
             "http_status": resp.status_code,
             "url": url,
             "error": err_msg,
@@ -1824,10 +1894,12 @@ def run_fetch_live(
         compression=compression,
     )
     summary["fetched_dates_count"] = len(fetched_dates)
+    summary["refetched_dates_count"] = len(refetched_dates)
     summary["skipped_existing_dates_count"] = len(skipped_dates)
     summary["recovered_wayback_count"] = len(recovered_dates)
     summary["failed_dates_count"] = len(failed_dates)
     summary["failed_dates"] = failed_dates
+    summary["unmatched_by_date"] = unmatched_by_date
 
     if log_path is not None:
         _write_bulletin_log(log_path, log_entries)
@@ -1899,6 +1971,12 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         help="Earliest ISO date (YYYY-MM-DD) for --fetch-live mode.",
     )
     parser.add_argument(
+        "--refetch-since",
+        type=str,
+        default=None,
+        help="Optional ISO date (YYYY-MM-DD) to re-fetch existing bulletins on or after this date.",
+    )
+    parser.add_argument(
         "--compression",
         type=str,
         default="zstd",
@@ -1922,6 +2000,11 @@ def main(argv: list[str] | None = None) -> int:
         since_iso = _parse_iso_date(args.since)
         if not since_iso:
             raise ValueError(f"Invalid --since date: {args.since}")
+        refetch_since_iso = (
+            _validate_iso_date(args.refetch_since, "--refetch-since")
+            if args.refetch_since is not None
+            else None
+        )
         summary = run_fetch_live(
             crosswalk_path=args.crosswalk,
             output_path=args.out,
@@ -1929,6 +2012,7 @@ def main(argv: list[str] | None = None) -> int:
             proxy=args.proxy,
             compression=args.compression,
             log_path=args.log_out,
+            refetch_since=refetch_since_iso,
         )
     print(json.dumps(summary, indent=2))
     return 0
