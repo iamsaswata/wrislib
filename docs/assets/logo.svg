@@ -1,19 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
   <defs>
-    <clipPath id="tile-clip">
+    <linearGradient id="skyHalf" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#155d99"/>
+      <stop offset="100%" stop-color="#0f4c81"/>
+    </linearGradient>
+    <linearGradient id="deepHalf" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0a3154"/>
+      <stop offset="100%" stop-color="#07213a"/>
+    </linearGradient>
+    <clipPath id="tileClip">
       <rect x="4" y="4" width="56" height="56" rx="14"/>
     </clipPath>
-    <linearGradient id="tile-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#155d99"/>
-      <stop offset="50%" stop-color="#0f4c81"/>
-      <stop offset="100%" stop-color="#0a3359"/>
-    </linearGradient>
+    <clipPath id="upperClip">
+      <rect x="0" y="0" width="64" height="34.15"/>
+    </clipPath>
+    <clipPath id="lowerClip">
+      <rect x="0" y="34" width="64" height="30"/>
+    </clipPath>
   </defs>
-  <g clip-path="url(#tile-clip)">
-    <rect x="4" y="4" width="56" height="56" fill="url(#tile-bg)"/>
-    <path d="M 4 50 Q 20 45 32 50 T 60 50 L 60 60 L 4 60 Z" fill="#38bdf8" fill-opacity="0.16"/>
+  <g clip-path="url(#tileClip)">
+    <rect x="4" y="4" width="56" height="30.2" fill="url(#skyHalf)"/>
+    <rect x="4" y="34" width="56" height="26" fill="url(#deepHalf)"/>
+    <rect x="4" y="33.2" width="56" height="1.6" fill="#38bdf8" fill-opacity="0.9"/>
   </g>
-  <rect x="4.6" y="4.6" width="54.8" height="54.8" rx="13.4" stroke="#38bdf8" stroke-opacity="0.4" stroke-width="1.2"/>
-  <path d="M 15 26.5 L 21.1 42.36 Q 23.5 48.6 25.9 42.36 L 29.9 31.96 Q 32 26.5 34.1 31.96 L 38.1 42.36 Q 40.5 48.6 42.9 42.36 L 49 26.5" stroke="#ffffff" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="32" cy="16.5" r="3.4" fill="#38bdf8"/>
+  <path d="M 13 18 L 19.2 18 L 23.9 36.2 L 29.6 21 L 34.4 21 L 40.1 36.2 L 44.8 18 L 51 18 L 43.5 46 L 37.8 46 L 32 31.2 L 26.2 46 L 20.5 46 Z" fill="#ffffff" clip-path="url(#upperClip)"/>
+  <path d="M 13 18 L 19.2 18 L 23.9 36.2 L 29.6 21 L 34.4 21 L 40.1 36.2 L 44.8 18 L 51 18 L 43.5 46 L 37.8 46 L 32 31.2 L 26.2 46 L 20.5 46 Z" fill="#93e2ff" fill-opacity="0.98" clip-path="url(#lowerClip)"/>
+  <rect x="4.6" y="4.6" width="54.8" height="54.8" rx="13.4" fill="none" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.2"/>
 </svg>
