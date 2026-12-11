@@ -6,7 +6,13 @@ Programmatic access to Indian hydrological and water-resources observations as s
 
 - **Documentation:** [https://wrislib.github.io/](https://wrislib.github.io/)
 - **Interactive Station Explorer:** [https://wrislib.github.io/explorer/](https://wrislib.github.io/explorer/)
-- **Changelog:** [CHANGELOG.md](CHANGELOG.md)
+- **Changelog:** [https://wrislib.github.io/reference/changelog/](https://wrislib.github.io/reference/changelog/)
+
+## Installation
+
+```bash
+pip install wrislib
+```
 
 ## Datasets
 
@@ -39,4 +45,4 @@ ops = wris.reservoir_operations("Almatti", start="2025-08-01", end="2025-08-07")
 
 ## License
 
-MIT License — see [LICENSE](LICENSE).
+MIT License — see [LICENSE](https://github.com/iamsaswata/wrislib/blob/main/LICENSE).

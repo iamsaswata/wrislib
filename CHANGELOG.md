@@ -2,7 +2,9 @@
 
 All notable changes to `wrislib` are documented in this file.
 
-## [Unreleased] (`0.1.0.dev0`)
+## [Unreleased]
+
+## [0.1.0] - 2026-12-11
 
 ### Added
 - **Groundwater (`wris.groundwater()`):** Pan-India well water-level retrieval from India-WRIS across 32 states/UTs, 641 districts, CGWB, and state groundwater boards, with deterministic sign normalization (`normalize_sign=True`), sea-level elevation separation (`include_elevation=False`), deterministic coordinate repair, state-bbox `INVALID_COORDS` flagging, and 9 non-destructive `qc_flag` checks.
