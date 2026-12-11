@@ -80,9 +80,11 @@ jobs:
         env:
           REFETCH_SINCE: ${{ inputs.refetch_since }}
         run: |
+          SINCE_DATE="$(python -c "from datetime import date, timedelta; d = (date.today() - timedelta(days=60)).isoformat(); r = '${REFETCH_SINCE}'.strip(); print(min(d, r) if r else d)")"
           ARGS=(
             scripts/build_cwc_weekly_parquet.py
             --fetch-live
+            --since "$SINCE_DATE"
             --out "$RUNNER_TEMP/release/cwc_weekly_bulletins.parquet"
             --log-out "$RUNNER_TEMP/release/bulletin_log.csv"
             --proxy socks5://127.0.0.1:1080
