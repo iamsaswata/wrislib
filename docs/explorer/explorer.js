@@ -860,19 +860,8 @@ window.WrisExplorer = (function () {
           new maplibregl.NavigationControl({ showCompass: false }),
           "bottom-right"
         );
-        this.popup = new maplibregl.Popup({
-          closeButton: true,
-          closeOnClick: false,
-          maxWidth: "320px",
-          offset: 10,
-        });
-        this.popup.on("close", () => {
-          if (this.activeIdx >= 0) {
-            this.activeIdx = -1;
-            this._syncSelectedSource();
-            this._emit("inspect");
-          }
-        });
+        this._replacingPopup = false;
+        this.popup = this._makePopup();
         this.map.on("load", () => {
           this.map.fitBounds(INDIA_BOUNDS, { padding: INDIA_FIT_PADDING, duration: 0 });
           this._bindMapEvents();
@@ -1293,8 +1282,7 @@ window.WrisExplorer = (function () {
       }
       this._syncSelectedSource();
       if (this.activeIdx === idx && this.popup.isOpen()) {
-        this.popup.setHTML(this.renderPopupHtml(idx));
-        this._ensurePopupInView();
+        this._openStationPopup(idx);
       }
       this._emit("selection");
     }
@@ -1537,7 +1525,64 @@ window.WrisExplorer = (function () {
       this._emit("selection");
     }
 
-    _ensurePopupInView() {
+    _makePopup(anchor) {
+      const opts = {
+        closeButton: true,
+        closeOnClick: false,
+        maxWidth: "320px",
+        offset: 12,
+      };
+      if (anchor) opts.anchor = anchor;
+      const popup = new maplibregl.Popup(opts);
+      popup.on("close", () => {
+        if (this._replacingPopup) return;
+        if (this.activeIdx >= 0) {
+          this.activeIdx = -1;
+          this._syncSelectedSource();
+          this._emit("inspect");
+        }
+      });
+      return popup;
+    }
+
+    _pickPopupAnchor(lngLat, width, height) {
+      const pt = this.map.project(lngLat);
+      const mapW = this.mapEl.clientWidth;
+      const mapH = this.mapEl.clientHeight;
+      const safeLeft = 64;
+      const safeRight = mapW - 58;
+      const safeTop = 64;
+      const safeBottom = mapH - (this.selectedCount > 0 ? 80 : 24);
+      const gap = 14;
+      const candidates = [
+        { anchor: "bottom", l: pt.x - width / 2, t: pt.y - gap - height, r: pt.x + width / 2, b: pt.y - gap },
+        { anchor: "top", l: pt.x - width / 2, t: pt.y + gap, r: pt.x + width / 2, b: pt.y + gap + height },
+        { anchor: "left", l: pt.x + gap, t: pt.y - height / 2, r: pt.x + gap + width, b: pt.y + height / 2 },
+        { anchor: "right", l: pt.x - gap - width, t: pt.y - height / 2, r: pt.x - gap, b: pt.y + height / 2 },
+        { anchor: "bottom-left", l: pt.x + gap, t: pt.y - gap - height, r: pt.x + gap + width, b: pt.y - gap },
+        { anchor: "bottom-right", l: pt.x - gap - width, t: pt.y - gap - height, r: pt.x - gap, b: pt.y - gap },
+        { anchor: "top-left", l: pt.x + gap, t: pt.y + gap, r: pt.x + gap + width, b: pt.y + gap + height },
+        { anchor: "top-right", l: pt.x - gap - width, t: pt.y + gap, r: pt.x - gap, b: pt.y + gap + height },
+      ];
+      let best = candidates[0];
+      let bestOverflow = Infinity;
+      for (let i = 0; i < candidates.length; i++) {
+        const c = candidates[i];
+        const ov =
+          Math.max(0, safeLeft - c.l) +
+          Math.max(0, c.r - safeRight) +
+          Math.max(0, safeTop - c.t) +
+          Math.max(0, c.b - safeBottom);
+        if (ov === 0) return { anchor: c.anchor, overflow: 0 };
+        if (ov < bestOverflow) {
+          bestOverflow = ov;
+          best = c;
+        }
+      }
+      return { anchor: best.anchor, overflow: bestOverflow };
+    }
+
+    _panPopupIntoView() {
       requestAnimationFrame(() => {
         if (!this.popup || !this.popup.isOpen()) return;
         const popupEl = this.popup.getElement();
@@ -1545,9 +1590,9 @@ window.WrisExplorer = (function () {
         const mapRect = this.mapEl.getBoundingClientRect();
         const popRect = popupEl.getBoundingClientRect();
         const padTop = 64;
-        const padBottom = this.selectedCount > 0 ? 80 : 28;
+        const padBottom = this.selectedCount > 0 ? 80 : 24;
         const padLeft = 64;
-        const padRight = 24;
+        const padRight = 58;
         let dx = 0;
         let dy = 0;
         if (popRect.bottom > mapRect.bottom - padBottom) {
@@ -1561,7 +1606,7 @@ window.WrisExplorer = (function () {
           dx = popRect.left - (mapRect.left + padLeft);
         }
         if (dx !== 0 || dy !== 0) {
-          this.map.panBy([dx, dy], { duration: 240 });
+          this.map.panBy([dx, dy], { duration: 220 });
         }
       });
     }
@@ -1569,11 +1614,27 @@ window.WrisExplorer = (function () {
     _openStationPopup(idx) {
       this.activeIdx = idx;
       this._syncSelectedSource();
-      this.popup
-        .setLngLat([this.store.lon[idx], this.store.lat[idx]])
-        .setHTML(this.renderPopupHtml(idx))
-        .addTo(this.map);
-      this._ensurePopupInView();
+      const lngLat = [this.store.lon[idx], this.store.lat[idx]];
+      const html = this.renderPopupHtml(idx);
+      this._replacingPopup = true;
+      if (this.popup) this.popup.remove();
+      const probe = this._makePopup("top");
+      probe.setLngLat(lngLat).setHTML(html).addTo(this.map);
+      const probeEl = probe.getElement();
+      const w = probeEl ? probeEl.offsetWidth || 300 : 300;
+      const h = probeEl ? probeEl.offsetHeight || 320 : 320;
+      const pick = this._pickPopupAnchor(lngLat, w, h);
+      if (pick.anchor === "top") {
+        this.popup = probe;
+      } else {
+        probe.remove();
+        this.popup = this._makePopup(pick.anchor);
+        this.popup.setLngLat(lngLat).setHTML(html).addTo(this.map);
+      }
+      this._replacingPopup = false;
+      if (pick.overflow > 0) {
+        this._panPopupIntoView();
+      }
       this._emit("inspect");
     }
 

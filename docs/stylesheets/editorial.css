@@ -522,7 +522,7 @@ body {
 }
 
 .md-footer-meta {
-  background-color: var(--ed-surface-alt);
+  display: none;
 }
 
 .page-lead {

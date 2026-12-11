@@ -101,8 +101,9 @@ select {
 
 .stage {
   position: relative;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 #map {
@@ -112,6 +113,15 @@ select {
 
 .maplibregl-canvas {
   outline: none;
+}
+
+.maplibregl-ctrl-bottom-right {
+  right: 14px;
+  bottom: 40px;
+}
+
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl {
+  margin: 0;
 }
 
 .maplibregl-ctrl-group {
@@ -150,11 +160,15 @@ select {
   font-family: var(--font-sans);
 }
 
-.maplibregl-popup-anchor-bottom .maplibregl-popup-tip {
+.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
   border-top-color: var(--surface) !important;
 }
 
-.maplibregl-popup-anchor-top .maplibregl-popup-tip {
+.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
   border-bottom-color: var(--surface) !important;
 }
 
@@ -486,7 +500,7 @@ select {
 
 .map-credit {
   position: absolute;
-  right: 12px;
+  right: 14px;
   bottom: 10px;
   z-index: 450;
   padding: 3px 8px;
