@@ -75,7 +75,8 @@ def test_telemetric_2024_fixture_sign_flip_and_sentinels(sample_loader: Any) -> 
     assert (df["depth_m"] > 0).all()
     assert np.allclose(df["depth_m"], -df["raw_value"])
     assert df["tehsil"].isna().all()
-    assert (df["qc_flag"] == "OK").all()
+    assert df["qc_flag"].isna().all()
+    assert str(df["qc_flag"].dtype) == "object"
 
 
 def test_telemetric_2024_fixture_normalize_sign_false(sample_loader: Any) -> None:
@@ -129,7 +130,7 @@ def test_off_by_one_enddate_clipping_on_station_and_dataset_fixtures(
     assert (station_df["mode"] == "Telemetric").all()
     assert (station_df["depth_m"] > 0).all()
     assert np.allclose(station_df["depth_m"], -station_df["raw_value"])
-    assert (station_df["qc_flag"] == "OK").all()
+    assert station_df["qc_flag"].isna().all()
 
     dataset_payload = sample_loader("gw_cgwb_json_2024_sample.json")
     dataset_df = adapter.normalize_records(
@@ -229,8 +230,8 @@ def test_qc_flag_flatline_threshold_and_mode_scoping() -> None:
 
     df = adapter.normalize_records(tele_28 + tele_27 + manual_28)
     assert (df.loc[df["station_code"] == "TELE_FLAT", "qc_flag"] == "FLATLINE").all()
-    assert (df.loc[df["station_code"] == "TELE_SHORT", "qc_flag"] == "OK").all()
-    assert (df.loc[df["station_code"] == "MAN_CONST", "qc_flag"] == "OK").all()
+    assert df.loc[df["station_code"] == "TELE_SHORT", "qc_flag"].isna().all()
+    assert df.loc[df["station_code"] == "MAN_CONST", "qc_flag"].isna().all()
 
 
 def test_qc_flags_negative_exceeds_extreme_and_missing() -> None:
@@ -274,7 +275,7 @@ def test_qc_flags_negative_exceeds_extreme_and_missing() -> None:
     ]
 
     df = adapter.normalize_records(records).set_index("station_code")
-    assert df.loc["S2", "qc_flag"] == "OK"
+    assert pd.isna(df.loc["S2", "qc_flag"])
     assert df.loc["S3", "qc_flag"] == "EXCEEDS_WELL_DEPTH"
     assert df.loc["S4", "qc_flag"] == "EXCEEDS_WELL_DEPTH,EXTREME_DEPTH"
     assert df.loc["S5", "qc_flag"] == "EXTREME_DEPTH"
@@ -315,7 +316,7 @@ def test_bihar_positive_ggz_stays_positive_and_ok() -> None:
     assert len(df) == 1
     assert df.loc[0, "depth_m"] == pytest.approx(7.0)
     assert df.loc[0, "raw_value"] == pytest.approx(7.0)
-    assert df.loc[0, "qc_flag"] == "OK"
+    assert pd.isna(df.loc[0, "qc_flag"])
 
 
 def test_numeric_sentinel_values_set_nan_depth_and_flag() -> None:
@@ -402,7 +403,7 @@ def test_zero_island_and_out_of_india_coords() -> None:
 
     assert pd.isna(df.loc["MISSING_COORDS", "latitude"])
     assert pd.isna(df.loc["MISSING_COORDS", "longitude"])
-    assert df.loc["MISSING_COORDS", "qc_flag"] == "OK"
+    assert pd.isna(df.loc["MISSING_COORDS", "qc_flag"])
 
 
 def test_empty_records_and_deduplication() -> None:
@@ -438,7 +439,7 @@ def test_telemetric_station_hgz_keeps_positive_depth_and_no_flatline() -> None:
     assert len(df) == 30
     assert (df["raw_value"] == 6.4).all()
     assert (df["depth_m"] == 6.4).all()
-    assert (df["qc_flag"] == "OK").all()
+    assert df["qc_flag"].isna().all()
 
 
 def test_elevation_rows_msl_and_ms4_excluded_by_default_and_flagged_when_included() -> None:
@@ -661,15 +662,15 @@ def test_runtime_coordinate_repair_and_state_bbox_qc_flag() -> None:
 
     assert df.loc["SWAPPED_MH", "latitude"] == pytest.approx(21.1458)
     assert df.loc["SWAPPED_MH", "longitude"] == pytest.approx(79.0882)
-    assert df.loc["SWAPPED_MH", "qc_flag"] == "OK"
+    assert pd.isna(df.loc["SWAPPED_MH", "qc_flag"])
 
     assert df.loc["DEC_DL", "latitude"] == pytest.approx(28.6576)
     assert df.loc["DEC_DL", "longitude"] == pytest.approx(77.120175)
-    assert df.loc["DEC_DL", "qc_flag"] == "OK"
+    assert pd.isna(df.loc["DEC_DL", "qc_flag"])
 
     assert df.loc["LEAD_DL", "latitude"] == pytest.approx(28.816)
     assert df.loc["LEAD_DL", "longitude"] == pytest.approx(77.0572)
-    assert df.loc["LEAD_DL", "qc_flag"] == "OK"
+    assert pd.isna(df.loc["LEAD_DL", "qc_flag"])
 
     assert df.loc["WRONG_STATE_TS", "latitude"] == pytest.approx(37.91)
     assert df.loc["WRONG_STATE_TS", "longitude"] == pytest.approx(77.05)
@@ -679,4 +680,189 @@ def test_runtime_coordinate_repair_and_state_bbox_qc_flag() -> None:
     assert df.loc["194300074290001", "latitude"] == pytest.approx(19.7167)
     assert df.loc["194300074290001", "longitude"] == pytest.approx(74.4833)
     assert df.loc["194300074290001", "depth_m"] == pytest.approx(5.7)
-    assert df.loc["194300074290001", "qc_flag"] == "OK"
+    assert pd.isna(df.loc["194300074290001", "qc_flag"])
+
+
+def test_uniform_mode_classification_for_ggd_ggs_and_future_codes() -> None:
+    adapter = GroundwaterAdapter()
+    records = [
+        _synthetic_record(
+            station_code="WB_DEEP",
+            data_time="2024-01-01T00:00:00",
+            data_value=-12.4,
+            mode="Telemetric",
+            datatype_code="GGD",
+            description="GPRS Water Level - Deep",
+        ),
+        _synthetic_record(
+            station_code="WB_SHALLOW",
+            data_time="2024-01-01T00:00:00",
+            data_value=-4.8,
+            mode="Telemetric",
+            datatype_code="GGS",
+            description="GPRS Water Level - Shallow",
+        ),
+        _synthetic_record(
+            station_code="UNKNOWN_TELE",
+            data_time="2024-01-01T00:00:00",
+            data_value=-6.1,
+            mode="Telemetric",
+            datatype_code="WLX",
+            description="Custom Telemetric Level",
+        ),
+        _synthetic_record(
+            station_code="MAN_HGD",
+            data_time="2024-01-01T00:00:00",
+            data_value=8.2,
+            mode="Manual",
+            datatype_code="HGD",
+            description="Manual Water Level - Deep",
+        ),
+        _synthetic_record(
+            station_code="UNKNOWN_MAN",
+            data_time="2024-01-01T00:00:00",
+            data_value=5.3,
+            mode="Manual",
+            datatype_code="WLM",
+            description="Custom Manual Level",
+        ),
+    ]
+
+    tele = adapter.normalize_records(records, mode="telemetric")
+    assert sorted(tele["station_code"].tolist()) == ["UNKNOWN_TELE", "WB_DEEP", "WB_SHALLOW"]
+    assert (tele["depth_m"] > 0).all()
+
+    manual = adapter.normalize_records(records, mode="manual")
+    assert sorted(manual["station_code"].tolist()) == ["MAN_HGD", "UNKNOWN_MAN"]
+
+    st_records = [
+        {
+            "dataTime": "2024-01-01T00:00:00",
+            "dataValue": -11.0,
+            "unitCode": "m",
+            "datatypeCode": "GGD",
+            "datatypeDescription": "GPRS Deep",
+        },
+        {
+            "dataTime": "2024-01-01T06:00:00",
+            "dataValue": -3.5,
+            "unitCode": "m",
+            "datatypeCode": "GGS",
+            "datatypeDescription": "GPRS Shallow",
+        },
+        {
+            "dataTime": "2024-01-01T12:00:00",
+            "dataValue": 7.0,
+            "unitCode": "m",
+            "datatypeCode": "HGD",
+            "datatypeDescription": "Manual Deep",
+        },
+    ]
+    st_df = adapter.normalize_station_records(st_records, "WB_ST1")
+    by_code = st_df.set_index("datatype_code")
+    assert by_code.loc["GGD", "mode"] == "Telemetric"
+    assert by_code.loc["GGS", "mode"] == "Telemetric"
+    assert by_code.loc["HGD", "mode"] == "Manual"
+    assert by_code.loc["GGD", "depth_m"] == pytest.approx(11.0)
+    assert by_code.loc["GGS", "depth_m"] == pytest.approx(3.5)
+
+
+def test_flatline_detection_on_ggd_ggs_interleaved_at_same_station() -> None:
+    adapter = GroundwaterAdapter()
+    times = pd.date_range("2024-01-01T00:00:00", periods=28, freq="6h")
+    records: list[dict[str, Any]] = []
+    for idx, ts in enumerate(times):
+        records.append(
+            _synthetic_record(
+                station_code="WB_DUAL",
+                data_time=ts.isoformat(),
+                data_value=-15.0,
+                mode="Telemetric",
+                datatype_code="GGD",
+                description="GPRS Deep",
+            )
+        )
+        records.append(
+            _synthetic_record(
+                station_code="WB_DUAL",
+                data_time=ts.isoformat(),
+                data_value=-(4.0 + idx * 0.1),
+                mode="Telemetric",
+                datatype_code="GGS",
+                description="GPRS Shallow",
+            )
+        )
+
+    df = adapter.normalize_records(records)
+    ggd_rows = df.loc[df["datatype_code"] == "GGD"]
+    ggs_rows = df.loc[df["datatype_code"] == "GGS"]
+    assert (ggd_rows["qc_flag"] == "FLATLINE").all()
+    assert ggs_rows["qc_flag"].isna().all()
+
+
+def test_sign_normalization_preserves_manual_artesian_and_exceeds_with_normalize_sign_false() -> None:
+    adapter = GroundwaterAdapter()
+    records = [
+        _synthetic_record(
+            station_code="ARTESIAN_MAN",
+            data_time="2024-01-01T00:00:00",
+            data_value=-1.75,
+            mode="Manual",
+            datatype_code="HGZ",
+            well_depth=25.0,
+        ),
+        _synthetic_record(
+            station_code="TELE_NEG",
+            data_time="2024-01-01T00:00:00",
+            data_value=-25.0,
+            mode="Telemetric",
+            datatype_code="GGZ",
+            well_depth=10.0,
+        ),
+    ]
+
+    df_norm = adapter.normalize_records(records, normalize_sign=True).set_index("station_code")
+    assert df_norm.loc["ARTESIAN_MAN", "depth_m"] == pytest.approx(-1.75)
+    assert df_norm.loc["ARTESIAN_MAN", "qc_flag"] == "NEGATIVE_DEPTH"
+    assert df_norm.loc["TELE_NEG", "depth_m"] == pytest.approx(25.0)
+    assert df_norm.loc["TELE_NEG", "qc_flag"] == "EXCEEDS_WELL_DEPTH"
+
+    df_raw = adapter.normalize_records(records, normalize_sign=False).set_index("station_code")
+    assert df_raw.loc["TELE_NEG", "depth_m"] == pytest.approx(-25.0)
+    assert df_raw.loc["TELE_NEG", "qc_flag"] == "NEGATIVE_DEPTH,EXCEEDS_WELL_DEPTH"
+
+
+def test_new_numeric_sentinels_and_nonpositive_well_depth_masked_to_nan() -> None:
+    adapter = GroundwaterAdapter()
+    records = [
+        _synthetic_record(
+            station_code="S_999999",
+            data_value=-999.999,
+            well_depth=20.0,
+        ),
+        _synthetic_record(
+            station_code="S_9999",
+            data_value=-99.99,
+            well_depth=20.0,
+        ),
+        _synthetic_record(
+            station_code="S_ZERO_WD",
+            data_value=-8.0,
+            well_depth=0.0,
+        ),
+        _synthetic_record(
+            station_code="S_NEG_WD",
+            data_value=-8.0,
+            well_depth=-5.0,
+        ),
+    ]
+
+    df = adapter.normalize_records(records).set_index("station_code")
+    assert pd.isna(df.loc["S_999999", "depth_m"])
+    assert df.loc["S_999999", "qc_flag"] == "SENTINEL_VALUE"
+    assert pd.isna(df.loc["S_9999", "depth_m"])
+    assert df.loc["S_9999", "qc_flag"] == "SENTINEL_VALUE"
+    assert pd.isna(df.loc["S_ZERO_WD", "well_depth_m"])
+    assert pd.isna(df.loc["S_ZERO_WD", "qc_flag"])
+    assert pd.isna(df.loc["S_NEG_WD", "well_depth_m"])
+    assert pd.isna(df.loc["S_NEG_WD", "qc_flag"])

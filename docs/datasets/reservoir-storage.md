@@ -1,7 +1,7 @@
 # Reservoir Storage
 
 <p class="page-lead">
-Water surface elevation and live storage across 178 Central Water Commission (CWC) reservoirs and state agencies, harmonized into a continuous weekly series from 1991 to the present.
+Water surface elevation and live storage across 178 Central Water Commission (CWC) reservoirs and state agencies, combined into a continuous weekly series from 1991 to the present.
 </p>
 
 <div class="glance-grid">
@@ -77,7 +77,7 @@ krishna[cols].head(5)
           <td class="num">30.39</td>
           <td class="num">1.300</td>
           <td class="num">0.770</td>
-          <td><span class="flag-pill flag-ok">OK</span></td>
+          <td><span class="na">None</span></td>
         </tr>
         <tr>
           <td>1</td>
@@ -89,7 +89,7 @@ krishna[cols].head(5)
           <td class="num">18.53</td>
           <td class="num">6.013</td>
           <td class="num">3.899</td>
-          <td><span class="flag-pill flag-ok">OK</span></td>
+          <td><span class="na">None</span></td>
         </tr>
         <tr>
           <td>2</td>
@@ -101,7 +101,7 @@ krishna[cols].head(5)
           <td class="num">28.57</td>
           <td class="num">0.168</td>
           <td class="num">0.140</td>
-          <td><span class="flag-pill flag-ok">OK</span></td>
+          <td><span class="na">None</span></td>
         </tr>
         <tr>
           <td>3</td>
@@ -113,7 +113,7 @@ krishna[cols].head(5)
           <td class="num">20.34</td>
           <td class="num">5.108</td>
           <td class="num">3.558</td>
-          <td><span class="flag-pill flag-ok">OK</span></td>
+          <td><span class="na">None</span></td>
         </tr>
         <tr>
           <td>4</td>
@@ -125,7 +125,7 @@ krishna[cols].head(5)
           <td class="num">42.52</td>
           <td class="num">0.266</td>
           <td class="num">0.218</td>
-          <td><span class="flag-pill flag-ok">OK</span></td>
+          <td><span class="na">None</span></td>
         </tr>
       </tbody>
     </table>
@@ -151,7 +151,7 @@ Under the defaults (`source="auto"`, `freq="weekly"`), `wris.reservoir()` aligns
 
 <figure class="diagram-figure">
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 284" role="img" aria-label="Reservoir storage multi-source timeline from 1991 to present">
-  <text x="24" y="26" font-family="Inter, sans-serif" font-size="10" font-weight="700" letter-spacing="0.08em" fill="var(--ed-muted, #64748b)">MULTI-SOURCE HARMONIZATION · source="auto", freq="weekly"</text>
+  <text x="24" y="26" font-family="Inter, sans-serif" font-size="10" font-weight="700" letter-spacing="0.08em" fill="var(--ed-muted, #64748b)">MULTI-SOURCE ALIGNMENT · source="auto", freq="weekly"</text>
 
   <line x1="204" y1="46" x2="204" y2="246" stroke="var(--ed-border, #e2e8f0)" stroke-width="1" stroke-dasharray="3 3"/>
   <line x1="454" y1="46" x2="454" y2="246" stroke="var(--ed-border, #e2e8f0)" stroke-width="1" stroke-dasharray="3 3"/>
@@ -243,7 +243,7 @@ Under the defaults (`source="auto"`, `freq="weekly"`), `wris.reservoir()` aligns
 
     To fetch storage directly without inspecting the catalog first, pass `near=` or `bbox=` straight to `wris.reservoir()`.
 
-Preview of `wris.reservoirs(basin="Krishna")` showing canonical identifiers, live capacity, historical WRIS coverage, and `ffs_station_code` links for dams that also report hourly operations:
+Preview of `wris.reservoirs(basin="Krishna")` showing NRLD identifiers, live capacity, historical WRIS coverage, and `ffs_station_code` links for dams that also report hourly operations:
 
 <div class="io-pair" markdown="1">
 
@@ -431,13 +431,13 @@ Passing `end=` without `start=`, or omitting `start=` with `freq="daily"`, `sour
 See [`wris.reservoir()`](../reference/api.md#wrisreservoir) for caching, offline, and client parameters.
 
 !!! note "Name and Scope Resolution"
-    `name=` matches canonical names, aliases (`"Bhakra"`, `"KRS"`), and NRLD IDs (`"D00742"`), stripping `"Dam"` or `"Reservoir"` suffixes; basin aliases (`"Kaveri"` to `"Cauvery"`) resolve automatically. Unknown names raise `LocationNotFoundError`, ambiguous matches raise `AmbiguousLocationError` (narrow with `state=` or `basin=`), and valid filters matching zero dams raise `DataNotAvailableError`. Omit all filters to query all 178 CWC reservoirs.
+    `name=` matches standard reservoir names, aliases (`"Bhakra"`, `"KRS"`), and NRLD IDs (`"D00742"`), stripping `"Dam"` or `"Reservoir"` suffixes; basin aliases (`"Kaveri"` to `"Cauvery"`) resolve automatically. Unknown names raise `LocationNotFoundError`, ambiguous matches raise `AmbiguousLocationError` (narrow with `state=` or `basin=`), and valid filters matching zero dams raise `DataNotAvailableError`. Omit all filters to query all 178 CWC reservoirs.
 
 !!! warning "CWC Daily History Cutoff and Blackout"
-    India-WRIS CWC daily history covers 150 matched reservoirs across three intervals: continuous records from `1991-01-01` to `2024-05-26`, an upstream blackout from `2024-05-27` to `2025-05-26`, and a short tail from `2025-05-27` to `2025-07-11`. Requesting `freq="daily"` inside the blackout, after `2025-07-11`, or for the 28 bulletin-only reservoirs raises `DataNotAvailableError`; spans crossing `2025-07-11` warn and truncate there. Use default `freq="weekly"` for continuous coverage or [Reservoir Operations](reservoir-operations.md) for current hourly data.
+    India-WRIS CWC daily history covers 150 matched reservoirs across three intervals: continuous records from `1991-01-01` to `2024-05-26`, an upstream blackout from `2024-05-27` to `2025-05-26`, and a short tail from `2025-05-27` to `2025-07-11`. Requesting `freq="daily"` wholly inside the blackout, after `2025-07-11`, or for the 28 bulletin-only reservoirs raises `DataNotAvailableError`; spans overlapping `2024-05-27`–`2025-05-26` emit a `UserWarning`, and spans crossing `2025-07-11` warn and truncate there. Use default `freq="weekly"` for continuous coverage or [Reservoir Operations](reservoir-operations.md) for current hourly data.
 
 !!! note "State Agencies"
-    For non-CWC agencies, pass `freq="daily"` to keep native daily rows rather than weekly Thursday aggregates. Bundled registry features (`wris.reservoirs()`, aliases, NRLD IDs), spatial filters (`near=`, `bbox=`), omitting dates, and `source="bulletin"` apply only to `agency="CWC"`.
+    For non-CWC agencies, pass `freq="daily"` to keep native daily rows rather than weekly Thursday aggregates. Non-CWC state records on India-WRIS generally lack coordinates and basin labels, so combining a non-CWC `agency=` with `near=`, `bbox=`, `basin=`, or `sub_basin=` emits a `UserWarning` and may return an empty table. Bundled registry features (`wris.reservoirs()`, aliases, NRLD IDs), omitting dates, and `source="bulletin"` apply only to `agency="CWC"`.
 
 ## Working with Results
 
@@ -456,14 +456,12 @@ Compare live storage against the 10-year seasonal normal across major river basi
     import wrislib as wris
 
     snapshot = wris.reservoir()
-    valid = snapshot[
-        snapshot["qc_flag"].isin(["OK", "STORAGE_CURVE_STEP"])
-    ]
+    unflagged = snapshot[snapshot["qc_flag"].isna()]
     cols = [
         "storage_bcm", "live_cap_bcm", "normal_10yr_storage_bcm",
     ]
     by_basin = (
-        valid.groupby("basin", as_index=False)[cols]
+        unflagged.groupby("basin", as_index=False)[cols]
         .sum()
         .nlargest(8, "live_cap_bcm")
     )
@@ -557,16 +555,14 @@ Use built-in hydrological transforms to pivot reservoirs into a date-by-dam matr
     import wrislib as wris
 
     krishna = wris.reservoir(basin="Krishna", start=2020, end=2025)
-    valid = krishna[
-        krishna["qc_flag"].isin(["OK", "STORAGE_CURVE_STEP"])
-    ]
+    unflagged = krishna[krishna["qc_flag"].isna()]
     storage_pct = wris.to_wide(
-        valid,
+        unflagged,
         value_col="storage_pct",
         columns_col="reservoir_name",
     )
     monthly_pct = wris.to_wide(
-        valid,
+        unflagged,
         value_col="storage_pct",
         columns_col="reservoir_name",
         freq="ME",
@@ -579,11 +575,9 @@ Use built-in hydrological transforms to pivot reservoirs into a date-by-dam matr
     import wrislib as wris
 
     krishna = wris.reservoir(basin="Krishna", start=2020, end=2025)
-    valid = krishna[
-        krishna["qc_flag"].isin(["OK", "STORAGE_CURVE_STEP"])
-    ]
+    unflagged = krishna[krishna["qc_flag"].isna()]
     seasonal = wris.seasonal_summary(
-        valid,
+        unflagged,
         value_col="storage_bcm",
         pivot=True,
     )
@@ -609,14 +603,14 @@ Use built-in hydrological transforms to pivot reservoirs into a date-by-dam matr
 | Column | Type | Unit | Description |
 | --- | --- | --- | --- |
 | `reservoir_id` | `str` | — | Official NRLD reservoir ID (e.g. `D00742`; `None` for state agencies) |
-| `reservoir_name` | `str` | — | Canonical reservoir name |
+| `reservoir_name` | `str` | — | Standard reservoir name |
 | `date` | `datetime64[ns]` | — | Weekly Thursday date or daily observation date |
 | `level_m` | `float64` | <span class="unit-pill">m MSL</span> | Water surface elevation above Mean Sea Level |
 | `storage_bcm` | `float64` | <span class="unit-pill">BCM</span> | Current live storage volume |
 | `storage_pct` | `float64` | <span class="unit-pill">%</span> | Live storage as a percentage of `live_cap_bcm` |
 | `live_cap_bcm` | `float64` | <span class="unit-pill">BCM</span> | Live storage capacity at Full Reservoir Level (FRL) |
 | `frl_m` | `float64` | <span class="unit-pill">m MSL</span> | Full Reservoir Level elevation |
-| `qc_flag` | `str` | — | `"OK"` or comma-separated [Quality Flags](#quality-flags) |
+| `qc_flag` | <code>str &#124; None</code> | — | `None` (unflagged) or comma-separated [Quality Flags](#quality-flags) |
 
 ??? info "Full Output Schema (21 columns)"
 
@@ -624,8 +618,8 @@ Use built-in hydrological transforms to pivot reservoirs into a date-by-dam matr
 
     | Column | Type | Description |
     | --- | --- | --- |
-    | `reservoir_id` | `str` | Canonical NRLD dam identifier (`D00742` for Tehri; `None` for non-CWC state agencies) |
-    | `reservoir_name` | `str` | Standardized canonical reservoir name |
+    | `reservoir_id` | `str` | Official NRLD dam identifier (`D00742` for Tehri; `None` for non-CWC state agencies) |
+    | `reservoir_name` | `str` | Standardized reservoir name |
     | `date` | `datetime64[ns]` | Observation date or weekly Thursday stamp |
     | `raw_name` | `str` | Original upstream reservoir label prior to standardization |
 
@@ -646,7 +640,7 @@ Use built-in hydrological transforms to pivot reservoirs into a date-by-dam matr
     | `last_year_storage_bcm` | `float64` | Same-week live storage from the previous year (<span class="unit-pill">BCM</span>; populated on bulletin rows, `NaN` on WRIS rows) |
     | `normal_10yr_storage_bcm` | `float64` | 10-year normal live storage for that calendar week (<span class="unit-pill">BCM</span>; populated on bulletin rows, `NaN` on WRIS rows) |
 
-    <p class="schema-group-title">Location, Provenance, and Quality</p>
+    <p class="schema-group-title">Location, Source, and Quality</p>
 
     | Column | Type | Description |
     | --- | --- | --- |
@@ -657,16 +651,16 @@ Use built-in hydrological transforms to pivot reservoirs into a date-by-dam matr
     | `sub_basin` | `str` | River sub-basin name |
     | `latitude` | `float64` | Dam latitude in decimal degrees (<span class="unit-pill">WGS84</span>) |
     | `longitude` | `float64` | Dam longitude in decimal degrees (<span class="unit-pill">WGS84</span>) |
-    | `source` | `str` | Data provenance: `"rsms_bulletin"`, `"cwc_bulletin"`, or `"wris"` |
+    | `source` | `str` | Data source: `"rsms_bulletin"`, `"cwc_bulletin"`, or `"wris"` |
     | `cadence` | `str` | Observation frequency: `"weekly"` or `"daily"` |
-    | `qc_flag` | `str` | `"OK"` or comma-separated quality flags (see [Quality Flags](#quality-flags)) |
+    | `qc_flag` | <code>str &#124; None</code> | `None` (unflagged) or comma-separated quality flags (see [Quality Flags](#quality-flags)) |
     | `distance_km` | `float64` | Great-circle distance in km (attached on `near=` queries) |
 
 ## Under the Hood
 
-??? note "Weekly Harmonization and Source Precedence"
+??? note "Weekly Alignment and Source Precedence"
 
-    Under default `freq="weekly"`, historical daily observations from India-WRIS are grouped into Friday–Thursday seven-day windows. Within each window, `wrislib` selects the latest non-null observation and stamps it to that window's Thursday date so multi-decade series align cleanly with CWC's weekly bulletins.
+    Under default `freq="weekly"`, historical daily observations from India-WRIS are grouped into Friday–Thursday seven-day windows. Within each window, `wrislib` selects the latest non-null observation and stamps it to that window's Thursday date so multi-decade series align cleanly with CWC's weekly bulletins. Legacy `cwc_bulletin` rows (`2024-06`–`2025-03`) are likewise aligned to their official bulletin week-ending date to match `rsms_bulletin` Thursdays.
 
     When sources overlap on the same reservoir and Thursday date, rows are deduplicated by strict precedence: `"rsms_bulletin"` > `"cwc_bulletin"` > `"wris"`. Benchmark columns (`last_year_storage_bcm` and `normal_10yr_storage_bcm`) are published exclusively in CWC bulletins, so historical `"wris"` rows carry `NaN` in those two columns rather than synthetic estimates.
 
@@ -674,7 +668,7 @@ Use built-in hydrological transforms to pivot reservoirs into a date-by-dam matr
 
     Historical India-WRIS queries adapt their local Parquet cache layout to query size: requests targeting 10 or fewer named reservoirs cache per-dam chunks (`wris_cwc/<reservoir_id>`), whereas larger lists, basin or state queries, and national calls fetch and cache shared yearly all-India chunks (`wris_cwc/all`) so subsequent basin slices reuse the same disk cache with zero network traffic.
 
-    The hosted CWC weekly bulletin Parquet archive is cached locally with a 24-hour TTL; override its source with `bulletin_url=`, `wris.configure(bulletin_url=...)`, or the `WRIS_BULLETIN_URL` environment variable. Every returned `DataFrame` records provenance and cache telemetry in `df.attrs` (`dataset`, `agency`, `freq`, `sources`, `start`, `end`, `reservoir_count`, `chunks_cached`, `chunks_fetched`).
+    The hosted CWC weekly bulletin Parquet archive is cached locally with a 24-hour TTL; override its source with `bulletin_url=`, `wris.configure(bulletin_url=...)`, or the `WRIS_BULLETIN_URL` environment variable. Every returned `DataFrame` records query details in `df.attrs` (`dataset`, `agency`, `freq`, `sources`, `start`, `end`, `reservoir_count`, `chunks_cached`, `chunks_fetched`).
 
 ??? note "Registry and Name Matching"
 
@@ -688,16 +682,17 @@ Original readings are kept and issues are marked in `qc_flag`: suspect or bounda
 
 | Flag | Condition | Handling |
 | --- | --- | --- |
-| <span class="flag-pill flag-ok">OK</span> | No quality issues detected | Preserved |
+| <span class="na">None</span> | Unflagged — no structural rule triggered (not a guarantee of field accuracy) | Preserved |
 | <span class="flag-pill flag-warn">MISSING_VALUE</span> | Both `level_m` and `storage_bcm` are `NaN` | Preserved as `NaN` |
 | <span class="flag-pill flag-err">NEGATIVE_STORAGE</span> | `storage_bcm < 0` | Flagged, value retained |
 | <span class="flag-pill flag-warn">EXCEEDS_CAPACITY</span> | `storage_bcm > 1.05 × live_cap_bcm` (where `live_cap_bcm > 0`) | Flagged, value retained |
 | <span class="flag-pill flag-warn">EXCEEDS_FRL</span> | `level_m > frl_m + 0.5 m` (where `frl_m > 0`) | Flagged, value retained |
 | <span class="flag-pill flag-warn">BELOW_DSL</span> | `level_m` more than `0.5 m` below dead storage level (DSL) in the CWC registry | Flagged, value retained |
-| <span class="flag-pill flag-warn">STORAGE_CURVE_STEP</span> | From `2025-05-01` onward on `Bhadra`, `Chaskaman`, `Ghataprabha`, `Malaprabha`, or `Shetrunji` following official capacity-curve revisions | Flagged, valid reading |
+| <span class="flag-pill flag-warn">IMPLAUSIBLE_LEVEL</span> | Water level `<= 0` m, or `< 0.5 × frl_m` (where `frl_m >= 50 m` and `dsl_m` is absent) | Flagged, value preserved |
+| <span class="flag-pill flag-warn">STORAGE_CURVE_STEP</span> | From `2025-05-01` onward on `Bhadra`, `Chaskaman`, `Ghataprabha`, `Jirgo`, `Kaddam`, `Kangsabati`, `Malaprabha`, `Mayurakshi`, `Omkareshwar`, `Panchet Hill`, `Shetrunji`, `Singur`, `Somasila`, or `Tenughat` following official capacity-curve revisions | Flagged, valid reading |
 
 !!! tip "Handling STORAGE_CURVE_STEP in Multi-Year Trends"
-    From `2025-05-01`, CWC revised elevation–storage curves for `Bhadra`, `Chaskaman`, `Ghataprabha`, `Malaprabha`, and `Shetrunji`. `STORAGE_CURVE_STEP` rows are valid official readings: keep them alongside `OK` for snapshots and basin totals, and adjust for the step when comparing pre- and post-May 2025 trends.
+    From `2025-05-01`, CWC revised elevation–storage curves for 14 reservoirs: `Bhadra`, `Chaskaman`, `Ghataprabha`, `Jirgo`, `Kaddam`, `Kangsabati`, `Malaprabha`, `Mayurakshi`, `Omkareshwar`, `Panchet Hill`, `Shetrunji`, `Singur`, `Somasila`, and `Tenughat`. `STORAGE_CURVE_STEP` rows are valid official readings: keep them alongside unflagged (`None`) rows for snapshots and basin totals, and adjust for the step when comparing pre- and post-May 2025 trends.
 
 Filter flags explicitly before computing climatologies, anomalies, or basin aggregates:
 
@@ -705,11 +700,14 @@ Filter flags explicitly before computing climatologies, anomalies, or basin aggr
 import wrislib as wris
 
 krishna = wris.reservoir(basin="Krishna", start=2015, end=2025)
-strictly_ok = krishna[krishna["qc_flag"] == "OK"]
-valid_for_totals = krishna[
-    krishna["qc_flag"].isin(["OK", "STORAGE_CURVE_STEP"])
+unflagged = krishna[krishna["qc_flag"].isna()]
+for_totals = krishna[
+    krishna["qc_flag"].fillna("").isin(["", "STORAGE_CURVE_STEP"])
 ]
 ```
+
+!!! tip "Monsoon Flood Cushion on DVC Dams"
+    Damodar Valley Corporation (DVC) flood-control reservoirs — `Maithon`, `Panchet Hill`, `Konar`, and `Tilaiya` — allocate temporary monsoon flood cushion above FRL up to MWL. Monsoon `EXCEEDS_FRL` flags on these four dams can reflect planned flood storage rather than a reporting error.
 
 ## See Also
 

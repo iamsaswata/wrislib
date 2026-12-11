@@ -25,7 +25,7 @@ _TRAILING_BASIN_RE = re.compile(r"\s+basin$")
 _TRAILING_RESERVOIR_SUFFIX_RE = re.compile(
     r"(?:\s+(?:reservoir|dam|project|tank|barrage))+$"
 )
-_BACKSLASH_RE = re.compile(r"\\+")
+_SEPARATOR_RE = re.compile(r"[\\_]+")
 
 _RESERVOIR_STATE_ALIASES: dict[str, str] = {
     **STATE_ALIASES,
@@ -91,7 +91,7 @@ class ReservoirRecord:
 
 
 def _normalize_text(text: str) -> str:
-    return normalize_name(_BACKSLASH_RE.sub(" ", text))
+    return normalize_name(_SEPARATOR_RE.sub(" ", text))
 
 
 def _strip_reservoir_suffix(norm_text: str) -> str:

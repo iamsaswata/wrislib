@@ -138,7 +138,7 @@ def _date_filtered_wris_handler(rows: list[dict[str, Any]]) -> Any:
     return _handle
 
 
-def test_registry_loads_178_dams_bisalpur_and_five_curve_step_dams() -> None:
+def test_registry_loads_178_dams_bisalpur_and_curve_step_dams() -> None:
     registry = get_reservoir_registry()
     records = registry.list_reservoirs()
     assert len(records) == 178
@@ -147,14 +147,28 @@ def test_registry_loads_178_dams_bisalpur_and_five_curve_step_dams() -> None:
     assert bisalpur.reservoir_id == "D00087"
     assert bisalpur.frl_m == pytest.approx(315.5)
 
+    for rid in ("D05864", "D02984", "D02925"):
+        rec = registry.get_by_id(rid)
+        assert rec is not None
+        assert rec.dsl_m is None
+
     step_records = [rec for rec in records if rec.storage_curve_step]
-    assert len(step_records) == 5
+    assert len(step_records) == 14
     assert {rec.reservoir_id for rec in step_records} == {
         "D04426",
         "D02987",
         "D03140",
         "D05454",
         "D00613",
+        "D00436",
+        "D00012",
+        "D01415",
+        "D00009",
+        "D02564",
+        "D00812",
+        "D00750",
+        "D00647",
+        "D00747",
     }
     assert {rec.name for rec in step_records} == {
         "Bhadra",
@@ -162,6 +176,15 @@ def test_registry_loads_178_dams_bisalpur_and_five_curve_step_dams() -> None:
         "Ghataprabha",
         "Malaprabha",
         "Shetrunji",
+        "Jirgo",
+        "Kangsabati",
+        "Tenughat",
+        "Mayurakshi",
+        "Omkareshwar",
+        "Panchet Hill",
+        "Somasila",
+        "Kaddam",
+        "Singur",
     }
 
     catalog = wrislib.reservoirs()
@@ -308,7 +331,7 @@ def test_adapter_normalizes_resdnlddata_preserves_null_as_nan_and_computes_pct()
     assert row_ok["storage_pct"] == pytest.approx(50.0)
     assert row_ok["source"] == "wris"
     assert row_ok["cadence"] == "daily"
-    assert row_ok["qc_flag"] == "OK"
+    assert row_ok["qc_flag"] is None
 
     for idx, expected_date in ((1, "2024-02-19"), (2, "2024-02-20")):
         row_null = df.iloc[idx]
@@ -365,7 +388,7 @@ def test_adapter_handles_non_cwc_agencies_apwrims_and_gujarat() -> None:
     assert ap["storage_pct"] == pytest.approx(50.0)
     assert ap["source"] == "wris"
     assert ap["cadence"] == "daily"
-    assert ap["qc_flag"] == "OK"
+    assert ap["qc_flag"] is None
 
     gj = df.loc[df["agency"] == "Gujarat"].iloc[0]
     assert pd.isna(gj["reservoir_id"])
@@ -373,7 +396,7 @@ def test_adapter_handles_non_cwc_agencies_apwrims_and_gujarat() -> None:
     assert gj["state"] == "Gujarat"
     assert gj["basin"] == "Brahmaputra"
     assert gj["storage_pct"] == pytest.approx(50.0)
-    assert gj["qc_flag"] == "OK"
+    assert gj["qc_flag"] is None
 
 
 def test_adapter_qc_flags_all_standard_categories() -> None:
@@ -427,7 +450,7 @@ def test_adapter_qc_flags_all_standard_categories() -> None:
     flags_by_date = dict(zip(df["date"].dt.strftime("%Y-%m-%d"), df["qc_flag"]))
 
     assert flags_by_date == {
-        "2024-03-01": "OK",
+        "2024-03-01": None,
         "2024-03-02": "MISSING_VALUE",
         "2024-03-03": "NEGATIVE_STORAGE",
         "2024-03-04": "EXCEEDS_CAPACITY",
@@ -481,9 +504,9 @@ def test_adapter_qc_flag_storage_curve_step_on_bhadra_and_chaskaman() -> None:
         (row["reservoir_name"], row["date"].strftime("%Y-%m-%d")): row["qc_flag"]
         for _, row in df.iterrows()
     }
-    assert by_key[("Bhadra", "2025-04-30")] == "OK"
+    assert by_key[("Bhadra", "2025-04-30")] is None
     assert by_key[("Bhadra", "2025-05-01")] == "STORAGE_CURVE_STEP"
-    assert by_key[("Chaskaman", "2025-04-30")] == "OK"
+    assert by_key[("Chaskaman", "2025-04-30")] is None
     assert by_key[("Chaskaman", "2025-07-10")] == "STORAGE_CURVE_STEP"
     assert by_key[("Chaskaman", "2025-07-11")] == "NEGATIVE_STORAGE,BELOW_DSL,STORAGE_CURVE_STEP"
 
@@ -497,7 +520,80 @@ def test_adapter_qc_flag_storage_curve_step_on_bhadra_and_chaskaman() -> None:
     assert bhadra_flags.str.contains("STORAGE_CURVE_STEP").all()
     assert not chaskaman_flags.empty
     assert chaskaman_flags.str.contains("STORAGE_CURVE_STEP").all()
-    assert (tehri_flags == "OK").all()
+    assert tehri_flags.isna().all()
+
+
+def test_adapter_qc_flag_implausible_level_for_dsl_none_dams() -> None:
+    adapter = ReservoirAdapter()
+    records = [
+        _wris_reservoir_row(
+            reservoir_name="Rihand",
+            date_str="2024-03-01",
+            level=250.0,
+            storage=2.0,
+            state="Uttar Pradesh",
+        ),
+        _wris_reservoir_row(
+            reservoir_name="Rihand",
+            date_str="2024-03-02",
+            level=76.0,
+            storage=2.0,
+            state="Uttar Pradesh",
+        ),
+        _wris_reservoir_row(
+            reservoir_name="Rihand",
+            date_str="2024-03-03",
+            level=0.0,
+            storage=0.1,
+            state="Uttar Pradesh",
+        ),
+        _wris_reservoir_row(
+            reservoir_name="Idukki",
+            date_str="2024-03-04",
+            level=103.2,
+            storage=0.5,
+            state="Kerala",
+        ),
+        _wris_reservoir_row(
+            reservoir_name="Balimela",
+            date_str="2024-03-05",
+            level=440.0,
+            storage=1.2,
+            state="Odisha",
+        ),
+        _wris_reservoir_row(
+            reservoir_name="Coastal Tank",
+            date_str="2024-03-06",
+            level=15.0,
+            storage=0.05,
+            agency="APWRIMS",
+            state="Andhra Pradesh",
+            frl=35.0,
+            live_cap=0.1,
+        ),
+        _wris_reservoir_row(
+            reservoir_name="Coastal Tank",
+            date_str="2024-03-07",
+            level=0.0,
+            storage=0.01,
+            agency="APWRIMS",
+            state="Andhra Pradesh",
+            frl=35.0,
+            live_cap=0.1,
+        ),
+    ]
+
+    df = adapter.normalize_wris_records(records)
+    flags_by_date = dict(zip(df["date"].dt.strftime("%Y-%m-%d"), df["qc_flag"]))
+    assert flags_by_date == {
+        "2024-03-01": None,
+        "2024-03-02": "IMPLAUSIBLE_LEVEL",
+        "2024-03-03": "IMPLAUSIBLE_LEVEL",
+        "2024-03-04": "IMPLAUSIBLE_LEVEL",
+        "2024-03-05": None,
+        "2024-03-06": None,
+        "2024-03-07": "IMPLAUSIBLE_LEVEL",
+    }
 
 
 def test_bulletin_store_reads_local_path_and_file_uri(tmp_path: Path) -> None:
@@ -983,6 +1079,92 @@ def test_reservoir_daily_strictly_inside_blackout_empty_raises_data_not_availabl
             client=client,
         )
     assert len(client.raw_calls) == 2
+
+
+def test_reservoir_daily_overlapping_blackout_emits_user_warning(
+    tmp_path: Path,
+) -> None:
+    wris_rows = [
+        _wris_reservoir_row(
+            reservoir_name="Tehri Reservoir",
+            date_str="2024-05-25",
+            level=760.0,
+            storage=0.500,
+        ),
+        _wris_reservoir_row(
+            reservoir_name="Tehri Reservoir",
+            date_str="2024-05-26",
+            level=761.0,
+            storage=0.510,
+        ),
+    ]
+    client = FakeReservoirClient(handler=_date_filtered_wris_handler(wris_rows))
+    cache_dir = tmp_path / "blackout_warn_cache"
+
+    with pytest.warns(UserWarning, match=r"blackout.*freq='weekly'"):
+        df = wrislib.reservoir(
+            "Tehri",
+            start="2024-05-20",
+            end="2024-06-15",
+            freq="daily",
+            cache_dir=cache_dir,
+            progress=False,
+            client=client,
+        )
+    assert len(df) == 2
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        df_pre = wrislib.reservoir(
+            "Tehri",
+            start="2024-05-20",
+            end="2024-05-26",
+            freq="daily",
+            cache_dir=cache_dir,
+            progress=False,
+            client=client,
+        )
+    assert len(caught) == 0
+    assert len(df_pre) == 2
+
+
+def test_reservoir_non_cwc_spatial_and_basin_filters_emit_user_warning(
+    tmp_path: Path,
+) -> None:
+    ap_rows = [
+        _wris_reservoir_row(
+            reservoir_name="Srisailam Project",
+            date_str="2026-12-01",
+            level=265.0,
+            storage=3.055,
+            agency="APWRIMS",
+            state="Andhra Pradesh",
+            district="Kurnool",
+            basin=None,
+            latitude=None,
+            longitude=None,
+        ),
+    ]
+    client = FakeReservoirClient(handler=_date_filtered_wris_handler(ap_rows))
+    cache_dir = tmp_path / "non_cwc_warn_cache"
+
+    for extra_kwargs in (
+        {"near": (16.08, 78.89, 50.0)},
+        {"bbox": (78.0, 15.0, 79.5, 17.0)},
+        {"basin": "Krishna"},
+    ):
+        with pytest.warns(UserWarning, match="coordinate and basin metadata"):
+            wrislib.reservoir(
+                agency="APWRIMS",
+                state="Andhra Pradesh",
+                start="2026-12-01",
+                end="2026-12-02",
+                freq="daily",
+                cache_dir=cache_dir,
+                progress=False,
+                client=client,
+                **extra_kwargs,
+            )
 
 
 def test_reservoir_weekly_boundary_guards_raise_data_not_available(

@@ -991,6 +991,18 @@ def fetch_reservoir(
     chunks_fetched = 0
 
     if not is_cwc:
+        if (
+            validated_near is not None
+            or validated_bbox is not None
+            or basins is not None
+            or sub_basins is not None
+        ):
+            warnings.warn(
+                f"India-WRIS non-CWC reservoir records ({agency_clean}) typically lack "
+                "coordinate and basin metadata; near/bbox/basin filters may return empty results.",
+                UserWarning,
+                stacklevel=2,
+            )
         with _ClientScope(client, proxy) as client_scope:
             result, chunks_cached, chunks_fetched = _fetch_non_cwc_wris(
                 agency=agency_clean,
@@ -1169,6 +1181,14 @@ def fetch_reservoir(
                     raise DataNotAvailableError(
                         _build_daily_out_of_range_message(wris_targets, start_ts, end_ts)
                     )
+            if start_ts <= WRIS_BLACKOUT_END and end_ts >= WRIS_BLACKOUT_START:
+                warnings.warn(
+                    f"CWC daily reservoir data on India-WRIS has a 2024-05..2025-05 blackout "
+                    f"({WRIS_BLACKOUT_START.date()} to {WRIS_BLACKOUT_END.date()}); "
+                    "use freq='weekly' for continuous coverage.",
+                    UserWarning,
+                    stacklevel=2,
+                )
             if end_ts > WRIS_ABSOLUTE_END:
                 warnings.warn(
                     f"CWC daily reservoir data on India-WRIS ends on "

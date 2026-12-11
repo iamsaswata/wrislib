@@ -12,7 +12,7 @@
 <div class="dataset-card-fn">wris.groundwater()</div>
 <div class="dataset-card-title" markdown="1">[Groundwater](datasets/groundwater.md)</div>
 <p class="dataset-card-desc">Well water-level observations across manual and telemetric monitoring networks nationwide.</p>
-<div class="dataset-card-meta">32 states/UTs · 641 districts · Seasonal and 6‑hourly</div>
+<div class="dataset-card-meta">32 states/UTs · 705 districts · Seasonal and 6‑hourly</div>
 </div>
 
 <div class="dataset-card" markdown="1">
@@ -39,7 +39,7 @@
     import wrislib as wris
 
     gw = wris.groundwater(district="Nagpur", start=2023, end=2023)
-    clean = gw[gw["qc_flag"] == "OK"]
+    unflagged = gw[gw["qc_flag"].isna()]
     ```
 
 === "Reservoir Storage"

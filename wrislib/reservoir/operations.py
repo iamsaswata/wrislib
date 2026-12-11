@@ -64,8 +64,8 @@ FFS_ENTRIES_PATH: str = "/iam/api/new-entry-data/specification/sorted-page/"
 FFS_HYDROLOGY_MAP: dict[str, str] = {
     "HHS": "level_m",
     "FIN": "inflow_cumecs",
-    "FOU": "outflow_river_cumecs",
-    "FOL": "outflow_canal_cumecs",
+    "FOU": "outflow_fou_cumecs",
+    "FOL": "outflow_fol_cumecs",
     "MPS": "rainfall_mm",
     "STR": "storage_mcm",
 }
@@ -77,8 +77,9 @@ RESERVOIR_OPERATIONS_COLUMNS: list[str] = [
     "datetime",
     "level_m",
     "inflow_cumecs",
-    "outflow_river_cumecs",
-    "outflow_canal_cumecs",
+    "outflow_cumecs",
+    "outflow_fou_cumecs",
+    "outflow_fol_cumecs",
     "rainfall_mm",
     "storage_mcm",
     "frl_m",
@@ -140,22 +141,25 @@ _DEFAULT_LOOKBACK_DAYS: int = 6
 _HYDROLOGY_VALUE_COLUMNS: tuple[str, ...] = (
     "level_m",
     "inflow_cumecs",
-    "outflow_river_cumecs",
-    "outflow_canal_cumecs",
+    "outflow_cumecs",
+    "outflow_fou_cumecs",
+    "outflow_fol_cumecs",
     "rainfall_mm",
     "storage_mcm",
 )
 _FLOW_COLUMNS: tuple[str, ...] = (
     "inflow_cumecs",
-    "outflow_river_cumecs",
-    "outflow_canal_cumecs",
+    "outflow_cumecs",
+    "outflow_fou_cumecs",
+    "outflow_fol_cumecs",
     "rainfall_mm",
 )
 _HYDROLOGY_FLOAT_COLUMNS: tuple[str, ...] = (
     "level_m",
     "inflow_cumecs",
-    "outflow_river_cumecs",
-    "outflow_canal_cumecs",
+    "outflow_cumecs",
+    "outflow_fou_cumecs",
+    "outflow_fol_cumecs",
     "rainfall_mm",
     "storage_mcm",
     "frl_m",
@@ -1007,18 +1011,18 @@ def _parse_datetime_series(
     return parsed.astype("datetime64[ns]")
 
 
-def _raw_qc_flag(value: float, datatype_code: str, station: FfsStationRecord) -> str:
+def _raw_qc_flag(value: float, datatype_code: str, station: FfsStationRecord) -> str | None:
     if not math.isfinite(value):
         return "MISSING_VALUE"
     if datatype_code == "STR" and station.str_unreconciled:
         return "UNRECONCILED_STORAGE"
-    return "OK"
+    return None
 
 
 def _compute_hydrology_qc_flag(
     row: dict[str, Any],
     station: FfsStationRecord,
-) -> str:
+) -> str | None:
     tokens: list[str] = []
     level_m = _to_float(row.get("level_m"))
     storage_mcm = _to_float(row.get("storage_mcm"))
@@ -1050,7 +1054,7 @@ def _compute_hydrology_qc_flag(
     all_vals = [level_m, storage_mcm, *flow_vals]
     if all(not math.isfinite(v) for v in all_vals):
         tokens.append("MISSING_VALUE")
-    return ",".join(tokens) if tokens else "OK"
+    return ",".join(tokens) if tokens else None
 
 
 class FfsReservoirAdapter:
@@ -1156,6 +1160,7 @@ class FfsReservoirAdapter:
 
         for col in _RAW_FLOAT_COLUMNS:
             df[col] = pd.to_numeric(df[col], errors="coerce").astype("float64")
+        df["qc_flag"] = df["qc_flag"].astype("object")
         df["datetime"] = df["datetime"].astype("datetime64[ns]")
         df = df.sort_values(
             ["ffs_station_code", "datetime", "datatype_code"],
@@ -1194,6 +1199,17 @@ class FfsReservoirAdapter:
                 pivoted[col] = np.nan
             pivoted[col] = pd.to_numeric(pivoted[col], errors="coerce").astype("float64")
 
+        fou = pivoted["outflow_fou_cumecs"].where(np.isfinite(pivoted["outflow_fou_cumecs"]))
+        fol = pivoted["outflow_fol_cumecs"].where(np.isfinite(pivoted["outflow_fol_cumecs"]))
+        pivoted["outflow_fou_cumecs"] = fou.astype("float64")
+        pivoted["outflow_fol_cumecs"] = fol.astype("float64")
+        both_outflow = fou.notna() & fol.notna()
+        pivoted["outflow_cumecs"] = pd.Series(
+            np.where(both_outflow, fou + fol, np.where(fou.notna(), fou, fol)),
+            index=pivoted.index,
+            dtype="float64",
+        )
+
         pivoted["reservoir_id"] = station.reservoir_id
         pivoted["ffs_station_code"] = station.station_code
         pivoted["reservoir_name"] = station.name
@@ -1208,9 +1224,11 @@ class FfsReservoirAdapter:
         pivoted["source"] = "ffs"
 
         value_records = pivoted[list(_HYDROLOGY_VALUE_COLUMNS)].to_dict(orient="records")
-        pivoted["qc_flag"] = [
-            _compute_hydrology_qc_flag(rec, station) for rec in value_records
-        ]
+        pivoted["qc_flag"] = pd.Series(
+            [_compute_hydrology_qc_flag(rec, station) for rec in value_records],
+            index=pivoted.index,
+            dtype="object",
+        )
 
         for col in _HYDROLOGY_FLOAT_COLUMNS:
             pivoted[col] = pd.to_numeric(pivoted[col], errors="coerce").astype("float64")

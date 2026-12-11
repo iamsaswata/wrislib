@@ -7,7 +7,7 @@ Hourly and sub-daily operational observations from the Central Water Commission 
 <div class="glance-grid">
   <div class="glance-card">
     <span class="glance-label">Metrics</span>
-    <span class="glance-value">6 operational variables</span>
+    <span class="glance-value">7 operational columns</span>
     <span class="glance-sub">Level, inflow, outflows, rainfall, storage</span>
   </div>
   <div class="glance-card">
@@ -18,7 +18,7 @@ Hourly and sub-daily operational observations from the Central Water Commission 
   <div class="glance-card">
     <span class="glance-label">Coverage</span>
     <span class="glance-value">145 CWC FFS dams</span>
-    <span class="glance-sub">22 states, 21 basins · ~2014–present</span>
+    <span class="glance-sub">22 states, 19 basins · ~2014–present</span>
   </div>
   <div class="glance-card">
     <span class="glance-label">Source</span>
@@ -31,7 +31,7 @@ Hourly and sub-daily operational observations from the Central Water Commission 
 
 Fetch hourly operational observations for a dam with `wris.reservoir_operations()`. Each row holds the readings recorded at one time for one dam.
 
-Water level and inflow often update several times a day, while storage and rainfall are typically recorded once each morning—leaving `NaN` in those columns at other hours, as seen below for Almatti.
+Water level and inflow often update several times a day, while storage is typically recorded once each morning and rainfall intervals vary by CWC division—leaving `NaN` in those columns at other hours, as seen below for Almatti.
 
 <div class="io-pair" markdown="1">
 
@@ -45,7 +45,7 @@ almatti = wris.reservoir_operations(
 )
 cols = [
     "ffs_station_code", "reservoir_name", "datetime",
-    "level_m", "inflow_cumecs", "outflow_canal_cumecs",
+    "level_m", "inflow_cumecs", "outflow_cumecs",
     "storage_mcm", "qc_flag",
 ]
 almatti[cols].head(4)
@@ -54,7 +54,7 @@ almatti[cols].head(4)
 <div class="io-output">
   <div class="io-output-bar">
     <span class="io-output-badge">DataFrame</span>
-    <span class="io-output-shape">9 rows × 20 columns · showing 4 × 8</span>
+    <span class="io-output-shape">9 rows × 21 columns · showing 4 × 8</span>
   </div>
   <div class="df-wrap">
     <table class="df-table">
@@ -66,7 +66,7 @@ almatti[cols].head(4)
           <th>datetime</th>
           <th class="num">level_m</th>
           <th class="num">inflow_cumecs</th>
-          <th class="num">outflow_canal_cumecs</th>
+          <th class="num">outflow_cumecs</th>
           <th class="num">storage_mcm</th>
           <th>qc_flag</th>
         </tr>
@@ -81,7 +81,7 @@ almatti[cols].head(4)
           <td class="num">0.0</td>
           <td class="num">36.0</td>
           <td class="num">958.92</td>
-          <td><span class="flag-pill flag-ok">OK</span></td>
+          <td><span class="na">None</span></td>
         </tr>
         <tr>
           <td>1</td>
@@ -92,7 +92,7 @@ almatti[cols].head(4)
           <td class="num"><span class="na">NaN</span></td>
           <td class="num"><span class="na">NaN</span></td>
           <td class="num"><span class="na">NaN</span></td>
-          <td><span class="flag-pill flag-ok">OK</span></td>
+          <td><span class="na">None</span></td>
         </tr>
         <tr>
           <td>2</td>
@@ -103,7 +103,7 @@ almatti[cols].head(4)
           <td class="num"><span class="na">NaN</span></td>
           <td class="num"><span class="na">NaN</span></td>
           <td class="num"><span class="na">NaN</span></td>
-          <td><span class="flag-pill flag-ok">OK</span></td>
+          <td><span class="na">None</span></td>
         </tr>
         <tr>
           <td>3</td>
@@ -114,7 +114,7 @@ almatti[cols].head(4)
           <td class="num">0.0</td>
           <td class="num">24.0</td>
           <td class="num">956.85</td>
-          <td><span class="flag-pill flag-ok">OK</span></td>
+          <td><span class="na">None</span></td>
         </tr>
       </tbody>
     </table>
@@ -126,7 +126,7 @@ almatti[cols].head(4)
 ## Operational Variables
 
 <figure class="diagram-figure">
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 324" role="img" aria-label="Reservoir operations schematic showing six core operational variables and reporting frequency">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 324" role="img" aria-label="Reservoir operations schematic showing operational variables, total and upstream outflow columns, and reporting frequency">
   <defs>
     <marker id="ops-arrow-water" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 1 1 L 9 5 L 1 9 Z" fill="var(--ed-water, #0284c7)"/>
@@ -145,8 +145,8 @@ almatti[cols].head(4)
 
   <text x="312" y="64" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="600" fill="var(--ed-text-strong, #0f172a)">rainfall_mm</text>
   <text x="312" y="81" font-family="JetBrains Mono, monospace" font-size="10" fill="var(--ed-muted, #64748b)">mm</text>
-  <rect x="336" y="69" width="46" height="17" rx="8.5" fill="var(--ed-accent-soft, #eef5fb)"/>
-  <text x="359" y="81" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="600" fill="var(--ed-accent, #0f4c81)">Daily</text>
+  <rect x="336" y="69" width="54" height="17" rx="8.5" fill="var(--ed-accent-soft, #eef5fb)"/>
+  <text x="363" y="81" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="600" fill="var(--ed-accent, #0f4c81)">1–24 h</text>
 
   <polygon points="184,150 444,150 444,254 204,254" fill="var(--ed-water-soft, #e0f2fe)"/>
   <line x1="184" y1="150" x2="444" y2="150" stroke="var(--ed-water, #0284c7)" stroke-width="2"/>
@@ -189,20 +189,20 @@ almatti[cols].head(4)
   <rect x="444" y="136" width="32" height="14" fill="var(--ed-water, #0284c7)" fill-opacity="0.3"/>
   <rect x="444" y="212" width="54" height="12" fill="var(--ed-accent-mid, #1d6fa5)" fill-opacity="0.28"/>
 
-  <path d="M 476 143 L 564 143" fill="none" stroke="var(--ed-water, #0284c7)" stroke-width="2.6" marker-end="url(#ops-arrow-water)"/>
-  <path d="M 498 218 L 564 218" fill="none" stroke="var(--ed-accent-mid, #1d6fa5)" stroke-width="2.6" marker-end="url(#ops-arrow-canal)"/>
+  <path d="M 476 143 L 560 143" fill="none" stroke="var(--ed-water, #0284c7)" stroke-width="2.6" marker-end="url(#ops-arrow-water)"/>
+  <path d="M 498 214 L 560 214" fill="none" stroke="var(--ed-accent-mid, #1d6fa5)" stroke-width="2.6" marker-end="url(#ops-arrow-canal)"/>
 
-  <rect x="576" y="112" width="180" height="58" rx="7" fill="var(--ed-surface-alt, #f8fafc)" stroke="var(--ed-border, #e2e8f0)" stroke-width="1"/>
-  <text x="588" y="132" font-family="JetBrains Mono, monospace" font-size="10.8" font-weight="600" fill="var(--ed-text-strong, #0f172a)">outflow_river_cumecs</text>
-  <text x="588" y="154" font-family="JetBrains Mono, monospace" font-size="9.8" fill="var(--ed-muted, #64748b)">m³/s</text>
-  <rect x="622" y="142" width="108" height="17" rx="8.5" fill="var(--ed-water-soft, #e0f2fe)"/>
-  <text x="676" y="154" text-anchor="middle" font-family="Inter, sans-serif" font-size="9" font-weight="600" fill="var(--ed-water, #0284c7)">Hourly / sub-daily</text>
+  <rect x="572" y="110" width="186" height="60" rx="7" fill="var(--ed-surface-alt, #f8fafc)" stroke="var(--ed-border, #e2e8f0)" stroke-width="1"/>
+  <text x="584" y="130" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="var(--ed-text-strong, #0f172a)">outflow_cumecs</text>
+  <text x="584" y="145" font-family="Inter, sans-serif" font-size="9.2" fill="var(--ed-muted, #64748b)">Total reported (FOU + FOL)</text>
+  <text x="584" y="161" font-family="JetBrains Mono, monospace" font-size="9.5" fill="var(--ed-muted, #64748b)">m³/s</text>
+  <rect x="618" y="149" width="108" height="16" rx="8" fill="var(--ed-water-soft, #e0f2fe)"/>
+  <text x="672" y="160" text-anchor="middle" font-family="Inter, sans-serif" font-size="8.8" font-weight="600" fill="var(--ed-water, #0284c7)">Hourly / sub-daily</text>
 
-  <rect x="576" y="188" width="180" height="58" rx="7" fill="var(--ed-surface-alt, #f8fafc)" stroke="var(--ed-border, #e2e8f0)" stroke-width="1"/>
-  <text x="588" y="208" font-family="JetBrains Mono, monospace" font-size="10.8" font-weight="600" fill="var(--ed-text-strong, #0f172a)">outflow_canal_cumecs</text>
-  <text x="588" y="230" font-family="JetBrains Mono, monospace" font-size="9.8" fill="var(--ed-muted, #64748b)">m³/s</text>
-  <rect x="622" y="218" width="48" height="17" rx="8.5" fill="var(--ed-accent-soft, #eef5fb)"/>
-  <text x="646" y="230" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="600" fill="var(--ed-accent, #0f4c81)">Daily</text>
+  <rect x="572" y="180" width="186" height="64" rx="7" fill="var(--ed-surface-alt, #f8fafc)" stroke="var(--ed-border, #e2e8f0)" stroke-width="1"/>
+  <text x="584" y="198" font-family="JetBrains Mono, monospace" font-size="10.2" font-weight="600" fill="var(--ed-text-strong, #0f172a)">outflow_fou_cumecs</text>
+  <text x="584" y="213" font-family="JetBrains Mono, monospace" font-size="10.2" font-weight="600" fill="var(--ed-text-strong, #0f172a)">outflow_fol_cumecs</text>
+  <text x="584" y="232" font-family="Inter, sans-serif" font-size="9.2" fill="var(--ed-muted, #64748b)">Upstream FOU and FOL (m³/s)</text>
 
   <line x1="24" y1="254" x2="756" y2="254" stroke="var(--ed-border-strong, #cbd5e1)" stroke-width="1.5"/>
 
@@ -213,16 +213,16 @@ almatti[cols].head(4)
   <text x="205" y="294" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="600" fill="var(--ed-water, #0284c7)">Hourly / sub-daily</text>
   <text x="266" y="295" font-family="Inter, sans-serif" font-size="10" fill="var(--ed-muted, #64748b)">Every 1–3 h</text>
 
-  <rect x="336" y="282" width="44" height="18" rx="9" fill="var(--ed-accent-soft, #eef5fb)"/>
-  <text x="358" y="294" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="600" fill="var(--ed-accent, #0f4c81)">Daily</text>
-  <text x="388" y="295" font-family="Inter, sans-serif" font-size="10" fill="var(--ed-muted, #64748b)">Once daily — appears as NaN on hourly timestamps</text>
+  <rect x="336" y="282" width="84" height="18" rx="9" fill="var(--ed-accent-soft, #eef5fb)"/>
+  <text x="378" y="294" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="600" fill="var(--ed-accent, #0f4c81)">Daily / 1–24 h</text>
+  <text x="428" y="295" font-family="Inter, sans-serif" font-size="10" fill="var(--ed-muted, #64748b)">Appears as NaN on non-reporting timestamps</text>
 </svg>
-<figcaption>The six core operational variables tracked at CWC Flood Forecast System dams, their physical units, reference elevations (FRL and MWL), and typical reporting frequencies.</figcaption>
+<figcaption>Operational variables tracked at CWC Flood Forecast System dams, their physical units, reference elevations (FRL and MWL), and typical reporting frequencies. Total reported outflow (<code>outflow_cumecs</code>) is derived alongside unmodified upstream <code>FOU</code> and <code>FOL</code> readings, and rainfall intervals vary by CWC division (1–24 h).</figcaption>
 </figure>
 
-Each operational station reports six core operational variables: water level (`level_m`), total inflow (`inflow_cumecs`), river or spillway release (`outflow_river_cumecs`), canal and losses release (`outflow_canal_cumecs`), dam-site rainfall (`rainfall_mm`), and operational storage (`storage_mcm`). Water level, inflow, and spillway releases generally update every 1–3 hours, while rainfall and storage report once daily and stay `NaN` at other hours rather than being forward-filled.
+Each operational station returns seven value columns: water level (`level_m`), total inflow (`inflow_cumecs`), total reported outflow (`outflow_cumecs`), unmodified upstream outflow codes `outflow_fou_cumecs` (`FOU`) and `outflow_fol_cumecs` (`FOL`), dam-site rainfall (`rainfall_mm`), and operational storage (`storage_mcm`). Because CWC divisions use `FOU` and `FOL` inconsistently across dams and years, `outflow_cumecs` provides a continuous outflow series (computed as `FOU + FOL` when both are reported, or whichever is present) while both raw columns stay visible. Water level, inflow, and outflows generally update every 1–3 hours, storage typically reports once daily, and `rainfall_mm` (`MPS`) reporting intervals vary by CWC division (1h, 3h, 6h, 12h, or 24h incremental accumulations) rather than being strictly daily—leaving `NaN` at non-reporting hours rather than forward-filling.
 
-Operational storage is reported in **Million Cubic Metres (`storage_mcm`)**, separate from CWC's official weekly live storage (`storage_bcm` in `wris.reservoir()`). On five dams, the flood portal reports gross storage or older capacity tables rather than official live storage, so those rows are flagged as `UNRECONCILED_STORAGE`.
+Operational storage is reported in **Million Cubic Metres (`storage_mcm`)**, separate from CWC's official weekly live storage (`storage_bcm` in `wris.reservoir()`). On four dams (`Balimela`, `Sathanur`, `Tuirial`, `Tungabhadra`), the flood portal reports gross storage or older capacity tables rather than official live storage, so those rows are flagged as `UNRECONCILED_STORAGE`.
 
 ## Discovery
 
@@ -447,7 +447,7 @@ Select dams by reservoir name or NRLD ID, explicit `station_code=`, geographic f
     )
     ```
 
-By default (`raw=False`), `wrislib` returns only the six operational variables. Pass `raw=True` to retrieve all raw portal readings in an 18-column long table.
+By default (`raw=False`), `wrislib` returns the seven operational value columns derived from the six core upstream sensor codes. Pass `raw=True` to retrieve all raw portal readings in an 18-column long table.
 
 **Time Window Defaults** — omitting `start` and `end` returns the trailing 7 calendar days (`wris.reservoir_operations("Almatti")`); pass `start=` for a historical window. All timestamps are in IST (local Indian time, no timezone offset; see [Date Inputs](../user-guide/index.md#date-inputs)):
 
@@ -469,7 +469,7 @@ Filter on `qc_flag` first, then chart hourly operations, resample to daily wide 
 
 ### Operations Plot
 
-Stack hourly inflow and water surface elevation on a shared time axis to inspect flood routing and reservoir drawdown together. Tehri's 168 hourly observations from `2026-12-01` through `2026-12-07` show twice-daily inflow peaks alongside gradual drawdown.
+Stack hourly inflow and water surface elevation on a shared time axis to inspect flood routing and reservoir drawdown together. Tehri's 168 hourly observations from `2026-12-01` through `2026-12-07` show twice-daily inflow peaks alongside gradual drawdown. Because operational variables report on different schedules and leave `NaN` at non-reporting timestamps, dropping `NaN` values per variable avoids blank or broken lines in `matplotlib`.
 
 <div class="io-pair" markdown="1">
 
@@ -482,19 +482,19 @@ tehri = wris.reservoir_operations(
     start="2026-12-01",
     end="2026-12-07",
 )
-valid = tehri[
-    tehri["qc_flag"].isin(["OK", "UNRECONCILED_STORAGE"])
-]
+unflagged = tehri[tehri["qc_flag"].isna()]
+inflow = unflagged.dropna(subset=["inflow_cumecs"])
+level = unflagged.dropna(subset=["level_m"])
 
 fig, (ax1, ax2) = plt.subplots(
     nrows=2, sharex=True, figsize=(7.6, 4.2),
 )
-ax1.plot(valid["datetime"], valid["inflow_cumecs"], lw=1.8)
+ax1.plot(inflow["datetime"], inflow["inflow_cumecs"], lw=1.8)
 ax1.fill_between(
-    valid["datetime"], valid["inflow_cumecs"], alpha=0.12,
+    inflow["datetime"], inflow["inflow_cumecs"], alpha=0.12,
 )
 ax1.set_ylabel("Inflow (m³/s)")
-ax2.plot(valid["datetime"], valid["level_m"], lw=2.0)
+ax2.plot(level["datetime"], level["level_m"], lw=2.0)
 ax2.set_ylabel("Level (m MSL)")
 fig.suptitle("Tehri · Hourly inflow and reservoir level")
 ```
@@ -593,22 +593,23 @@ wris.export(almatti_ops, "almatti_ops.csv")
 
 ## Output Columns
 
-Default `raw=False` returns a 20-column `pandas.DataFrame` sorted by `ffs_station_code` and `datetime`. Below are the primary operational columns used in day-to-day workflows:
+Default `raw=False` returns a 21-column `pandas.DataFrame` sorted by `ffs_station_code` and `datetime`. Below are the primary operational columns used in day-to-day workflows:
 
 | Column | Type | Unit | Frequency | Description |
 | --- | --- | --- | --- | --- |
 | `ffs_station_code` | `str` | — | — | Clean CWC FFS station code (e.g. `001-LKDHYD`) |
-| `reservoir_name` | `str` | — | — | Canonical station or reservoir name |
+| `reservoir_name` | `str` | — | — | Reservoir or station name |
 | `datetime` | `datetime64[ns]` | <span class="unit-pill">IST</span> | — | Observation time (IST, no timezone offset) |
 | `level_m` | `float64` | <span class="unit-pill">m MSL</span> | <span class="cadence-hourly">Hourly</span> | Water surface elevation above Mean Sea Level |
 | `inflow_cumecs` | `float64` | <span class="unit-pill">m³/s</span> | <span class="cadence-hourly">Hourly</span> | Total reservoir inflow |
-| `outflow_river_cumecs` | `float64` | <span class="unit-pill">m³/s</span> | <span class="cadence-hourly">Hourly</span> | River and spillway release |
-| `outflow_canal_cumecs` | `float64` | <span class="unit-pill">m³/s</span> | <span class="cadence-daily">Daily</span> | Canal diversion and operational losses outflow |
-| `rainfall_mm` | `float64` | <span class="unit-pill">mm</span> | <span class="cadence-daily">Daily</span> | Dam-site rain gauge accumulation |
+| `outflow_cumecs` | `float64` | <span class="unit-pill">m³/s</span> | <span class="cadence-hourly">Hourly</span> | Total reported outflow (`FOU + FOL` when both are reported, or whichever is present) |
+| `outflow_fou_cumecs` | `float64` | <span class="unit-pill">m³/s</span> | <span class="cadence-hourly">Hourly</span> | Unmodified upstream `FOU` outflow reading |
+| `outflow_fol_cumecs` | `float64` | <span class="unit-pill">m³/s</span> | <span class="cadence-daily">Daily / sub-daily</span> | Unmodified upstream `FOL` outflow reading |
+| `rainfall_mm` | `float64` | <span class="unit-pill">mm</span> | <span class="cadence-daily">1–24 h</span> | Dam-site rain gauge incremental accumulation (1h, 3h, 6h, 12h, or 24h interval depending on CWC division) |
 | `storage_mcm` | `float64` | <span class="unit-pill">MCM</span> | <span class="cadence-daily">Daily</span> | Operational storage in Million Cubic Metres |
-| `qc_flag` | `str` | — | — | `"OK"` or comma-separated [quality flags](#quality-flags) |
+| `qc_flag` | <code>str &#124; None</code> | — | — | `None` (unflagged) or comma-separated [quality flags](#quality-flags) |
 
-??? info "Full Default Schema (raw=False, 20 columns)"
+??? info "Full Default Schema (raw=False, 21 columns)"
 
     <p class="schema-group-title">Identifiers and Time</p>
 
@@ -616,7 +617,7 @@ Default `raw=False` returns a 20-column `pandas.DataFrame` sorted by `ffs_statio
     | --- | --- | --- |
     | `reservoir_id` | `str` | Linked CWC NRLD reservoir ID (`None` for the 58 unlinked FFS stations) |
     | `ffs_station_code` | `str` | Clean CWC FFS station code (trailing upstream whitespace stripped) |
-    | `reservoir_name` | `str` | Canonical reservoir or station name |
+    | `reservoir_name` | `str` | Reservoir or station name |
     | `datetime` | `datetime64[ns]` | Observation time (IST, no timezone offset) |
 
     <p class="schema-group-title">Core Operational Variables</p>
@@ -625,9 +626,10 @@ Default `raw=False` returns a 20-column `pandas.DataFrame` sorted by `ffs_statio
     | --- | --- | --- |
     | `level_m` | `float64` | Water surface elevation in metres above Mean Sea Level (<span class="unit-pill">m MSL</span>) |
     | `inflow_cumecs` | `float64` | Total reservoir inflow (<span class="unit-pill">m³/s</span>) |
-    | `outflow_river_cumecs` | `float64` | River or spillway outflow (<span class="unit-pill">m³/s</span>) |
-    | `outflow_canal_cumecs` | `float64` | Canal and losses outflow (<span class="unit-pill">m³/s</span>) |
-    | `rainfall_mm` | `float64` | Dam-site gauge rainfall (<span class="unit-pill">mm</span>) |
+    | `outflow_cumecs` | `float64` | Total reported outflow (`FOU + FOL` when both are reported, or whichever is present; <span class="unit-pill">m³/s</span>) |
+    | `outflow_fou_cumecs` | `float64` | Unmodified upstream `FOU` outflow reading (<span class="unit-pill">m³/s</span>) |
+    | `outflow_fol_cumecs` | `float64` | Unmodified upstream `FOL` outflow reading (<span class="unit-pill">m³/s</span>) |
+    | `rainfall_mm` | `float64` | Dam-site gauge incremental rainfall (<span class="unit-pill">mm</span>; 1h, 3h, 6h, 12h, or 24h interval depending on CWC division) |
     | `storage_mcm` | `float64` | Operational storage in Million Cubic Metres (<span class="unit-pill">MCM</span>) |
 
     <p class="schema-group-title">Reference Elevations and Location</p>
@@ -643,12 +645,12 @@ Default `raw=False` returns a 20-column `pandas.DataFrame` sorted by `ffs_statio
     | `latitude` | `float64` | Station latitude in decimal degrees (WGS84) |
     | `longitude` | `float64` | Station longitude in decimal degrees (WGS84) |
 
-    <p class="schema-group-title">Provenance and Quality</p>
+    <p class="schema-group-title">Source and Quality</p>
 
     | Column | Type | Description |
     | --- | --- | --- |
     | `source` | `str` | Always `"ffs"` |
-    | `qc_flag` | `str` | `"OK"` or comma-separated quality flags |
+    | `qc_flag` | <code>str &#124; None</code> | `None` (unflagged) or comma-separated diagnostic codes |
     | `distance_km` | `float64` | Great-circle distance in km (attached on `near=` queries) |
 
 ??? info "Raw Stream Schema (raw=True, 18 columns)"
@@ -659,7 +661,7 @@ Default `raw=False` returns a 20-column `pandas.DataFrame` sorted by `ffs_statio
     | --- | --- | --- |
     | `reservoir_id` | `str` | Linked CWC NRLD reservoir ID (`None` for unlinked stations) |
     | `ffs_station_code` | `str` | Clean CWC FFS station code |
-    | `reservoir_name` | `str` | Canonical reservoir or station name |
+    | `reservoir_name` | `str` | Reservoir or station name |
     | `datetime` | `datetime64[ns]` | Observation time (IST, no timezone offset) |
     | `datatype_code` | `str` | Upstream CWC FFS sensor code (e.g. `HHS`, `FIN`, `FOU`, `FOL`, `MPS`, `STR`, `HZS`, `HHT`, `BAT`) |
     | `value` | `float64` | Preferred numeric reading (`validated_value` when finite, otherwise `raw_value`) |
@@ -674,24 +676,27 @@ Default `raw=False` returns a 20-column `pandas.DataFrame` sorted by `ffs_statio
     | `latitude` | `float64` | Latitude in decimal degrees (WGS84) |
     | `longitude` | `float64` | Longitude in decimal degrees (WGS84) |
     | `source` | `str` | Always `"ffs"` |
-    | `qc_flag` | `str` | Single flag: `"OK"`, `"MISSING_VALUE"`, or `"UNRECONCILED_STORAGE"` |
+    | `qc_flag` | <code>str &#124; None</code> | Single flag: `None` (unflagged), `"MISSING_VALUE"`, or `"UNRECONCILED_STORAGE"` |
 
 ## Under the Hood
 
 ??? note "Upstream Sensor Codes and Default Filtering"
 
-    By default (`raw=False`), `wrislib` pivots only the six operational variables into wide columns:
+    By default (`raw=False`), `wrislib` pivots six core upstream sensor codes into wide columns and derives total reported outflow (`outflow_cumecs`):
 
     | Upstream Code | Output Column | Unit |
     | --- | --- | --- |
     | `HHS` | `level_m` | <span class="unit-pill">m MSL</span> |
     | `FIN` | `inflow_cumecs` | <span class="unit-pill">m³/s</span> |
-    | `FOU` | `outflow_river_cumecs` | <span class="unit-pill">m³/s</span> |
-    | `FOL` | `outflow_canal_cumecs` | <span class="unit-pill">m³/s</span> |
+    | `FOU` | `outflow_fou_cumecs` | <span class="unit-pill">m³/s</span> |
+    | `FOL` | `outflow_fol_cumecs` | <span class="unit-pill">m³/s</span> |
+    | `FOU`, `FOL` (derived) | `outflow_cumecs` | <span class="unit-pill">m³/s</span> |
     | `MPS` | `rainfall_mm` | <span class="unit-pill">mm</span> |
     | `STR` | `storage_mcm` | <span class="unit-pill">MCM</span> |
 
-    Upstream FFS streams also emit INSAT satellite telemetry (`HHT`, `MPM`, `IPC`), station battery diagnostics (`BAT`), and non-MSL local datum gauges (such as `HZS`). Filtering these out by default keeps operational analyses clean while preserving full access via `raw=True`. Whenever upstream records carry both a validated and an unvalidated number, `value` uses `validated_value` and falls back to `raw_value`.
+    CWC divisions assign `FOU` and `FOL` inconsistently across dams and years, so `outflow_cumecs` sums both when present (or takes whichever is reported) while keeping `outflow_fou_cumecs` and `outflow_fol_cumecs` unmodified. Similarly, `MPS` (`rainfall_mm`) reports incremental accumulations over 1h, 3h, 6h, 12h, or 24h intervals depending on the CWC division rather than on a uniform daily schedule.
+
+    Upstream FFS streams also emit INSAT satellite telemetry (`HHT`, `MPM`, `IPC`), station battery diagnostics (`BAT`), and non-MSL local datum gauges (such as `HZS`). Filtering these out by default keeps operational tables focused while preserving full access via `raw=True`. Whenever upstream records carry both a validated and an unvalidated number, `value` uses `validated_value` and falls back to `raw_value`.
 
 ??? note "Caching, Polling, and Station Codes"
 
@@ -703,26 +708,26 @@ Default `raw=False` returns a 20-column `pandas.DataFrame` sorted by `ffs_statio
 
 ??? note "Operational storage_mcm vs. Live storage_bcm"
 
-    Operational storage (`storage_mcm`, in Million Cubic Metres) is kept separate from canonical CWC live storage (`storage_bcm`, in Billion Cubic Metres, where `1 BCM = 1,000 MCM`) returned by `wris.reservoir()`. While the two agree closely on most linked reservoirs, FFS `storage_mcm` is maintained for real-time flood operations and on five dams reflects gross or unrevised capacity tables rather than official weekly live-storage bulletins.
+    Operational storage (`storage_mcm`, in Million Cubic Metres) is kept separate from official CWC live storage (`storage_bcm`, in Billion Cubic Metres, where `1 BCM = 1,000 MCM`) returned by `wris.reservoir()`. While the two agree closely on most linked reservoirs, FFS `storage_mcm` is maintained for real-time flood operations and on four dams (`Balimela`, `Sathanur`, `Tuirial`, `Tungabhadra`) reflects gross or unrevised capacity tables rather than official weekly live-storage bulletins.
 
 ## Quality Flags
 
-Original readings are never deleted; issues are marked in `qc_flag`. In default `raw=False` mode, multiple simultaneous conditions are joined with commas; in `raw=True` mode, each row receives a single flag (`OK`, `MISSING_VALUE` when `value` is `NaN`, or `UNRECONCILED_STORAGE` on `STR` rows for flagged dams).
+Original readings are never deleted; issues are marked in `qc_flag`. In default `raw=False` mode, multiple simultaneous conditions are joined with commas; in `raw=True` mode, each row receives `None` (unflagged), `MISSING_VALUE` when `value` is `NaN`, or `UNRECONCILED_STORAGE` on `STR` rows for flagged dams.
 
 | Flag | Condition | Value Handling |
 | --- | --- | --- |
-| <span class="flag-pill flag-ok">OK</span> | No issues detected | Preserved |
-| <span class="flag-pill flag-warn">MISSING_VALUE</span> | All six core operational variables are `NaN` (`value` is `NaN` in `raw=True`) | Preserved as `NaN` |
-| <span class="flag-pill flag-err">NEGATIVE_FLOW</span> | Any of `inflow_cumecs`, `outflow_river_cumecs`, `outflow_canal_cumecs`, or `rainfall_mm` `< 0` | Flag only |
+| <span class="na">None</span> | Unflagged — no structural rule triggered (not a guarantee of field accuracy) | Preserved |
+| <span class="flag-pill flag-warn">MISSING_VALUE</span> | All seven operational value columns are `NaN` (`value` is `NaN` in `raw=True`) | Preserved as `NaN` |
+| <span class="flag-pill flag-err">NEGATIVE_FLOW</span> | Any of `inflow_cumecs`, `outflow_cumecs`, `outflow_fou_cumecs`, `outflow_fol_cumecs`, or `rainfall_mm` `< 0` | Flag only |
 | <span class="flag-pill flag-err">NEGATIVE_STORAGE</span> | `storage_mcm < 0` | Flag only |
 | <span class="flag-pill flag-err">ABOVE_MWL</span> | `level_m > mwl_m + 0.5 m` (where `mwl_m` is published) | Flag only |
 | <span class="flag-pill flag-warn">ABOVE_FRL</span> | `level_m > frl_m + 0.5 m` (where `mwl_m` is absent and `frl_m` is published) | Flag only |
-| <span class="flag-pill flag-warn">UNRECONCILED_STORAGE</span> | `storage_mcm` reported on `Balimela`, `Koyana`, `Tehri`, `Tuirial`, or `Tungabhadra` | Flag only |
+| <span class="flag-pill flag-warn">UNRECONCILED_STORAGE</span> | `storage_mcm` reported on `Balimela`, `Sathanur`, `Tuirial`, or `Tungabhadra` | Flag only |
 
-!!! tip "Unreconciled Storage on Five Reservoirs"
-    On five dams — **Balimela**, **Koyana**, **Tehri**, **Tuirial**, and **Tungabhadra** (`str_unreconciled=True` in the station catalog) — the flood portal reports gross storage or uses an older capacity table, so `storage_mcm` does not match CWC's official weekly live storage. This flag applies only to `storage_mcm`; water level, inflow, outflow, and rainfall on those same rows are valid and safe to keep.
+!!! tip "Unreconciled Storage on Four Reservoirs"
+    On four dams — **Balimela**, **Sathanur**, **Tuirial**, and **Tungabhadra** (`str_unreconciled=True` in the station catalog) — the flood portal reports gross storage or uses an older capacity table, so `storage_mcm` does not match CWC's official weekly live storage. This flag applies only to `storage_mcm`; water level, inflow, outflow, and rainfall on those same rows are unaffected by this flag.
 
-Filter strictly to `OK` when computing storage balances, or keep `UNRECONCILED_STORAGE` rows when analyzing water level, inflow, and outflow on those five dams:
+Filter to unflagged (`None`) rows when computing storage balances, or keep `UNRECONCILED_STORAGE` rows alongside unflagged rows when analyzing water level, inflow, and outflow on those four dams:
 
 ```python
 import wrislib as wris
@@ -730,13 +735,13 @@ import wrislib as wris
 almatti_ops = wris.reservoir_operations(
     "Almatti", start="2026-12-05", end="2026-12-07",
 )
-clean_storage = almatti_ops[almatti_ops["qc_flag"] == "OK"]
+unflagged = almatti_ops[almatti_ops["qc_flag"].isna()]
 
-tehri_ops = wris.reservoir_operations(
-    "Tehri", start="2026-12-01", end="2026-12-07",
+tb_ops = wris.reservoir_operations(
+    "Tungabhadra", start="2026-12-01", end="2026-12-07",
 )
-tehri_flows = tehri_ops[
-    tehri_ops["qc_flag"].isin(["OK", "UNRECONCILED_STORAGE"])
+flows = tb_ops[
+    tb_ops["qc_flag"].fillna("").isin(["", "UNRECONCILED_STORAGE"])
 ]
 ```
 

@@ -67,25 +67,25 @@ states.head(5)
           <td>1</td>
           <td>Andhra Pradesh</td>
           <td>01</td>
-          <td class="num">14</td>
+          <td class="num">20</td>
         </tr>
         <tr>
           <td>2</td>
           <td>Arunachal Pradesh</td>
           <td>02</td>
-          <td class="num">4</td>
+          <td class="num">8</td>
         </tr>
         <tr>
           <td>3</td>
           <td>Assam</td>
           <td>03</td>
-          <td class="num">22</td>
+          <td class="num">28</td>
         </tr>
         <tr>
           <td>4</td>
           <td>Bihar</td>
           <td>04</td>
-          <td class="num">37</td>
+          <td class="num">41</td>
         </tr>
       </tbody>
     </table>
@@ -140,7 +140,7 @@ krishna[cols].head(5)
           <td>2026-12-03</td>
           <td class="num">0.395</td>
           <td class="num">30.39</td>
-          <td><span class="flag-pill flag-ok">OK</span></td>
+          <td><span class="na">None</span></td>
         </tr>
         <tr>
           <td>1</td>
@@ -149,7 +149,7 @@ krishna[cols].head(5)
           <td>2026-12-03</td>
           <td class="num">1.114</td>
           <td class="num">18.53</td>
-          <td><span class="flag-pill flag-ok">OK</span></td>
+          <td><span class="na">None</span></td>
         </tr>
         <tr>
           <td>2</td>
@@ -158,7 +158,7 @@ krishna[cols].head(5)
           <td>2026-12-03</td>
           <td class="num">0.048</td>
           <td class="num">28.57</td>
-          <td><span class="flag-pill flag-ok">OK</span></td>
+          <td><span class="na">None</span></td>
         </tr>
         <tr>
           <td>3</td>
@@ -167,7 +167,7 @@ krishna[cols].head(5)
           <td>2026-12-03</td>
           <td class="num">1.039</td>
           <td class="num">20.34</td>
-          <td><span class="flag-pill flag-ok">OK</span></td>
+          <td><span class="na">None</span></td>
         </tr>
         <tr>
           <td>4</td>
@@ -176,7 +176,7 @@ krishna[cols].head(5)
           <td>2026-12-03</td>
           <td class="num">0.113</td>
           <td class="num">42.52</td>
-          <td><span class="flag-pill flag-ok">OK</span></td>
+          <td><span class="na">None</span></td>
         </tr>
       </tbody>
     </table>
@@ -187,17 +187,17 @@ krishna[cols].head(5)
 
 ### 3. Filter, Reshape, Export
 
-Filter to `"OK"` observations in `qc_flag`, compute seasonal averages or a wide time-series matrix, and write results directly to disk:
+Filter to unflagged rows (`qc_flag` is `None`) with `.isna()`, compute seasonal averages or a wide time-series matrix, and write results directly to disk. An unflagged row means no structural rule triggered — not a guarantee of field accuracy — so inspect time series and apply domain-specific outlier checks before analysis:
 
 ```python
 import wrislib as wris
 
 gw = wris.groundwater(district="Nagpur", start=2023, end=2023)
-clean = gw[gw["qc_flag"] == "OK"]
-seasonal = wris.seasonal_summary(clean, pivot=True)
-monthly = wris.to_wide(clean, freq="ME")
+unflagged = gw[gw["qc_flag"].isna()]
+seasonal = wris.seasonal_summary(unflagged, pivot=True)
+monthly = wris.to_wide(unflagged, freq="ME")
 
-wris.export(clean, "outputs/nagpur_gw.parquet")
+wris.export(unflagged, "outputs/nagpur_gw.parquet")
 wris.export(monthly, "outputs/nagpur_monthly.csv")
 ```
 

@@ -83,7 +83,9 @@ _ELEVATION_CODES: frozenset[str] = frozenset({"MSL", "MS4"})
 _TEXT_SENTINELS: frozenset[str] = frozenset(
     {"", "-", "na", "n/a", "null", "none", "not available", "not_available"}
 )
-_NUMERIC_SENTINELS: frozenset[float] = frozenset({-99.9, -999.0, -9999.0, 999.0, 9999.0})
+_NUMERIC_SENTINELS: frozenset[float] = frozenset(
+    {-99.9, -99.99, -999.0, -999.999, -9999.0, 999.0, 9999.0}
+)
 _INDIA_LAT_BOUNDS: tuple[float, float] = INDIA_LAT_BOUNDS
 _INDIA_LON_BOUNDS: tuple[float, float] = INDIA_LON_BOUNDS
 _NUMERIC_COLUMNS: tuple[str, ...] = (
@@ -126,9 +128,9 @@ def _infer_station_mode(datatype_code: Any) -> str | None:
     if not isinstance(datatype_code, str):
         return None
     code = datatype_code.strip().upper()
-    if code in ("GGZ", "MS4"):
+    if code.startswith("GG") or code == "MS4":
         return "Telemetric"
-    if code in ("HGZ", "MSL"):
+    if code.startswith("HG") or code == "MSL":
         return "Manual"
     return None
 
@@ -141,10 +143,26 @@ def _normalized_mode_col(df: pd.DataFrame) -> pd.Series:
     return df["mode"].fillna("").astype(str).str.strip().str.lower()
 
 
-def _is_ggz_mask(df: pd.DataFrame) -> pd.Series:
+def _is_telemetric_depth_mask(df: pd.DataFrame) -> pd.Series:
     codes = _normalized_code(df)
     modes = _normalized_mode_col(df)
-    return (codes == "GGZ") | ((codes == "") & (modes == "telemetric"))
+    non_depth = _is_non_depth_mask(df)
+    is_gg = codes.str.startswith("GG")
+    is_hg = codes.str.startswith("HG")
+    return ~non_depth & (is_gg | (~is_hg & (modes == "telemetric")))
+
+
+def _is_manual_depth_mask(df: pd.DataFrame) -> pd.Series:
+    codes = _normalized_code(df)
+    modes = _normalized_mode_col(df)
+    non_depth = _is_non_depth_mask(df)
+    is_gg = codes.str.startswith("GG")
+    is_hg = codes.str.startswith("HG")
+    return ~non_depth & (is_hg | (~is_gg & (modes == "manual")))
+
+
+def _is_ggz_mask(df: pd.DataFrame) -> pd.Series:
+    return _is_telemetric_depth_mask(df)
 
 
 def _is_non_depth_mask(df: pd.DataFrame) -> pd.Series:
@@ -290,7 +308,7 @@ def _is_telemetric_mask(df: pd.DataFrame, *, include_elevation: bool) -> pd.Seri
     codes = _normalized_code(df)
     modes = _normalized_mode_col(df)
     non_depth = _is_non_depth_mask(df)
-    telemetric_depth = _is_ggz_mask(df) & ~non_depth
+    telemetric_depth = _is_telemetric_depth_mask(df)
     if include_elevation:
         telemetric_elev = non_depth & ((codes == "MS4") | ((codes != "MSL") & (modes == "telemetric")))
         return telemetric_depth | telemetric_elev
@@ -301,7 +319,7 @@ def _is_manual_mask(df: pd.DataFrame, *, include_elevation: bool) -> pd.Series:
     codes = _normalized_code(df)
     modes = _normalized_mode_col(df)
     non_depth = _is_non_depth_mask(df)
-    manual_depth = ((codes == "HGZ") | ((codes == "") & (modes == "manual"))) & ~non_depth
+    manual_depth = _is_manual_depth_mask(df)
     if include_elevation:
         manual_elev = non_depth & (codes != "MS4") & ((codes == "MSL") | (modes != "telemetric"))
         return manual_depth | manual_elev
@@ -331,24 +349,41 @@ def _filter_groundwater_rows(
 def _compute_depth(df: pd.DataFrame, normalize_sign: bool) -> pd.Series:
     raw = pd.to_numeric(df["raw_value"], errors="coerce").astype("float64")
     excluded = _is_non_depth_mask(df) | _is_sentinel_value_mask(df)
+    depth = raw.copy()
     if normalize_sign:
-        depth = raw.abs()
+        tele_depth = _is_telemetric_mask(df, include_elevation=False)
+        depth = depth.where(~tele_depth, raw.abs())
         depth = depth.mask(depth == 0.0, 0.0)
-    else:
-        depth = raw.copy()
     return depth.mask(excluded, np.nan)
 
 
 def _compute_flatline_mask(df: pd.DataFrame) -> pd.Series:
     flatline = pd.Series(False, index=df.index, dtype="bool")
-    is_ggz = _is_ggz_mask(df) & ~_is_non_depth_mask(df)
-    if not is_ggz.any():
+    is_tele = _is_telemetric_mask(df, include_elevation=False)
+    if not is_tele.any():
         return flatline
 
-    tele = df.loc[is_ggz, ["station_code", "depth_m"]]
-    stations = tele["station_code"].fillna("").astype(str)
+    tele = pd.DataFrame(
+        {
+            "station_code": df.loc[is_tele, "station_code"].fillna("").astype(str),
+            "datatype_code": _normalized_code(df.loc[is_tele]),
+            "datetime": df.loc[is_tele, "datetime"],
+            "depth_m": df.loc[is_tele, "depth_m"],
+        },
+        index=df.index[is_tele],
+    )
+    tele = tele.sort_values(
+        ["station_code", "datatype_code", "datetime"],
+        kind="mergesort",
+    )
+    stations = tele["station_code"]
+    codes = tele["datatype_code"]
     depths = tele["depth_m"]
-    run_breaks = (stations != stations.shift()) | (depths != depths.shift())
+    run_breaks = (
+        (stations != stations.shift())
+        | (codes != codes.shift())
+        | (depths != depths.shift())
+    )
     run_ids = run_breaks.cumsum()
     run_sizes = depths.groupby(run_ids).transform("size")
     tele_flat = depths.notna() & (run_sizes >= _FLATLINE_MIN_RUN)
@@ -377,12 +412,12 @@ def _compute_qc_flags(
         valid_depth_mask
         & well_depth.notna()
         & (well_depth > 0.0)
-        & (depth > (well_depth + _WELL_DEPTH_TOLERANCE_M))
+        & (depth.abs() > (well_depth + _WELL_DEPTH_TOLERANCE_M))
     )
     extreme_mask = valid_depth_mask & (depth.abs() > _EXTREME_DEPTH_LIMIT_M)
     flatline_mask = ~non_depth_mask & ~sentinel_mask & _compute_flatline_mask(df)
 
-    flags: list[str] = []
+    flags: list[str | None] = []
     for (
         is_non_depth,
         is_sentinel,
@@ -420,7 +455,7 @@ def _compute_qc_flags(
             row_flags.append("EXTREME_DEPTH")
         if is_flatline:
             row_flags.append("FLATLINE")
-        flags.append(",".join(row_flags) if row_flags else "OK")
+        flags.append(",".join(row_flags) if row_flags else None)
 
     return pd.Series(flags, index=df.index, dtype="object")
 
@@ -456,6 +491,7 @@ class GroundwaterAdapter(BaseAdapter):
 
         for col in _NUMERIC_COLUMNS:
             df[col] = pd.to_numeric(df[col], errors="coerce").astype("float64")
+        df["well_depth_m"] = df["well_depth_m"].mask(df["well_depth_m"] <= 0.0, np.nan)
 
         df["datetime"] = pd.to_datetime(df["datetime"], errors="coerce")
         df["depth_m"] = _compute_depth(df, normalize_sign=normalize_sign)

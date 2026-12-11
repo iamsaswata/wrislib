@@ -124,7 +124,7 @@
       "unit_singular": "well",
       "unit_plural": "wells",
       "data_file": "data/groundwater.json",
-      "count": 53287,
+      "count": 54858,
       "accent": "#0d9488",
       "id_field": "id",
       "python_fn": "wris.groundwater",

@@ -4,12 +4,14 @@ import calendar
 import os
 import re
 import uuid
+import warnings
 from collections.abc import Iterable, Sequence
 from datetime import date, datetime
 from pathlib import Path
 from types import TracebackType
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -24,7 +26,12 @@ from ..core.locations import DistrictRecord, LocationRegistry, StateRecord, get_
 from ..core.progress import ProgressBar
 from ..core.spatial import filter_spatial
 from ..core.transforms import export
-from ..exceptions import AmbiguousLocationError, DataNotAvailableError, LocationNotFoundError
+from ..exceptions import (
+    AmbiguousLocationError,
+    ApiError,
+    DataNotAvailableError,
+    LocationNotFoundError,
+)
 from . import get_adapter
 from .base import BaseAdapter, clip_date_range
 from .groundwater import (
@@ -35,7 +42,10 @@ from .groundwater import (
     _compute_depth as _gw_compute_depth,
     _compute_qc_flags as _gw_compute_qc_flags,
     _filter_groundwater_rows as _gw_filter_rows,
+    _invalid_coords_mask as _gw_invalid_coords_mask,
+    _repair_frame_coordinates as _gw_repair_coordinates,
     _validate_mode as _gw_validate_mode,
+    _zero_island_mask as _gw_zero_island_mask,
 )
 
 _YEAR_RE = re.compile(r"^\d{4}$")
@@ -86,6 +96,30 @@ _STATION_METADATA_COLUMNS: tuple[str, ...] = (
 )
 _SUPPORTED_OUT_EXTENSIONS: frozenset[str] = frozenset(
     {".parquet", ".csv", ".json", ".geojson"}
+)
+_STATION_TEXT_META_COLUMNS: tuple[str, ...] = (
+    "station_name",
+    "agency",
+    "state",
+    "district",
+    "tehsil",
+    "block",
+    "village",
+    "well_type",
+    "aquifer_type",
+    "station_status",
+    "mode",
+)
+_STATION_FLOAT_META_COLUMNS: tuple[str, ...] = (
+    "latitude",
+    "longitude",
+    "well_depth_m",
+)
+_STATION_ALL_META_COLUMNS: tuple[str, ...] = (
+    *_STATION_TEXT_META_COLUMNS,
+    *_STATION_FLOAT_META_COLUMNS,
+    "basin",
+    "sub_basin",
 )
 
 
@@ -231,6 +265,93 @@ def _enrich_catalog_chunk(
     return clipped.reset_index(drop=True)
 
 
+def _load_station_catalog_metadata(
+    station_codes: Sequence[str],
+    *,
+    cache_dir: str | Path | None,
+    catalog_url: str | Path | None,
+    offline: bool,
+    proxy: str | None,
+) -> dict[str, dict[str, Any]]:
+    target_codes = {code.strip() for code in station_codes if code and code.strip()}
+    if not target_codes:
+        return {}
+    catalog = StationCatalog(cache_dir=cache_dir, catalog_url=catalog_url)
+    try:
+        cat_df = catalog.load(offline=offline, proxies=_build_proxy_dict(proxy))
+    except Exception:
+        return {}
+    if cat_df.empty:
+        return {}
+    gw_df = catalog.query(df=cat_df, dataset="groundwater")
+    if gw_df.empty:
+        return {}
+    code_series = gw_df["station_code"].fillna("").astype(str).str.strip()
+    matched = gw_df.loc[code_series.isin(target_codes)]
+    if matched.empty:
+        return {}
+    meta_by_code: dict[str, dict[str, Any]] = {}
+    for row in matched.to_dict("records"):
+        raw_code = row.get("station_code")
+        if raw_code is None or pd.isna(raw_code):
+            continue
+        code = str(raw_code).strip()
+        if not code or code in meta_by_code:
+            continue
+        entry: dict[str, Any] = {}
+        for col in _STATION_ALL_META_COLUMNS:
+            if col in row:
+                val = row[col]
+                if val is not None and not pd.isna(val):
+                    entry[col] = val
+        meta_by_code[code] = entry
+    return meta_by_code
+
+
+def _enrich_station_chunk(
+    df: pd.DataFrame,
+    meta: dict[str, Any],
+    *,
+    normalize_sign: bool = True,
+) -> pd.DataFrame:
+    if df.empty or not meta:
+        return df
+    work = df.copy()
+    enriched = False
+    for col in _STATION_TEXT_META_COLUMNS:
+        val = meta.get(col)
+        if val is None or pd.isna(val):
+            continue
+        text = str(val).strip()
+        if not text:
+            continue
+        missing_mask = work[col].isna() | (work[col].astype(str).str.strip() == "")
+        if missing_mask.any():
+            work.loc[missing_mask, col] = text
+            enriched = True
+    for col in _STATION_FLOAT_META_COLUMNS:
+        val = meta.get(col)
+        if val is None or pd.isna(val):
+            continue
+        num = float(val)
+        if col == "well_depth_m" and num <= 0.0:
+            continue
+        missing_mask = pd.to_numeric(work[col], errors="coerce").isna()
+        if missing_mask.any():
+            work.loc[missing_mask, col] = num
+            enriched = True
+    if not enriched:
+        return work
+    work["depth_m"] = _gw_compute_depth(work, normalize_sign=normalize_sign)
+    work = _gw_repair_coordinates(work)
+    invalid_coords = _gw_invalid_coords_mask(work)
+    zero_island = _gw_zero_island_mask(work)
+    if zero_island.any():
+        work.loc[zero_island, ["latitude", "longitude"]] = np.nan
+    work["qc_flag"] = _gw_compute_qc_flags(work, invalid_coords_mask=invalid_coords)
+    return work[GROUNDWATER_COLUMNS]
+
+
 def _parse_date(
     value: str | int | date | datetime | pd.Timestamp,
     *,
@@ -334,21 +455,33 @@ def _paginate_dataset(
     base_params: dict[str, Any],
     page_size: int,
 ) -> list[dict[str, Any]]:
-    all_rows: list[dict[str, Any]] = []
-    page = 0
-    while True:
-        params = dict(base_params)
-        params["download"] = "false"
-        params["page"] = str(page)
-        params["size"] = str(page_size)
-        rows = client.post_dataset(path, params)
-        if not rows:
-            break
-        all_rows.extend(rows)
-        if len(rows) < page_size:
-            break
-        page += 1
-    return all_rows
+    sizes: list[int] = [page_size]
+    if page_size > 1000:
+        for step in (10000, 1000):
+            if step < page_size and step not in sizes:
+                sizes.append(step)
+
+    for idx, current_size in enumerate(sizes):
+        try:
+            all_rows: list[dict[str, Any]] = []
+            page = 0
+            while True:
+                params = dict(base_params)
+                params["download"] = "false"
+                params["page"] = str(page)
+                params["size"] = str(current_size)
+                rows = client.post_dataset(path, params)
+                if not rows:
+                    break
+                all_rows.extend(rows)
+                if len(rows) < current_size:
+                    break
+                page += 1
+            return all_rows
+        except ApiError:
+            if idx == len(sizes) - 1:
+                raise
+    return []
 
 
 def _fetch_district_agency_records(
@@ -790,6 +923,10 @@ def stations_from_dataframe(
     cols = [col for col in _STATION_METADATA_COLUMNS if col in df.columns]
     if df.empty:
         empty = df[cols].copy()
+        empty["n_obs"] = pd.Series(dtype="int64")
+        empty["first_date"] = pd.Series(dtype="datetime64[ns]")
+        empty["last_date"] = pd.Series(dtype="datetime64[ns]")
+        empty["n_flagged"] = pd.Series(dtype="int64")
         if near is not None or bbox is not None:
             return filter_spatial(empty, near=near, bbox=bbox)
         return empty
@@ -812,6 +949,38 @@ def stations_from_dataframe(
     if "agency" in cols:
         subset.append("agency")
     unique_df = work.drop_duplicates(subset=subset, keep="first")
+
+    stats_input = df[subset].copy()
+    if "datetime" in df.columns:
+        stats_input["_ts"] = pd.to_datetime(df["datetime"], errors="coerce").astype("datetime64[ns]")
+    elif "date" in df.columns:
+        stats_input["_ts"] = pd.to_datetime(df["date"], errors="coerce").astype("datetime64[ns]")
+    else:
+        stats_input["_ts"] = pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns]")
+
+    if "qc_flag" in df.columns:
+        qc = df["qc_flag"]
+        flagged = qc.notna() & (qc.astype(str).str.strip() != "")
+    else:
+        flagged = pd.Series(False, index=df.index, dtype="bool")
+    stats_input["_flagged"] = flagged.astype("int64")
+
+    stats = (
+        stats_input.groupby(subset, dropna=False, sort=False)
+        .agg(
+            n_obs=("_flagged", "size"),
+            first_date=("_ts", "min"),
+            last_date=("_ts", "max"),
+            n_flagged=("_flagged", "sum"),
+        )
+        .reset_index()
+    )
+    unique_df = unique_df.merge(stats, on=subset, how="left", sort=False)
+    unique_df["n_obs"] = unique_df["n_obs"].astype("int64")
+    unique_df["first_date"] = pd.to_datetime(unique_df["first_date"], errors="coerce").astype("datetime64[ns]")
+    unique_df["last_date"] = pd.to_datetime(unique_df["last_date"], errors="coerce").astype("datetime64[ns]")
+    unique_df["n_flagged"] = unique_df["n_flagged"].astype("int64")
+
     unique_df = unique_df.sort_values(
         id_col,
         kind="mergesort",
@@ -858,8 +1027,9 @@ def fetch(
     adapter = get_adapter(spec.name)
     out_path = _validate_out_path(out)
 
+    requested_mode = "all"
     if isinstance(adapter, GroundwaterAdapter):
-        _gw_validate_mode(adapter_options.get("mode", "all"))
+        requested_mode = _gw_validate_mode(adapter_options.get("mode", "all"))
 
     start_ts, end_ts = _resolve_date_bounds(start, end)
 
@@ -904,11 +1074,23 @@ def fetch(
         else {}
     )
 
+    station_meta_by_code: dict[str, dict[str, Any]] = {}
+    if has_station and isinstance(adapter, GroundwaterAdapter) and station_items is not None:
+        station_meta_by_code = _load_station_catalog_metadata(
+            station_items,
+            cache_dir=cache_dir,
+            catalog_url=catalog_url,
+            offline=offline,
+            proxy=proxy,
+        )
+
     catalog_extra_columns: list[str] = []
     if use_gw_catalog:
         catalog_extra_columns = ["basin", "sub_basin"]
         if near is not None:
             catalog_extra_columns.append("distance_km")
+    elif station_meta_by_code:
+        catalog_extra_columns = ["basin", "sub_basin"]
 
     fixed_schema = (
         _groundwater_arrow_schema(extra_columns=catalog_extra_columns)
@@ -986,9 +1168,23 @@ def fetch(
                                     end=c_end,
                                     **cache_norm_options,
                                 )
+                                st_meta = station_meta_by_code.get(code.strip())
+                                if isinstance(adapter, GroundwaterAdapter) and st_meta:
+                                    raw_chunk = _enrich_station_chunk(
+                                        raw_chunk,
+                                        st_meta,
+                                        normalize_sign=True,
+                                    )
                                 if chunk_cache is not None:
                                     chunk_cache.write(spec.name, cache_parts, period, raw_chunk)
                                 chunks_fetched += 1
+                            st_meta = station_meta_by_code.get(code.strip())
+                            if isinstance(adapter, GroundwaterAdapter) and st_meta:
+                                raw_chunk = _enrich_station_chunk(
+                                    raw_chunk,
+                                    st_meta,
+                                    normalize_sign=True,
+                                )
                             filtered = _apply_chunk_filters(
                                 raw_chunk,
                                 adapter,
@@ -996,6 +1192,10 @@ def fetch(
                                 end=end_ts,
                                 options=adapter_options,
                             )
+                            if catalog_extra_columns and not filtered.empty:
+                                filtered = filtered.copy()
+                                filtered["basin"] = st_meta.get("basin") if st_meta else None
+                                filtered["sub_basin"] = st_meta.get("sub_basin") if st_meta else None
                             if not filtered.empty:
                                 if parquet_sink is not None:
                                     parquet_sink.write(filtered)
@@ -1292,6 +1492,20 @@ def fetch(
             adapter,
             extra_columns=catalog_extra_columns,
         )
+        if (
+            isinstance(adapter, GroundwaterAdapter)
+            and requested_mode == "all"
+            and not result.empty
+            and "mode" in result.columns
+        ):
+            present_modes = set(result["mode"].dropna().astype(str).str.strip().str.lower())
+            if "manual" in present_modes and "telemetric" in present_modes:
+                warnings.warn(
+                    "Groundwater result mixes Manual (quarterly) and Telemetric (6-hourly) rows; "
+                    "pass mode='manual' or mode='telemetric' for a uniform time series.",
+                    UserWarning,
+                    stacklevel=2,
+                )
         empty_for_sink = (
             _groundwater_empty_with_extra(adapter, catalog_extra_columns)
             if catalog_extra_columns and isinstance(adapter, GroundwaterAdapter)
@@ -1370,13 +1584,10 @@ def discover_stations(
     basin_items = normalize_str_or_iterable(basin, "basin")
     sub_basin_items = normalize_str_or_iterable(sub_basin, "sub_basin")
     agency_items = normalize_str_or_iterable(agency, "agency")
-    use_catalog = spec.name == "groundwater" and (
-        basin_items is not None
-        or sub_basin_items is not None
-        or catalog_url is not None
-        or (start is None and (near is not None or bbox is not None))
-    )
-    if use_catalog:
+    if spec.name == "groundwater":
+        if state_items is not None or district_items is not None:
+            loc_registry = registry if registry is not None else get_registry()
+            _resolve_admin_targets(spec, loc_registry, state_items, district_items)
         catalog = StationCatalog(cache_dir=cache_dir, catalog_url=catalog_url)
         return catalog.query(
             dataset="groundwater",

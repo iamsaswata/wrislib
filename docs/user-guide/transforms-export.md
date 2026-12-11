@@ -14,8 +14,8 @@ Reshape observation tables into time-series matrices, summarize by Indian hydrol
     import wrislib as wris
 
     gw = wris.groundwater(district="Nagpur", start=2022, end=2023)
-    gw_ok = gw[gw["qc_flag"] == "OK"]
-    monthly = wris.to_wide(gw_ok, value_col="depth_m", freq="ME")
+    unflagged = gw[gw["qc_flag"].isna()]
+    monthly = wris.to_wide(unflagged, value_col="depth_m", freq="ME")
     ```
 
 === "Reservoir Storage"
@@ -44,7 +44,7 @@ Reshape observation tables into time-series matrices, summarize by Indian hydrol
     daily = wris.to_wide(ops, value_col="inflow_cumecs", freq="D")
     ```
 
-Omit `freq=` to keep original observation timestamps, and pass `agg=` *(default `"mean"`)* to choose how resampled bins or duplicate timestamps are aggregated. See [`wris.to_wide()`](../reference/api.md#wristo_wide) for all options.
+Omit `freq=` to keep original observation timestamps, and pass `agg=` *(default `"mean"`)* to choose how resampled bins or duplicate timestamps are aggregated. On non-CWC state reservoirs where `reservoir_id` is absent, `wris.to_wide()` automatically falls back to `reservoir_name` (emitting a `UserWarning`). It also emits a `UserWarning` if multiple `datatype_code` values collide per station (such as West Bengal `GGD` and `GGS` series) or if same-named reservoirs appear across different states. See [`wris.to_wide()`](../reference/api.md#wristo_wide) for all options.
 
 ## Seasonal Summaries
 
@@ -57,7 +57,7 @@ Omit `freq=` to keep original observation timestamps, and pass `agg=` *(default 
 | `monsoon` | June – September |
 | `post_monsoon` | October – December |
 
-Station and reservoir metadata columns are preserved automatically. By default (`pivot=False`), each row reports `year`, `season`, `value`, and `count`; pass `pivot=True` to arrange seasons as chronologically ordered `{year}_{season}` columns.
+Station and reservoir metadata columns (including `mode`, so manual and telemetric series stay separated) are preserved automatically. By default (`pivot=False`), each row reports `year`, `season`, `value`, and `count`; pass `pivot=True` to arrange seasons as chronologically ordered `{year}_{season}` columns.
 
 === "Groundwater"
 
@@ -65,9 +65,9 @@ Station and reservoir metadata columns are preserved automatically. By default (
     import wrislib as wris
 
     gw = wris.groundwater(state="Goa", start=2021, end=2023)
-    gw_ok = gw[gw["qc_flag"] == "OK"]
-    tidy = wris.seasonal_summary(gw_ok)
-    wide = wris.seasonal_summary(gw_ok, agg="median", pivot=True)
+    unflagged = gw[gw["qc_flag"].isna()]
+    tidy = wris.seasonal_summary(unflagged)
+    wide = wris.seasonal_summary(unflagged, agg="median", pivot=True)
     ```
 
 === "Reservoir Storage"
@@ -96,7 +96,7 @@ See [`wris.to_geodataframe()`](../reference/api.md#wristo_geodataframe) for cust
 
 ## File Export
 
-`wris.export()` writes any DataFrame to **Parquet**, **CSV**, **JSON**, or **GeoJSON**, inferring the format from the file extension (or `fmt=`).
+`wris.export()` writes any `DataFrame` or `GeoDataFrame` to **Parquet**, **CSV**, **JSON**, or **GeoJSON**, inferring the format from the file extension (or `fmt=`). Exporting a `GeoDataFrame` to `.json` drops the shapely `geometry` column automatically so tabular attributes serialize cleanly.
 
 ```python
 import wrislib as wris
@@ -114,7 +114,8 @@ Wide matrices from `wris.to_wide()` can be exported directly; `wris.export()` au
 import wrislib as wris
 
 gw = wris.groundwater(district="Nagpur", start=2022, end=2023)
-monthly = wris.to_wide(gw[gw["qc_flag"] == "OK"], freq="ME")
+unflagged = gw[gw["qc_flag"].isna()]
+monthly = wris.to_wide(unflagged, freq="ME")
 wris.export(monthly, "outputs/nagpur_monthly_wide.csv")
 ```
 

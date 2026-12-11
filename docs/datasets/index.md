@@ -10,7 +10,7 @@ Hydrological time series and station catalogs from India's official water-resour
 <div class="dataset-card-fn">wris.groundwater()</div>
 <div class="dataset-card-title" markdown="1">[Groundwater](groundwater.md)</div>
 <p class="dataset-card-desc">Well water-level observations across manual and telemetric monitoring networks nationwide.</p>
-<div class="dataset-card-meta">32 states/UTs · 641 districts · Seasonal and 6‑hourly</div>
+<div class="dataset-card-meta">32 states/UTs · 705 districts · Seasonal and 6‑hourly</div>
 </div>
 
 <div class="dataset-card" markdown="1">
@@ -33,7 +33,7 @@ Hydrological time series and station catalogs from India's official water-resour
 
 | Dataset | Entry Point | Frequency | Coverage | Primary Units |
 | --- | --- | --- | --- | --- |
-| [**Groundwater**](groundwater.md) | `wris.groundwater()` | Seasonal / 6‑hourly | 32 states/UTs, 641 districts (CGWB and state agencies) | <span class="unit-pill">m bgl</span> |
+| [**Groundwater**](groundwater.md) | `wris.groundwater()` | Seasonal / 6‑hourly | 32 states/UTs, 705 districts (CGWB and state agencies) | <span class="unit-pill">m bgl</span> |
 | [**Reservoir Storage**](reservoir-storage.md) | `wris.reservoir()` | Weekly / historical daily | 178 major CWC reservoirs and state dams, 1991–present | <span class="unit-pill">BCM</span> <span class="unit-pill">m MSL</span> |
 | [**Reservoir Operations**](reservoir-operations.md) | `wris.reservoir_operations()` | Hourly / daily | 145 CWC flood-forecast reservoirs, ~2014–present | <span class="unit-pill">m³/s</span> <span class="unit-pill">m MSL</span> <span class="unit-pill">MCM</span> |
 
@@ -56,7 +56,7 @@ Tracks weekly and historical daily water level, live storage, and 10-year normal
 <div class="compare-eyebrow">Flood and Gate Operations</div>
 <div class="compare-title" markdown="1">[Reservoir Operations](reservoir-operations.md) — `wris.reservoir_operations()`</div>
 
-Tracks hourly water level, inflow, river and canal outflows, rainfall, and operational storage from ~2014 to the present. Use for monsoon flood routing, gate-operation analysis, and short-term water budgets.
+Tracks hourly water level, inflow, outflows, rainfall, and operational storage from ~2014 to the present. Use for monsoon flood routing, gate-operation analysis, and short-term water budgets.
 </div>
 
 </div>

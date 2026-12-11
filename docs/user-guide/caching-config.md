@@ -78,6 +78,8 @@ See [`wris.cache`](../reference/api.md#wriscache) for full cache helper details.
 
 `indiawris.gov.in` and `ffs.india-water.gov.in` restrict direct connections to Indian IP addresses. From outside India, requests time out and raise `GeoBlockError`. Configured proxy settings apply across India-WRIS, CWC FFS, weekly bulletins, and the station catalog.
 
+Offline discovery (`wris.locations()`, `wris.agencies()`, `wris.reservoirs()`), groundwater station lookups (`wris.stations("groundwater", ...)` via the hosted station catalog), and hosted CWC weekly bulletins (`wris.reservoir()` without dates, or `source="bulletin"`) do **not** require an Indian proxy.
+
 Route requests through an Indian proxy in whichever way fits your workflow:
 
 === "Session"
@@ -112,7 +114,7 @@ Supported URL formats: `socks5h://host:port` (recommended for SOCKS5), `socks5:/
 
 ## Reusable Sessions
 
-When looping over many districts or reservoirs, reuse a client in a `with` block: `WrisClient` for `groundwater()`, `reservoir()`, and `stations()`, and `FfsClient` for `reservoir_operations()`.
+When looping over many districts or reservoirs, reuse a client in a `with` block: `WrisClient` for `groundwater()`, `reservoir()`, and non-groundwater India-WRIS queries, and `FfsClient` for `reservoir_operations()`.
 
 === "India-WRIS"
 

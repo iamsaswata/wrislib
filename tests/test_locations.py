@@ -335,7 +335,8 @@ def test_locations_reservoir_and_operations_directories() -> None:
 
     ops_basins = wrislib.locations("reservoir operations", "basin")
     assert list(ops_basins.columns) == ["basin", "station_count"]
-    assert len(ops_basins) == 21
+    assert len(ops_basins) == 19
+    assert int(ops_basins["station_count"].sum()) == 145
     assert ops_basins["basin"].is_monotonic_increasing
 
     ops_rivers = wrislib.locations("operations", "river")
@@ -440,3 +441,33 @@ def test_locations_auto_level_inference() -> None:
         basin="Krishna",
     )
     assert list(gw_both_basin["basin"]) == ["Krishna"]
+
+
+def test_locations_district_search_prefix_alias_and_scoped_alias() -> None:
+    bengaluru_df = wrislib.locations("groundwater", "district", search="Bengaluru")
+    assert {"Bangalore Rural", "Bangalore Urban"}.issubset(set(bengaluru_df["district"]))
+    assert set(bengaluru_df["state"]) == {"Karnataka"}
+
+    sambhaji_df = wrislib.locations("groundwater", "district", search="Chhatrapati Sambhajinagar")
+    assert list(sambhaji_df["state"]) == ["Maharashtra"]
+    assert list(sambhaji_df["district"]) == ["Aurangabad"]
+
+    sambhaji_short = wrislib.locations("groundwater", "district", search="Sambhajinagar")
+    assert list(sambhaji_short["state"]) == ["Maharashtra"]
+    assert list(sambhaji_short["district"]) == ["Aurangabad"]
+
+    sambhaji_bihar = wrislib.locations(
+        "groundwater",
+        "district",
+        state="Bihar",
+        search="Chhatrapati Sambhajinagar",
+    )
+    assert sambhaji_bihar.empty
+
+    balrampur_cg = wrislib.locations("groundwater", "district", search="Balrampur Ramanujganj")
+    assert list(balrampur_cg["state"]) == ["Chhattisgarh"]
+    assert list(balrampur_cg["district"]) == ["BALRAMPUR"]
+
+    vijayapura_df = wrislib.locations("groundwater", "district", search="Vijayapura")
+    assert list(vijayapura_df["state"]) == ["Karnataka"]
+    assert list(vijayapura_df["district"]) == ["vijayapur"]

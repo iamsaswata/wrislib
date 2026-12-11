@@ -666,27 +666,61 @@ def test_groundwater_and_stations_multi_state_fanout_and_validation(
             client=paired_client,
         )
 
-    def master_handler(path: str, body: dict[str, Any]) -> list[dict[str, Any]]:
-        if path == "/masterAgency/AgencyListInAnyCase":
-            return [{"agencyid": 113, "agencyname": "CGWB"}]
-        if path == "/masterStationDS/stationDSList":
-            did = body["district_id"]
-            return [
-                {
-                    "stationcode": f"ST_{did}",
-                    "stationname": f"Station {did}",
-                    "telemetric": True,
-                }
-            ]
-        return []
+    catalog_path = tmp_path / "multi_state_catalog.parquet"
+    pd.DataFrame(
+        [
+            {
+                "dataset": "groundwater",
+                "station_code": "ST_GOA_1",
+                "station_name": "North Goa Well",
+                "agency": "CGWB",
+                "state": "Goa",
+                "district": "NORTH GOA",
+                "basin": "West flowing rivers from Tadri to Kanyakumari",
+                "sub_basin": "Tadri to Kanyakumari",
+                "latitude": 15.55,
+                "longitude": 73.82,
+                "mode": "Telemetric",
+                "well_type": "Piezometer",
+                "well_depth_m": 45.0,
+                "aquifer_type": "Unconfined",
+                "station_status": "Installed",
+                "reservoir_id": None,
+                "ffs_station_code": None,
+                "frl_m": None,
+                "live_cap_bcm": None,
+            },
+            {
+                "dataset": "groundwater",
+                "station_code": "ST_MH_1",
+                "station_name": "Nagpur Well",
+                "agency": "CGWB",
+                "state": "Maharashtra",
+                "district": "Nagpur",
+                "basin": "Godavari",
+                "sub_basin": "Wainganga",
+                "latitude": 21.15,
+                "longitude": 79.08,
+                "mode": "Telemetric",
+                "well_type": "Piezometer",
+                "well_depth_m": 60.0,
+                "aquifer_type": "Unconfined",
+                "station_status": "Installed",
+                "reservoir_id": None,
+                "ffs_station_code": None,
+                "frl_m": None,
+                "live_cap_bcm": None,
+            },
+        ]
+    ).to_parquet(catalog_path, index=False)
 
-    st_client = FakeWrisClient(master_handler=master_handler)
     st_multi = wrislib.stations(
         "groundwater",
         state=["Goa", "Maharashtra"],
         district=["NORTH GOA", "Nagpur"],
         agency="CGWB",
-        client=st_client,
+        catalog_url=catalog_path,
+        cache_dir=tmp_path / "cat_cache",
     )
     assert set(zip(st_multi["state"], st_multi["district"])) == {
         ("Goa", "NORTH GOA"),

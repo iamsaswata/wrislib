@@ -712,6 +712,19 @@ def test_stations_catalog_lookup_by_basin_and_near_without_start(tmp_path: Path)
     )
     assert list(searched_st["station_code"]) == ["GW_KOD_UPPER_2"]
 
+    mysuru_st = wrislib.stations(
+        "groundwater",
+        district="Mysuru",
+        catalog_url=parquet_path,
+    )
+    assert list(mysuru_st["station_code"]) == ["GW_MYS_UPPER_1"]
+
+    all_gw = wrislib.stations("groundwater", catalog_url=parquet_path)
+    assert len(all_gw) == 8
+
+    with pytest.raises(LocationNotFoundError):
+        wrislib.stations("groundwater", state="NonexistentState", catalog_url=parquet_path)
+
 
 def test_default_catalog_url_uses_unified_release_base_and_cache_false_refreshes_catalog(
     tmp_path: Path,

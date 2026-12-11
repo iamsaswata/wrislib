@@ -5,14 +5,22 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+import warnings
+
 import pandas as pd
 import pytest
 
 import wrislib
-from wrislib.adapters.engine import _resolve_date_bounds
+from wrislib.adapters.engine import _paginate_dataset, _resolve_date_bounds
 from wrislib.adapters.groundwater import GROUNDWATER_COLUMNS
+from wrislib.config import get_config
 from wrislib.core.cache import ChunkCache
-from wrislib.exceptions import DataNotAvailableError
+from wrislib.exceptions import (
+    AmbiguousLocationError,
+    ApiError,
+    DataNotAvailableError,
+    LocationNotFoundError,
+)
 
 
 class FakeWrisClient:
@@ -514,7 +522,7 @@ def test_basin_query_on_groundwater_and_invalid_scopes_raise() -> None:
         )
 
 
-def test_discover_stations_master_and_observation_paths(
+def test_discover_stations_master_and_catalog_paths(
     sample_loader: Any,
     tmp_path: Path,
 ) -> None:
@@ -531,6 +539,63 @@ def test_discover_stations_master_and_observation_paths(
         }
     ]
 
+    catalog_path = tmp_path / "gw_stations_catalog.parquet"
+    pd.DataFrame(
+        [
+            {
+                "dataset": "groundwater",
+                "station_code": "CGWBNG0558",
+                "station_name": "Kanholibara_2",
+                "agency": "CGWB",
+                "state": "Maharashtra",
+                "district": "Nagpur",
+                "basin": "Godavari",
+                "sub_basin": "Wainganga",
+                "latitude": 21.15,
+                "longitude": 79.09,
+                "mode": "Telemetric",
+                "well_type": "Piezometer",
+                "well_depth_m": 35.0,
+                "aquifer_type": "Basalt",
+                "station_status": "Active",
+            },
+            {
+                "dataset": "groundwater",
+                "station_code": "CGWBNG0001",
+                "station_name": "Nagpur Dug Well",
+                "agency": "CGWB",
+                "state": "Maharashtra",
+                "district": "Nagpur",
+                "basin": "Godavari",
+                "sub_basin": "Wainganga",
+                "latitude": 21.14,
+                "longitude": 79.08,
+                "mode": "Manual",
+                "well_type": "Dug Well",
+                "well_depth_m": 15.0,
+                "aquifer_type": "Basalt",
+                "station_status": "Active",
+            },
+            {
+                "dataset": "groundwater",
+                "station_code": "CGWBPN0002",
+                "station_name": "Pune Far Well",
+                "agency": "CGWB",
+                "state": "Maharashtra",
+                "district": "Pune",
+                "basin": "Krishna",
+                "sub_basin": "Bhima",
+                "latitude": 18.52,
+                "longitude": 73.85,
+                "mode": "Manual",
+                "well_type": "Dug Well",
+                "well_depth_m": 20.0,
+                "aquifer_type": "Basalt",
+                "station_status": "Active",
+            },
+        ]
+    ).to_parquet(catalog_path, index=False)
+
     def master_handler(path: str, body: dict[str, Any]) -> list[dict[str, Any]]:
         if path == "/masterAgency/AgencyListInAnyCase":
             return agencies_data
@@ -546,10 +611,11 @@ def test_discover_stations_master_and_observation_paths(
         state="Maharashtra",
         district="Nagpur",
         agency="CGWB",
+        catalog_url=catalog_path,
         client=client,
     )
-    assert len(all_st) == 6
-    assert "CGWBNG0558" in set(all_st["station_code"])
+    assert len(client.master_calls) == 0
+    assert sorted(all_st["station_code"].tolist()) == ["CGWBNG0001", "CGWBNG0558"]
 
     tele_st = wrislib.stations(
         "groundwater",
@@ -557,10 +623,10 @@ def test_discover_stations_master_and_observation_paths(
         district="Nagpur",
         agency="CGWB",
         mode="telemetric",
-        client=client,
+        catalog_url=catalog_path,
     )
     assert list(tele_st["station_code"]) == ["CGWBNG0558"]
-    assert bool(tele_st.loc[0, "telemetric"]) is True
+    assert tele_st.loc[0, "mode"] == "Telemetric"
 
     manual_st = wrislib.stations(
         "groundwater",
@@ -568,10 +634,31 @@ def test_discover_stations_master_and_observation_paths(
         district="Nagpur",
         agency="CGWB",
         mode="manual",
-        client=client,
+        catalog_url=catalog_path,
     )
-    assert len(manual_st) == 5
-    assert (~manual_st["telemetric"]).all()
+    assert list(manual_st["station_code"]) == ["CGWBNG0001"]
+    assert manual_st.loc[0, "mode"] == "Manual"
+
+    unfiltered = wrislib.stations("groundwater", catalog_url=catalog_path)
+    assert len(unfiltered) == 3
+
+    with_start = wrislib.stations(
+        "groundwater",
+        state="Maharashtra",
+        district="Nagpur",
+        start="2024-01-01",
+        end="2024-01-05",
+        near=(21.1458, 79.0882, 20.0),
+        catalog_url=catalog_path,
+    )
+    assert sorted(with_start["station_code"].tolist()) == ["CGWBNG0001", "CGWBNG0558"]
+    assert "distance_km" in with_start.columns
+
+    with pytest.raises(LocationNotFoundError):
+        wrislib.stations("groundwater", state="Atlantis", catalog_url=catalog_path)
+
+    with pytest.raises(AmbiguousLocationError):
+        wrislib.stations("groundwater", district="Aurangabad", catalog_url=catalog_path)
 
     with pytest.raises(ValueError, match="requires station coordinates"):
         wrislib.stations(
@@ -582,25 +669,6 @@ def test_discover_stations_master_and_observation_paths(
             near=(21.1458, 79.0882, 50.0),
             client=client,
         )
-
-    obs_rows = [
-        _gw_row(station_code="NEAR_1", district="Nagpur", lat=21.15, lon=79.09),
-        _gw_row(station_code="FAR_2", district="Nagpur", lat=18.52, lon=73.85),
-    ]
-    obs_client = FakeWrisClient(dataset_handler=lambda path, params: obs_rows)
-    wrislib.configure(cache_dir=tmp_path / "st_obs_cache", progress=False)
-
-    obs_stations = wrislib.stations(
-        "groundwater",
-        state="Maharashtra",
-        district="Nagpur",
-        start="2024-01-01",
-        end="2024-01-05",
-        near=(21.1458, 79.0882, 20.0),
-        client=obs_client,
-    )
-    assert list(obs_stations["station_code"]) == ["NEAR_1"]
-    assert "distance_km" in obs_stations.columns
 
 
 def test_chunk_cache_monthly_period_and_ttl(tmp_path: Path) -> None:
@@ -901,3 +969,181 @@ def test_resolve_date_bounds_option_a_uniform_open_end_and_explicit_end() -> Non
 
     with pytest.raises(ValueError, match="on or before"):
         _resolve_date_bounds("2024-06-01", "2024-05-01")
+
+
+def test_default_page_size_50000_and_paginate_dataset_fallback() -> None:
+    assert get_config().page_size == 50000
+
+    seen_sizes: list[tuple[str, str]] = []
+
+    def handler_step_down(path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+        size = params["size"]
+        page = params["page"]
+        seen_sizes.append((size, page))
+        if size == "50000":
+            raise ApiError("Server timeout", status_code=504)
+        if size == "10000":
+            if page == "0":
+                return [{"id": i} for i in range(10000)]
+            raise ApiError("Payload too large", status_code=500)
+        if size == "1000":
+            if page == "0":
+                return [{"id": 1}, {"id": 2}]
+            return []
+        return []
+
+    client = FakeWrisClient(dataset_handler=handler_step_down)
+    rows = _paginate_dataset(client, "/Dataset/Ground Water Level", {"stateName": "Goa"}, 50000)
+    assert rows == [{"id": 1}, {"id": 2}]
+    assert seen_sizes == [("50000", "0"), ("10000", "0"), ("10000", "1"), ("1000", "0")]
+
+    def always_fail(path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+        raise ApiError("Down", status_code=503)
+
+    fail_client = FakeWrisClient(dataset_handler=always_fail)
+    with pytest.raises(ApiError, match="Down"):
+        _paginate_dataset(fail_client, "/Dataset/Ground Water Level", {}, 1000)
+    assert len(fail_client.dataset_calls) == 1
+
+    fail_large_client = FakeWrisClient(dataset_handler=always_fail)
+    with pytest.raises(ApiError, match="Down"):
+        _paginate_dataset(fail_large_client, "/Dataset/Ground Water Level", {}, 50000)
+    assert [c[1]["size"] for c in fail_large_client.dataset_calls] == ["50000", "10000", "1000"]
+
+
+def test_station_fetch_enriches_metadata_from_catalog_and_recomputes_qc(tmp_path: Path) -> None:
+    catalog_path = tmp_path / "station_enrich_catalog.parquet"
+    pd.DataFrame(
+        [
+            {
+                "dataset": "groundwater",
+                "station_code": "ST_EXCEEDS",
+                "station_name": "Shallow Well",
+                "agency": "CGWB",
+                "state": "Maharashtra",
+                "district": "Nagpur",
+                "basin": "Godavari",
+                "sub_basin": "Wainganga",
+                "latitude": 21.1458,
+                "longitude": 79.0882,
+                "mode": "Telemetric",
+                "well_type": "Piezometer",
+                "well_depth_m": 10.0,
+                "aquifer_type": "Basalt",
+                "station_status": "Active",
+            },
+            {
+                "dataset": "groundwater",
+                "station_code": "ST_BAD_COORD",
+                "station_name": "Misplaced Well",
+                "agency": "CGWB",
+                "state": "Telangana",
+                "district": "Hyderabad",
+                "basin": "Krishna",
+                "sub_basin": "Musi",
+                "latitude": 37.91,
+                "longitude": 77.05,
+                "mode": "Manual",
+                "well_type": "Dug Well",
+                "well_depth_m": 30.0,
+                "aquifer_type": "Hard Rock",
+                "station_status": "Active",
+            },
+        ]
+    ).to_parquet(catalog_path, index=False)
+
+    def master_handler(path: str, body: dict[str, Any]) -> list[dict[str, Any]]:
+        code = body["station_code"]
+        if code == "ST_EXCEEDS":
+            return [
+                {
+                    "dataTime": "2024-01-02T00:00:00",
+                    "dataValue": -15.0,
+                    "unitCode": "m",
+                    "datatypeCode": "GGD",
+                    "datatypeDescription": "GPRS Deep",
+                }
+            ]
+        return [
+            {
+                "dataTime": "2024-01-02T00:00:00",
+                "dataValue": 5.0,
+                "unitCode": "m",
+                "datatypeCode": "WLM",
+                "datatypeDescription": "Unknown code",
+            }
+        ]
+
+    client = FakeWrisClient(master_handler=master_handler)
+    with pytest.warns(UserWarning, match="mixes Manual"):
+        df = wrislib.groundwater(
+            station=["ST_EXCEEDS", "ST_BAD_COORD"],
+            start="2024-01-01",
+            end="2024-01-05",
+            cache_dir=tmp_path / "enrich_cache",
+            catalog_url=catalog_path,
+            progress=False,
+            client=client,
+        ).set_index("station_code")
+
+    assert df.loc["ST_EXCEEDS", "station_name"] == "Shallow Well"
+    assert df.loc["ST_EXCEEDS", "agency"] == "CGWB"
+    assert df.loc["ST_EXCEEDS", "state"] == "Maharashtra"
+    assert df.loc["ST_EXCEEDS", "district"] == "Nagpur"
+    assert df.loc["ST_EXCEEDS", "basin"] == "Godavari"
+    assert df.loc["ST_EXCEEDS", "sub_basin"] == "Wainganga"
+    assert df.loc["ST_EXCEEDS", "well_depth_m"] == pytest.approx(10.0)
+    assert df.loc["ST_EXCEEDS", "depth_m"] == pytest.approx(15.0)
+    assert df.loc["ST_EXCEEDS", "qc_flag"] == "EXCEEDS_WELL_DEPTH"
+
+    assert df.loc["ST_BAD_COORD", "mode"] == "Manual"
+    assert df.loc["ST_BAD_COORD", "qc_flag"] == "INVALID_COORDS"
+
+    df_no_cat = wrislib.groundwater(
+        station="ST_EXCEEDS",
+        start="2024-01-01",
+        end="2024-01-05",
+        cache=False,
+        catalog_url=tmp_path / "missing_catalog.parquet",
+        progress=False,
+        client=client,
+    )
+    assert len(df_no_cat) == 1
+    assert pd.isna(df_no_cat.loc[0, "station_name"])
+    assert pd.isna(df_no_cat.loc[0, "qc_flag"])
+
+
+def test_mixed_mode_user_warning_only_when_unrestricted_and_both_modes_present(
+    tmp_path: Path,
+) -> None:
+    mixed_rows = [
+        _gw_row(station_code="T1", district="Nagpur", data_time="2024-01-01T00:00:00", data_value=-4.0, mode="Telemetric"),
+        _gw_row(station_code="M1", district="Nagpur", data_time="2024-01-02T00:00:00", data_value=6.0, mode="Manual"),
+    ]
+    client = FakeWrisClient(dataset_handler=lambda path, params: mixed_rows)
+    cache_dir = tmp_path / "mixed_warn_cache"
+
+    with pytest.warns(UserWarning, match="mode='manual' or mode='telemetric'"):
+        wrislib.groundwater(
+            state="Maharashtra",
+            district="Nagpur",
+            start="2024-01-01",
+            end="2024-01-05",
+            cache_dir=cache_dir,
+            progress=False,
+            client=client,
+        )
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        wrislib.groundwater(
+            state="Maharashtra",
+            district="Nagpur",
+            mode="telemetric",
+            start="2024-01-01",
+            end="2024-01-05",
+            cache_dir=cache_dir,
+            progress=False,
+            client=client,
+        )
+    assert not [w for w in caught if issubclass(w.category, UserWarning)]

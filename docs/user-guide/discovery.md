@@ -34,6 +34,20 @@ kaveri_sub = wris.locations("groundwater", basin="Kaveri")
 
 See [`wris.locations()`](../reference/api.md#wrislocations) in the API Reference for all levels and return columns.
 
+## Agencies
+
+Use `wris.agencies()` to list reporting agencies offline for `"groundwater"` (27 central and state agencies across 32 states and UTs), `"reservoir"` (`CWC`, `APWRIMS`, `Gujarat`), or `"reservoir_operations"` (`CWC`). Filter by `state=` (single name or list, with aliases supported) or `search=`:
+
+```python
+import wrislib as wris
+
+gw_agencies = wris.agencies("groundwater")
+mh_agencies = wris.agencies("groundwater", state="Maharashtra")
+res_agencies = wris.agencies("reservoir")
+```
+
+See [`wris.agencies()`](../reference/api.md#wrisagencies) in the API Reference for all parameters and columns.
+
 ## Reservoirs
 
 Use `wris.reservoirs()` to browse monitored reservoirs offline by state, district, basin, sub-basin, river, name, or coordinates. Location filters accept single names, lists, or pandas `Series` (for example, `basin=["Ganga", "Krishna"]`) and combine freely with `near=` and `bbox=`.
@@ -80,9 +94,7 @@ Use `wris.stations()` to inspect monitoring stations across `"groundwater"` (def
     west_wells = wris.stations(
         "groundwater", state=["Goa", "Maharashtra"], mode="telemetric"
     )
-    active_nagpur = wris.stations(
-        "groundwater", district="Nagpur", start=2023, end=2023
-    )
+    nagpur_wells = wris.stations("groundwater", district="Nagpur")
     krishna_dams = wris.stations("reservoir", basin="Krishna")
     krishna_ops = wris.stations("reservoir_operations", basin="Krishna")
     ```
@@ -117,9 +129,9 @@ Use `wris.stations()` to inspect monitoring stations across `"groundwater"` (def
     dam_table = wris.stations.from_dataframe(krishna)
     ```
 
-For groundwater, passing only `state=` or `district=` returns station codes without coordinates; add `start=` and `end=` — or filter by `basin=`, `sub_basin=`, `near=`, or `bbox=` — to include coordinates and well metadata (`well_type`, `well_depth_m`, `aquifer_type`).
+All `wris.stations("groundwater", ...)` calls query the cached pan-India station catalog (`55,415` groundwater wells), returning a uniform 19-column table with coordinates, basin, sub-basin, mode, and well details without requiring an Indian proxy.
 
-`wris.stations.from_dataframe(df)` extracts unique stations or reservoirs from any fetched observation table.
+`wris.stations.from_dataframe(df)` extracts unique stations or reservoirs from any fetched observation table and appends per-station completeness counts (`n_obs`, `first_date`, `last_date`, and `n_flagged`).
 
 See [`wris.stations()`](../reference/api.md#wrisstations) for all parameters and columns.
 

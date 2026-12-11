@@ -69,6 +69,8 @@ _DOT_DATE_RE = re.compile(r"^\d{2}\.\d{2}\.\d{4}$")
 _STORAGE_CURVE_STEP_START = pd.Timestamp("2025-05-01")
 _CAPACITY_TOLERANCE_FACTOR: float = 1.05
 _LEVEL_TOLERANCE_M: float = 0.5
+_LEVEL_FLOOR_RATIO: float = 0.5
+_MIN_FRL_FOR_FLOOR_M: float = 50.0
 
 
 def _clean_text(value: Any) -> str | None:
@@ -211,12 +213,25 @@ def _compute_qc_flags(
         & (frl > 0.0)
         & (level > (frl + _LEVEL_TOLERANCE_M))
     )
-    below_dsl_mask = (
-        level.notna()
-        & dsl_m.notna()
+    has_valid_dsl = (
+        dsl_m.notna()
         & (dsl_m > 0.0)
         & (frl.isna() | (dsl_m < frl))
+    )
+    below_dsl_mask = (
+        level.notna()
+        & has_valid_dsl
         & (level < (dsl_m - _LEVEL_TOLERANCE_M))
+    )
+    implausible_level_mask = (
+        level.notna()
+        & frl.notna()
+        & (frl > 0.0)
+        & (~has_valid_dsl)
+        & (
+            (level <= 0.0)
+            | ((frl >= _MIN_FRL_FOR_FLOOR_M) & (level < (frl * _LEVEL_FLOOR_RATIO)))
+        )
     )
     step_mask = (
         storage_curve_step.fillna(False).astype("bool")
@@ -225,13 +240,14 @@ def _compute_qc_flags(
         & sources.isin({"rsms_bulletin", "cwc_bulletin", "wris"})
     )
 
-    flags: list[str] = []
+    flags: list[str | None] = []
     for (
         is_missing,
         is_neg,
         is_exc_cap,
         is_exc_frl,
         is_below_dsl,
+        is_implausible,
         is_step,
     ) in zip(
         missing_mask,
@@ -239,6 +255,7 @@ def _compute_qc_flags(
         exceeds_cap_mask,
         exceeds_frl_mask,
         below_dsl_mask,
+        implausible_level_mask,
         step_mask,
     ):
         row_flags: list[str] = []
@@ -252,9 +269,11 @@ def _compute_qc_flags(
             row_flags.append("EXCEEDS_FRL")
         if is_below_dsl:
             row_flags.append("BELOW_DSL")
+        if is_implausible:
+            row_flags.append("IMPLAUSIBLE_LEVEL")
         if is_step:
             row_flags.append("STORAGE_CURVE_STEP")
-        flags.append(",".join(row_flags) if row_flags else "OK")
+        flags.append(",".join(row_flags) if row_flags else None)
 
     return pd.Series(flags, index=df.index, dtype="object")
 

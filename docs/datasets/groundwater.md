@@ -1,14 +1,14 @@
 # Groundwater
 
 <p class="page-lead">
-Well water-level observations from India-WRIS across 32 states and union territories and 641 districts, covering the Central Ground Water Board (CGWB) and more than 20 State Ground Water Boards.
+Well water-level observations from India-WRIS across 32 states and union territories and 705 districts, covering the Central Ground Water Board (CGWB) and more than 20 State Ground Water Boards.
 </p>
 
 <div class="glance-grid">
   <div class="glance-card">
     <span class="glance-label">Metrics</span>
     <span class="glance-value">Depth to water</span>
-    <span class="glance-sub">Positive metres below ground (m bgl)</span>
+    <span class="glance-sub">Positive depths below ground level (m bgl)</span>
   </div>
   <div class="glance-card">
     <span class="glance-label">Frequency</span>
@@ -17,7 +17,7 @@ Well water-level observations from India-WRIS across 32 states and union territo
   </div>
   <div class="glance-card">
     <span class="glance-label">Coverage</span>
-    <span class="glance-value">32 states · 641 districts</span>
+    <span class="glance-value">32 states · 705 districts</span>
     <span class="glance-sub">25 river basins · 99 sub-basins</span>
   </div>
   <div class="glance-card">
@@ -79,7 +79,7 @@ nagpur_gw[cols].head(5)
           <td>Manual</td>
           <td>Dug Well</td>
           <td class="num">9.5</td>
-          <td><span class="flag-pill flag-ok">OK</span></td>
+          <td><span class="na">None</span></td>
         </tr>
         <tr>
           <td>1</td>
@@ -90,7 +90,7 @@ nagpur_gw[cols].head(5)
           <td>Manual</td>
           <td>Dug Well</td>
           <td class="num">9.5</td>
-          <td><span class="flag-pill flag-ok">OK</span></td>
+          <td><span class="na">None</span></td>
         </tr>
         <tr>
           <td>2</td>
@@ -101,7 +101,7 @@ nagpur_gw[cols].head(5)
           <td>Manual</td>
           <td>Dug Well</td>
           <td class="num">9.5</td>
-          <td><span class="flag-pill flag-ok">OK</span></td>
+          <td><span class="na">None</span></td>
         </tr>
         <tr>
           <td>3</td>
@@ -112,7 +112,7 @@ nagpur_gw[cols].head(5)
           <td>Manual</td>
           <td>Dug Well</td>
           <td class="num">16.8</td>
-          <td><span class="flag-pill flag-ok">OK</span></td>
+          <td><span class="na">None</span></td>
         </tr>
         <tr>
           <td>4</td>
@@ -123,7 +123,7 @@ nagpur_gw[cols].head(5)
           <td>Manual</td>
           <td>Dug Well</td>
           <td class="num">16.8</td>
-          <td><span class="flag-pill flag-ok">OK</span></td>
+          <td><span class="na">None</span></td>
         </tr>
       </tbody>
     </table>
@@ -189,7 +189,7 @@ Groundwater levels in `wrislib` follow the standard hydrogeological convention o
   <rect x="428" y="46" width="328" height="86" rx="8" fill="var(--ed-surface-alt, #f8fafc)" stroke="var(--ed-border, #e2e8f0)" stroke-width="1"/>
   <rect x="442" y="58" width="58" height="20" rx="10" fill="var(--ed-accent-soft, #eef5fb)"/>
   <text x="471" y="72" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="600" fill="var(--ed-accent, #0f4c81)">Manual</text>
-  <text x="510" y="72" font-family="JetBrains Mono, monospace" font-size="10.5" fill="var(--ed-muted, #64748b)">HGZ · quarterly</text>
+  <text x="510" y="72" font-family="JetBrains Mono, monospace" font-size="10.5" fill="var(--ed-muted, #64748b)">HG* · quarterly</text>
 
   <rect x="442" y="88" width="114" height="30" rx="5" fill="var(--ed-surface, #ffffff)" stroke="var(--ed-border, #e2e8f0)" stroke-width="1"/>
   <text x="499" y="107" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="var(--ed-text, #1e293b)">raw +4.30</text>
@@ -200,7 +200,7 @@ Groundwater levels in `wrislib` follow the standard hydrogeological convention o
   <rect x="428" y="144" width="328" height="96" rx="8" fill="var(--ed-surface-alt, #f8fafc)" stroke="var(--ed-border, #e2e8f0)" stroke-width="1"/>
   <rect x="442" y="156" width="74" height="20" rx="10" fill="var(--ed-water-soft, #e0f2fe)"/>
   <text x="479" y="170" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="600" fill="var(--ed-water, #0284c7)">Telemetric</text>
-  <text x="526" y="170" font-family="JetBrains Mono, monospace" font-size="10.5" fill="var(--ed-muted, #64748b)">GGZ · 6-hourly</text>
+  <text x="526" y="170" font-family="JetBrains Mono, monospace" font-size="10.5" fill="var(--ed-muted, #64748b)">GG* · 6-hourly</text>
 
   <rect x="442" y="184" width="114" height="30" rx="5" fill="var(--ed-warn-bg, #fffbeb)" stroke="var(--ed-warn-fg, #b45309)" stroke-width="1"/>
   <text x="499" y="203" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="var(--ed-warn-fg, #b45309)">raw -3.90</text>
@@ -212,12 +212,12 @@ Groundwater levels in `wrislib` follow the standard hydrogeological convention o
   <rect x="428" y="250" width="328" height="28" rx="6" fill="var(--ed-surface-alt, #f8fafc)" stroke="var(--ed-border, #e2e8f0)" stroke-width="1" stroke-dasharray="4 3"/>
   <text x="592" y="268" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" fill="var(--ed-muted, #64748b)">MSL / MS4 (elevation above sea level) excluded by default</text>
 </svg>
-<figcaption>India-WRIS encodes manual depth readings (<code>HGZ</code>) as positive values and CGWB telemetric piezometer readings (<code>GGZ</code>) as negative values. By default, <code>wrislib</code> standardizes both networks into positive <code>depth_m</code> while preserving the upstream sign in <code>raw_value</code>.</figcaption>
+<figcaption>India-WRIS encodes manual depth readings (<code>HG*</code>) as positive values and CGWB telemetric piezometer readings (<code>GG*</code>, including West Bengal <code>GGD</code> and <code>GGS</code>) as negative values. By default, <code>wrislib</code> converts telemetric readings to positive depths below ground level (m bgl) while preserving negative manual readings as true artesian heads above ground and keeping the upstream sign in <code>raw_value</code>.</figcaption>
 </figure>
 
 Two normalization safeguards run automatically on every query:
 
-- **Positive-downward depth (`normalize_sign=True`):** Manual monitoring wells (`HGZ`) and state boards report positive depths, whereas CGWB Digital Water Level Recorders (`GGZ`) report negative depths. `wrislib` standardizes both into positive `depth_m` so regional time series never cancel across networks, while keeping the unmodified upstream figure in `raw_value`.
+- **Positive-downward depth (`normalize_sign=True`):** Manual monitoring wells (`HG*`) and state boards report positive depths, whereas telemetric Digital Water Level Recorders (`GG*`, including West Bengal `GGD` and `GGS`, falling back to the `mode` column when codes are absent) report negative depths. `wrislib` converts telemetric readings to positive depths below ground level (m bgl) while preserving negative manual readings as true artesian heads above ground (`NEGATIVE_DEPTH`), keeping the unmodified upstream figure in `raw_value`.
 - **Sea-level elevation exclusion (`include_elevation=False`):** Stations reporting hydraulic head above Mean Sea Level (`MSL` or `MS4`) are excluded by default so sea-level elevations never mix into depth-to-water statistics.
 
 ## Discovery
@@ -255,7 +255,7 @@ Browse valid administrative names and river basins offline with `wris.locations(
     nagpur_wells = wris.stations("groundwater", district="Nagpur")
     cauvery_wells = wris.stations("groundwater", basin="Cauvery")
     nearby_wells = wris.stations("groundwater", near=(21.1458, 79.0882, 25.0))
-    goa_wells = wris.stations("groundwater", state="Goa", start=2023, end=2023)
+    goa_wells = wris.stations("groundwater", state="Goa", mode="telemetric")
     ```
 
 `wris.locations()` runs offline. Preview of `wris.locations("groundwater").head(5)`:
@@ -286,25 +286,25 @@ Browse valid administrative names and river basins offline with `wris.locations(
           <td>1</td>
           <td>Andhra Pradesh</td>
           <td>01</td>
-          <td class="num">14</td>
+          <td class="num">20</td>
         </tr>
         <tr>
           <td>2</td>
           <td>Arunachal Pradesh</td>
           <td>02</td>
-          <td class="num">4</td>
+          <td class="num">8</td>
         </tr>
         <tr>
           <td>3</td>
           <td>Assam</td>
           <td>03</td>
-          <td class="num">22</td>
+          <td class="num">28</td>
         </tr>
         <tr>
           <td>4</td>
           <td>Bihar</td>
           <td>04</td>
-          <td class="num">37</td>
+          <td class="num">41</td>
         </tr>
       </tbody>
     </table>
@@ -390,7 +390,7 @@ Use `wris.locations()` for states, districts, and river basins, and `wris.statio
 Watershed (`basin=`, `sub_basin=`) and spatial (`near=`, `bbox=`) filters can be combined with `state=` or `district=` and append `basin` and `sub_basin` (plus `distance_km` for `near=`).
 
 !!! warning "Station-code query rules"
-    `station=` cannot be combined with area or spatial filters and ignores `agency=`. It returns only time-series readings, leaving location, agency, and well metadata blank.
+    `station=` cannot be combined with area or spatial filters and ignores `agency=`. Station-code queries fill in location, agency, and well details from the station catalog whenever the station is listed (leaving `tehsil`, `block`, and `village` blank, or all details blank if the station is absent from the catalog).
 
 Error handling follows a uniform rule across all location filters: unknown or misspelled names raise `LocationNotFoundError`, ambiguous district names raise `AmbiguousLocationError` (pass `state=` to disambiguate), valid filters with zero matching wells raise `DataNotAvailableError`, and matched wells with no readings in the requested date window return an empty `DataFrame`.
 
@@ -402,7 +402,7 @@ India-WRIS combines two distinct groundwater monitoring networks under each agen
 | --- | --- | --- | --- |
 | `agency` | `"CGWB"` | Single name, list of names, or `"all"` | Selects reporting agencies; `"all"` discovers every active agency in each target district |
 | `mode` | `"all"` | `"all"`, `"manual"`, `"telemetric"` | Filters quarterly manual observations, 6-hourly DWLR telemetry, or both |
-| `normalize_sign` | `True` | `True`, `False` | Standardizes depths to positive metres below ground; `False` retains raw upstream signs |
+| `normalize_sign` | `True` | `True`, `False` | Converts telemetric (`GG*`) readings to positive depths below ground level (m bgl) while preserving negative manual (`HG*`) artesian heads; `False` retains raw upstream signs |
 | `include_elevation` | `False` | `False`, `True` | Excludes Mean Sea Level (`MSL`/`MS4`) gauges by default; `True` retains them with `depth_m = NaN` |
 
 ```python
@@ -424,7 +424,7 @@ nagpur_tele = wris.groundwater(
 ```
 
 !!! tip "Avoid averaging mixed frequencies under `mode='all'`"
-    With default `mode="all"`, a single telemetric piezometer contributes roughly 1,460 rows per year while a manual dug well contributes roughly 4 rows per year. Before computing district or basin averages, either filter to a single `mode=` or aggregate per station first with `wris.seasonal_summary()`.
+    With default `mode="all"`, a single telemetric piezometer contributes roughly 1,460 rows per year while a manual dug well contributes roughly 4 rows per year, and `wris.groundwater()` emits a `UserWarning` whenever manual and telemetric wells mix in the result. Before computing district or basin averages, either filter to a single `mode=` or aggregate per station first with `wris.seasonal_summary()`.
 
 ## Working with Results
 
@@ -445,8 +445,8 @@ nagpur_2018 = wris.groundwater(
     end="2018-09-30",
     mode="manual",
 )
-clean = nagpur_2018[nagpur_2018["qc_flag"] == "OK"]
-seasonal_table = wris.seasonal_summary(clean, pivot=True)
+unflagged = nagpur_2018[nagpur_2018["qc_flag"].isna()]
+seasonal_table = wris.seasonal_summary(unflagged, pivot=True)
 cols = [
     "station_code", "station_name", "district",
     "2018_winter", "2018_pre_monsoon", "2018_monsoon",
@@ -457,7 +457,7 @@ seasonal_table[cols].head(5)
 <div class="io-output">
   <div class="io-output-bar">
     <span class="io-output-badge">DataFrame</span>
-    <span class="io-output-shape">74 rows × 10 columns · showing 5 × 6</span>
+    <span class="io-output-shape">74 rows × 11 columns · showing 5 × 6</span>
   </div>
   <div class="df-wrap">
     <table class="df-table">
@@ -545,12 +545,12 @@ Because `depth_m` increases downward, groundwater hydrographs invert the y-axis 
         start="2024-01-01",
         end="2024-05-08",
     )
-    clean = well[well["qc_flag"] == "OK"]
-    daily = wris.to_wide(clean, freq="D")
+    unflagged = well[well["qc_flag"].isna()]
+    daily = wris.to_wide(unflagged, freq="D")
 
     fig, ax = plt.subplots(figsize=(7.6, 3.4))
     ax.plot(
-        clean["datetime"], clean["depth_m"],
+        unflagged["datetime"], unflagged["depth_m"],
         alpha=0.35, lw=0.9, label="6-hourly",
     )
     ax.plot(
@@ -588,9 +588,9 @@ Because `depth_m` increases downward, groundwater hydrographs invert the y-axis 
         end="2018-09-30",
         mode="manual",
     )
-    clean = nagpur[nagpur["qc_flag"] == "OK"]
+    unflagged = nagpur[nagpur["qc_flag"].isna()]
     wells = ["Singori", "Bhiwapur", "Bela_Pz"]
-    subset = clean[clean["station_name"].isin(wells)]
+    subset = unflagged[unflagged["station_name"].isin(wells)]
     wide = wris.to_wide(subset, columns_col="station_name")
 
     fig, ax = plt.subplots(figsize=(7.6, 3.4))
@@ -630,9 +630,9 @@ nagpur_gw = wris.groundwater(
     end="2018-09-30",
     mode="manual",
 )
-clean = nagpur_gw[nagpur_gw["qc_flag"] == "OK"]
+unflagged = nagpur_gw[nagpur_gw["qc_flag"].isna()]
 nearby = wris.filter_spatial(
-    clean,
+    unflagged,
     near=(21.1458, 79.0882, 25.0),
 )
 stations = wris.stations.from_dataframe(nearby)
@@ -647,7 +647,7 @@ gdf[cols].head(4)
 <div class="io-output">
   <div class="io-output-bar">
     <span class="io-output-badge">GeoDataFrame</span>
-    <span class="io-output-shape">27 rows × 16 columns · showing 4 × 5 · EPSG:4326</span>
+    <span class="io-output-shape">27 rows × 20 columns · showing 4 × 5 · EPSG:4326</span>
   </div>
   <div class="df-wrap">
     <table class="df-table">
@@ -724,11 +724,11 @@ wris.export(streamed_gw, "outputs/nagpur_gw.geojson")
 | `datetime` | `datetime64[ns]` | <span class="unit-pill">IST</span> | Observation time (IST, no timezone offset) |
 | `depth_m` | `float64` | <span class="unit-pill">m bgl</span> | Standardized depth to water level below ground |
 | `mode` | `str` | — | `"Manual"` (quarterly) or `"Telemetric"` (6-hourly DWLR) |
-| `well_depth_m` | `float64` | <span class="unit-pill">m</span> | Total constructed well or borehole depth |
+| `well_depth_m` | `float64` | <span class="unit-pill">m</span> | Total constructed well or borehole depth (values `<= 0` converted to `NaN`) |
 | `aquifer_type` | `str` | — | Aquifer classification (e.g., `Unconfined`, `Semi-Confined`, `Confined`) |
-| `qc_flag` | `str` | — | `"OK"` or comma-separated [Quality Flags](#quality-flags) |
+| `qc_flag` | <code>str &#124; None</code> | — | `None` (unflagged) or comma-separated [Quality Flags](#quality-flags) |
 
-??? info "Full Output Schema (22 canonical columns + spatial extensions)"
+??? info "Full Output Schema (22 columns + spatial extensions)"
 
     <p class="schema-group-title">Identifiers and Time</p>
 
@@ -742,13 +742,13 @@ wris.export(streamed_gw, "outputs/nagpur_gw.geojson")
 
     | Column | Type | Description |
     | --- | --- | --- |
-    | `depth_m` | `float64` | Depth to water level in <span class="unit-pill">m bgl</span> (`NaN` for sentinels and elevation gauges) |
+    | `depth_m` | `float64` | Depth to water level in <span class="unit-pill">m bgl</span> (`NaN` for missing-data placeholders and elevation gauges) |
     | `raw_value` | `float64` | Unmodified numeric value returned by India-WRIS |
     | `unit` | `str` | Unit string reported upstream (typically `m`) |
     | `mode` | `str` | Acquisition mode: `"Manual"` or `"Telemetric"` |
-    | `datatype_code` | `str` | Upstream code (`HGZ`, `GGZ`, `MSL`, `MS4`) |
+    | `datatype_code` | `str` | Upstream code (`GG*` such as `GGZ` and West Bengal `GGD`/`GGS`, `HG*` such as `HGZ`, `MSL`, `MS4`) |
     | `description` | `str` | Upstream datatype description |
-    | `qc_flag` | `str` | `"OK"` or comma-separated quality flag codes |
+    | `qc_flag` | <code>str &#124; None</code> | `None` (unflagged) or comma-separated diagnostic codes |
 
     <p class="schema-group-title">Location and Well Metadata</p>
 
@@ -762,10 +762,10 @@ wris.export(streamed_gw, "outputs/nagpur_gw.geojson")
     | `latitude` | `float64` | Latitude in decimal degrees (<span class="unit-pill">WGS84</span>) |
     | `longitude` | `float64` | Longitude in decimal degrees (<span class="unit-pill">WGS84</span>) |
     | `well_type` | `str` | Structure type (`Dug Well`, `Piezometer`, `Bore Well`, etc.) |
-    | `well_depth_m` | `float64` | Total constructed well depth in <span class="unit-pill">m</span> |
+    | `well_depth_m` | `float64` | Total constructed well depth in <span class="unit-pill">m</span> (values `<= 0` converted to `NaN`) |
     | `aquifer_type` | `str` | Aquifer classification (`Unconfined`, `Semi-Confined`, `Confined`) |
 
-    <p class="schema-group-title">Provenance and Spatial Extensions</p>
+    <p class="schema-group-title">Source and Spatial Extensions</p>
 
     | Column | Type | Description |
     | --- | --- | --- |
@@ -779,13 +779,13 @@ wris.export(streamed_gw, "outputs/nagpur_gw.geojson")
 
 ??? note "Upstream Datatype Codes and Elevation Records"
 
-    India-WRIS mixes four groundwater datatype codes across manual and telemetric networks:
+    India-WRIS mixes several groundwater datatype codes across manual and telemetric networks:
 
-    - `HGZ` — manual depth to water level (reported positive upstream).
-    - `GGZ` — telemetric DWLR depth to water level (reported negative by CGWB, positive by some state agencies).
+    - `HG*` (e.g. `HGZ`) — manual depth to water level (reported positive upstream; negative values indicate artesian head above ground).
+    - `GG*` (e.g. `GGZ`, plus West Bengal `GGD` and `GGS`) — telemetric DWLR depth to water level (reported negative by CGWB, positive by some state agencies; when `datatype_code` is absent, `wrislib` falls back to the `mode` column).
     - `MSL` / `MS4` — manual and telemetric water-level elevation above Mean Sea Level (also identified when `description` contains `"AMSL"`).
 
-    When `normalize_sign=True`, `depth_m` is computed as `abs(raw_value)` for depth rows (`HGZ`, `GGZ`) and `NaN` for elevation rows (`MSL`, `MS4`). If you are inspecting flowing artesian wells—where piezometric head genuinely rises above ground surface—pass `normalize_sign=False` to preserve raw upstream signs alongside `qc_flag="NEGATIVE_DEPTH"`. Pass `include_elevation=True` to keep `MSL`/`MS4` records (`depth_m = NaN`, original elevation in `raw_value`):
+    When `normalize_sign=True`, `wrislib` converts telemetric (`GG*`) depth rows to positive depths below ground level (m bgl) via `abs(raw_value)` while preserving negative manual (`HG*`) readings as true artesian heads above ground (`qc_flag="NEGATIVE_DEPTH"`), and sets `depth_m` to `NaN` for elevation rows (`MSL`, `MS4`). Pass `normalize_sign=False` to preserve raw upstream signs on telemetric rows as well, or `include_elevation=True` to keep `MSL`/`MS4` records (`depth_m = NaN`, original elevation in `raw_value`):
 
     ```python
     import wrislib as wris
@@ -800,33 +800,33 @@ wris.export(streamed_gw, "outputs/nagpur_gw.geojson")
 
 ??? note "Station Catalog Routing and Spatial Queries"
 
-    India-WRIS groundwater endpoints are organized by state and district rather than river basin or coordinates. When you pass `basin=`, `sub_basin=`, `near=`, or `bbox=`, `wrislib` resolves matching wells against a hosted unified station catalog (`station_catalog.parquet`), fetches only the districts containing those wells, clips observations strictly to the matched station codes, and attaches `basin`, `sub_basin`, and (for `near=`) `distance_km`.
+    India-WRIS groundwater endpoints are organized by state and district rather than river basin or coordinates. All `wris.stations("groundwater", ...)` calls, `station=` metadata lookups, and `basin=`, `sub_basin=`, `near=`, or `bbox=` queries use the hosted unified station catalog (`station_catalog.parquet`, covering 55,415 groundwater wells). For spatial and watershed queries, `wrislib` fetches only the districts containing matched wells, clips observations strictly to the matched station codes, and attaches `basin`, `sub_basin`, and (for `near=`) `distance_km`.
 
     The station catalog is downloaded on demand to `<cache_dir>/catalog/station_catalog.parquet` with a 7-day (`168 h`) cache TTL and works with `offline=True` once cached. Point to a custom catalog URL or local Parquet file with `catalog_url=`, `wris.configure(catalog_url=...)`, or the `WRIS_CATALOG_URL` environment variable.
 
-??? note "Caching, Chunking, and Provenance Metadata"
+??? note "Caching, Chunking, and Query Metadata"
 
     Every cached groundwater Parquet chunk stores the full superset of observation modes and elevation rows (`mode="all"`, `include_elevation=True`) alongside untouched `raw_value`. Subsequent calls that toggle `mode=`, `normalize_sign=`, or `include_elevation=` filter and recompute locally from disk with zero network traffic.
 
     - **Chunk granularity:** Requests spanning 62 days or fewer cache as monthly chunks (unless a covering yearly chunk already exists); longer spans cache as yearly chunks. Completed months and years remain cached permanently, while the current month or year refreshes automatically after 24 hours.
-    - **Placeholder cleanup:** Text sentinels (`""`, `"-"`, `"NA"`, `"N/A"`, `"null"`, `"none"`, `"Not Available"`) in `tehsil`, `block`, `village`, `well_type`, and `aquifer_type` are normalized to `None` before caching.
-    - **Provenance attributes (`df.attrs`):** Every returned DataFrame carries `dataset`, `source`, `start`, `end`, `chunks_total`, `chunks_cached`, and `chunks_fetched`, plus `catalog_stations_matched` on catalog-routed queries.
+    - **Placeholder cleanup:** Blank text placeholders (`""`, `"-"`, `"NA"`, `"N/A"`, `"null"`, `"none"`, `"Not Available"`) in `tehsil`, `block`, `village`, `well_type`, and `aquifer_type` are normalized to `None` before caching, and non-positive `well_depth_m` values (`<= 0`) are converted to `NaN`.
+    - **Query details (`df.attrs`):** Every returned DataFrame carries `dataset`, `source`, `start`, `end`, `chunks_total`, `chunks_cached`, and `chunks_fetched`, plus `catalog_stations_matched` on catalog-routed queries.
 
 ## Quality Flags
 
 Original readings are kept and issues are marked as comma-separated codes in `qc_flag` (for example, `EXCEEDS_WELL_DEPTH,FLATLINE`) rather than discarding rows.
 
-Missing-data sentinels become `NaN` in `depth_m` (preserving `raw_value`), `(0.0, 0.0)` coordinates become `NaN` in `latitude`/`longitude`, and blank metadata placeholders are cleaned to `None`.
+Missing-data placeholders become `NaN` in `depth_m` (preserving `raw_value`), `(0.0, 0.0)` coordinates become `NaN` in `latitude`/`longitude`, and blank text placeholders are cleaned to `None`.
 
 | Flag | Condition | Value Handling |
 | --- | --- | --- |
-| <span class="flag-pill flag-ok">OK</span> | No quality issues detected | Preserved |
+| <span class="na">None</span> | Unflagged — no structural rule triggered (not a guarantee of field accuracy) | Preserved |
 | <span class="flag-pill flag-warn">NON_DEPTH_DATATYPE</span> | Sea-level elevation (`MSL`, `MS4`, or `"AMSL"` in description), not depth below ground | `depth_m = NaN` (`raw_value` kept); excluded by default |
-| <span class="flag-pill flag-err">SENTINEL_VALUE</span> | Missing-data placeholder (`-99.9`, `-999`, `-9999`, `999`, `9999`) | `depth_m = NaN` (`raw_value` kept) |
+| <span class="flag-pill flag-err">SENTINEL_VALUE</span> | Missing-data placeholder (`-99.9`, `-99.99`, `-999`, `-999.999`, `-9999`, `999`, `9999`) | `depth_m = NaN` (`raw_value` kept) |
 | <span class="flag-pill flag-warn">MISSING_VALUE</span> | Missing or unreadable reading | Preserved as `NaN` |
-| <span class="flag-pill flag-warn">INVALID_COORDS</span> | Coordinates are `(0, 0)` or outside India (`6–38°N`, `68–98°E`) | `(0, 0)` set to `NaN`; `depth_m` preserved |
-| <span class="flag-pill flag-warn">NEGATIVE_DEPTH</span> | `depth_m < 0` (when `normalize_sign=False`) | Flag only |
-| <span class="flag-pill flag-warn">EXCEEDS_WELL_DEPTH</span> | `depth_m > well_depth_m + 0.5 m` (where `well_depth_m > 0`) | Flag only |
+| <span class="flag-pill flag-warn">INVALID_COORDS</span> | Coordinates are `(0, 0)`, outside India (`6–38°N`, `68–98°E`), or outside the reported state's bounding box | `(0, 0)` set to `NaN`; `depth_m` preserved |
+| <span class="flag-pill flag-warn">NEGATIVE_DEPTH</span> | `depth_m < 0` (manual artesian readings even with `normalize_sign=True`, or telemetric readings when `normalize_sign=False`) | Flag only |
+| <span class="flag-pill flag-warn">EXCEEDS_WELL_DEPTH</span> | `abs(depth_m) > well_depth_m + 0.5 m` (where `well_depth_m > 0`) | Flag only |
 | <span class="flag-pill flag-err">EXTREME_DEPTH</span> | `abs(depth_m) > 500 m` | Flag only |
 | <span class="flag-pill flag-warn">FLATLINE</span> | 28 or more consecutive identical telemetric readings (~7 days at 6-hourly) | Flag only |
 
@@ -846,8 +846,8 @@ nagpur_gw = wris.groundwater(
     end="2018-09-30",
     mode="manual",
 )
-clean = nagpur_gw[nagpur_gw["qc_flag"] == "OK"]
-flagged = nagpur_gw[nagpur_gw["qc_flag"] != "OK"]
+unflagged = nagpur_gw[nagpur_gw["qc_flag"].isna()]
+flagged = nagpur_gw[nagpur_gw["qc_flag"].notna()]
 cols = [
     "station_code", "station_name", "datetime", "depth_m",
     "well_depth_m", "well_type", "qc_flag",
@@ -901,6 +901,9 @@ flagged[cols]
 </div>
 
 </div>
+
+!!! note "Placeholder well depths on state piezometers"
+    Several state groundwater boards store `well_depth_m = 1.0` m as a metadata placeholder on deeper piezometers, triggering `EXCEEDS_WELL_DEPTH` on otherwise valid readings. Inspect `well_depth_m` before discarding flagged rows.
 
 ## See Also
 

@@ -134,7 +134,7 @@
       "latitude": 18.139288,
       "longitude": 82.123545,
       "frl_m": 462.08,
-      "dsl_m": 3.6,
+      "dsl_m": null,
       "live_cap_bcm": 2.676,
       "gross_cap_bcm": 3.61,
       "dead_cap_bcm": 0.934,
@@ -864,7 +864,7 @@
       "latitude": 16.352828,
       "longitude": 74.009472,
       "frl_m": 646.0,
-      "dsl_m": 1.0,
+      "dsl_m": null,
       "live_cap_bcm": 0.664,
       "gross_cap_bcm": 0.664,
       "dead_cap_bcm": 0.0,
@@ -1565,7 +1565,7 @@
       "dead_cap_bcm": 0.004,
       "wris_min_date": "2009-01-01",
       "wris_max_date": "2025-07-10",
-      "storage_curve_step": false,
+      "storage_curve_step": true,
       "aliases": []
     },
     {
@@ -1643,7 +1643,7 @@
       "dead_cap_bcm": 0.079,
       "wris_min_date": "2024-05-09",
       "wris_max_date": "2025-07-10",
-      "storage_curve_step": false,
+      "storage_curve_step": true,
       "aliases": [
         "kaddam knr",
         "kaddam k.n.r."
@@ -1750,7 +1750,7 @@
       "dead_cap_bcm": 0.138,
       "wris_min_date": "2000-01-01",
       "wris_max_date": "2025-07-11",
-      "storage_curve_step": false,
+      "storage_curve_step": true,
       "aliases": []
     },
     {
@@ -2704,7 +2704,7 @@
       "dead_cap_bcm": 0.068,
       "wris_min_date": "2000-01-01",
       "wris_max_date": "2025-07-11",
-      "storage_curve_step": false,
+      "storage_curve_step": true,
       "aliases": [
         "massanjore",
         "masanjor",
@@ -3065,7 +3065,7 @@
       "dead_cap_bcm": 0.688,
       "wris_min_date": "2010-04-01",
       "wris_max_date": "2025-07-11",
-      "storage_curve_step": false,
+      "storage_curve_step": true,
       "aliases": []
     },
     {
@@ -3117,7 +3117,7 @@
       "dead_cap_bcm": 0.119,
       "wris_min_date": "2000-01-01",
       "wris_max_date": "2025-07-11",
-      "storage_curve_step": false,
+      "storage_curve_step": true,
       "aliases": [
         "panchet",
         "panchat",
@@ -3619,7 +3619,7 @@
       "latitude": 22.3749,
       "longitude": 79.66443,
       "frl_m": 519.38,
-      "dsl_m": 72.54,
+      "dsl_m": null,
       "live_cap_bcm": 0.508,
       "gross_cap_bcm": 0.683,
       "dead_cap_bcm": 0.175,
@@ -3838,7 +3838,7 @@
       "dead_cap_bcm": 0.025,
       "wris_min_date": "2008-06-04",
       "wris_max_date": "2025-07-10",
-      "storage_curve_step": false,
+      "storage_curve_step": true,
       "aliases": []
     },
     {
@@ -3916,7 +3916,7 @@
       "dead_cap_bcm": 0.214,
       "wris_min_date": "2000-02-01",
       "wris_max_date": "2025-06-05",
-      "storage_curve_step": false,
+      "storage_curve_step": true,
       "aliases": []
     },
     {
@@ -4205,7 +4205,7 @@
       "dead_cap_bcm": 0.212,
       "wris_min_date": "2000-01-01",
       "wris_max_date": "2025-07-11",
-      "storage_curve_step": false,
+      "storage_curve_step": true,
       "aliases": []
     },
     {

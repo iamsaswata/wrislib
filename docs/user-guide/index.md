@@ -34,10 +34,10 @@ Two boundary rules apply consistently across fetch functions:
 
 ### Quality Flags
 
-Original readings are kept and issues are marked in `qc_flag`. Every observation DataFrame includes a string `qc_flag` column:
+Original readings are kept intact and structural anomalies are marked in `qc_flag`. Every observation DataFrame includes a `qc_flag` column:
 
-- `"OK"` indicates that no quality issues were detected for that row.
-- Non-`"OK"` rows contain one or more comma-separated diagnostic codes describing the detected condition — for example, `"EXCEEDS_WELL_DEPTH"`, `"FLATLINE"`, `"STORAGE_CURVE_STEP"`, or `"UNRECONCILED_STORAGE"`.
+- `None` means the row is unflagged — no structural rule triggered (not a guarantee of field accuracy).
+- Flagged rows carry one or more comma-separated diagnostic codes describing the detected condition — for example, `"EXCEEDS_WELL_DEPTH"`, `"FLATLINE"`, `"STORAGE_CURVE_STEP"`, or `"UNRECONCILED_STORAGE"`.
 
 Standard filtering patterns apply uniformly across datasets:
 
@@ -46,12 +46,12 @@ import wrislib as wris
 
 df = wris.groundwater(district="Nagpur", start=2023, end=2023)
 
-clean = df[df["qc_flag"] == "OK"]
-flagged = df[df["qc_flag"] != "OK"]
+unflagged = df[df["qc_flag"].isna()]
+flagged = df[df["qc_flag"].notna()]
 flatlines = df[df["qc_flag"].str.contains("FLATLINE", na=False)]
 ```
 
-Quality rules and thresholds are dataset-specific. Refer to each dataset page for complete flag definitions:
+Because structural rules catch gross defects rather than subtle sensor drift or local reporting errors, inspect time series and apply domain-specific outlier filtering before analysis. Quality rules and thresholds are dataset-specific. Refer to each dataset page for complete flag definitions:
 
 - [Groundwater quality flags](../datasets/groundwater.md#quality-flags)
 - [Reservoir Storage quality flags](../datasets/reservoir-storage.md#quality-flags)

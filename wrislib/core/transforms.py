@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime
 import json
 import math
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +44,7 @@ SEASONAL_METADATA_COLUMNS: tuple[str, ...] = (
     "sub_basin",
     "river",
     "agency",
+    "mode",
     "latitude",
     "longitude",
 )
@@ -72,10 +74,30 @@ def _resolve_time_col(df: pd.DataFrame, col: str | None) -> str:
 def _resolve_columns_col(df: pd.DataFrame, col: str | None) -> str:
     if col is not None:
         return col
-    for candidate in _ID_COL_CANDIDATES:
-        if candidate in df.columns:
+    present = [candidate for candidate in _ID_COL_CANDIDATES if candidate in df.columns]
+    if not present:
+        return _ID_COL_CANDIDATES[0]
+    if df.empty:
+        return present[0]
+    for candidate in present:
+        if df[candidate].notna().all():
+            if candidate == "reservoir_name" and "reservoir_id" in present:
+                warnings.warn(
+                    "reservoir_id contains missing values; to_wide() is pivoting on 'reservoir_name' instead.",
+                    UserWarning,
+                    stacklevel=3,
+                )
             return candidate
-    return _ID_COL_CANDIDATES[0]
+    for candidate in present:
+        if df[candidate].notna().any():
+            if candidate == "reservoir_name" and "reservoir_id" in present:
+                warnings.warn(
+                    "reservoir_id contains missing values; to_wide() is pivoting on 'reservoir_name' instead.",
+                    UserWarning,
+                    stacklevel=3,
+                )
+            return candidate
+    return present[0]
 
 
 def to_wide(
@@ -106,6 +128,54 @@ def to_wide(
 
     if work.empty:
         return pd.DataFrame(index=pd.DatetimeIndex([], name=resolved_index_col))
+
+    if "datatype_code" in df.columns:
+        dt_codes = df.loc[work.index, "datatype_code"].dropna().astype(str).str.strip()
+        dt_codes = dt_codes[dt_codes != ""]
+        if not dt_codes.empty:
+            if freq is not None:
+                group_key: Any = work.loc[dt_codes.index, resolved_columns_col]
+            else:
+                group_key = [
+                    work.loc[dt_codes.index, resolved_columns_col],
+                    work.loc[dt_codes.index, resolved_index_col],
+                ]
+            counts = dt_codes.groupby(group_key, observed=True).nunique()
+            if (counts > 1).any():
+                colliding_keys = counts[counts > 1].index
+                if freq is not None:
+                    colliding_mask = work.loc[dt_codes.index, resolved_columns_col].isin(colliding_keys)
+                else:
+                    pairs = pd.MultiIndex.from_arrays(
+                        [
+                            work.loc[dt_codes.index, resolved_columns_col],
+                            work.loc[dt_codes.index, resolved_index_col],
+                        ]
+                    )
+                    colliding_mask = pairs.isin(colliding_keys)
+                colliding_codes = sorted(dt_codes.loc[colliding_mask].unique().tolist())
+                warnings.warn(
+                    f"Multiple datatype_code values ({', '.join(colliding_codes)}) collide per "
+                    f"{resolved_columns_col}; to_wide() is aggregating them with agg={agg!r}.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+
+    if resolved_columns_col == "reservoir_name" and "state" in df.columns:
+        states = df.loc[work.index, "state"].dropna().astype(str).str.strip()
+        states = states[states != ""]
+        if not states.empty:
+            names = work.loc[states.index, "reservoir_name"]
+            state_counts = states.groupby(names, observed=True).nunique()
+            colliding_names = sorted(state_counts[state_counts > 1].index.astype(str).tolist())
+            if colliding_names:
+                preview = ", ".join(colliding_names[:5])
+                warnings.warn(
+                    f"Duplicate reservoir_name across multiple states ({preview}); "
+                    f"to_wide() is aggregating them with agg={agg!r}.",
+                    UserWarning,
+                    stacklevel=2,
+                )
 
     if freq is not None:
         resampled = (
@@ -344,7 +414,14 @@ def export(
     elif resolved_fmt == "parquet":
         work.to_parquet(out_path, index=False)
     elif resolved_fmt == "json":
-        work.to_json(out_path, orient="records", date_format="iso", indent=2)
+        geom_col = getattr(work, "_geometry_column_name", None)
+        if isinstance(geom_col, str) and geom_col in work.columns:
+            json_df = pd.DataFrame(work.drop(columns=[geom_col]))
+        elif type(work) is not pd.DataFrame:
+            json_df = pd.DataFrame(work)
+        else:
+            json_df = work
+        json_df.to_json(out_path, orient="records", date_format="iso", indent=2)
     elif resolved_fmt == "geojson":
         _write_geojson(work, out_path, lat_col=lat_col, lon_col=lon_col)
 

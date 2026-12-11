@@ -657,7 +657,9 @@ def _extract_header_report_date(target_pages: list[dict[str, Any]]) -> str | Non
     for page in target_pages:
         for line in page["lines"][:5]:
             for _, cell_text in line["cells"]:
-                iso = _parse_iso_date(cell_text)
+                iso = _parse_iso_date(cell_text) or _date_from_filename_or_text(
+                    cell_text
+                )
                 if iso:
                     return iso
     return None
@@ -668,7 +670,7 @@ def _parse_mpdf_weekly_pages(
     report_date: str | None,
     source_label: str,
 ) -> list[dict[str, Any]]:
-    fallback_date = _parse_iso_date(report_date) or _extract_header_report_date(
+    bulletin_date = _parse_iso_date(report_date) or _extract_header_report_date(
         target_pages
     )
     records: list[dict[str, Any]] = []
@@ -728,7 +730,12 @@ def _parse_mpdf_weekly_pages(
                 while len(after_vals) < 10:
                     after_vals.append(None)
 
-                obs_iso = _parse_iso_date(texts[date_idx]) or fallback_date
+                obs_iso = _parse_iso_date(texts[date_idx])
+                row_date = (
+                    (bulletin_date or obs_iso)
+                    if source_label == "cwc_bulletin"
+                    else (obs_iso or bulletin_date)
+                )
                 raw_name = " ".join(name_parts).strip()
                 raw_state = " ".join(state_parts).strip()
 
@@ -738,7 +745,7 @@ def _parse_mpdf_weekly_pages(
                     "state": raw_state,
                     "frl_m": frl_m,
                     "live_cap_bcm": live_cap_bcm,
-                    "date": obs_iso,
+                    "date": row_date,
                     "level_m": after_vals[0],
                     "storage_bcm": after_vals[1],
                     "storage_pct": after_vals[2],
@@ -774,7 +781,7 @@ def _parse_legacy_landscape_pages(
     target_pages: list[dict[str, Any]],
     report_date: str | None,
 ) -> list[dict[str, Any]]:
-    fallback_date = _parse_iso_date(report_date) or _extract_header_report_date(
+    bulletin_date = _parse_iso_date(report_date) or _extract_header_report_date(
         target_pages
     )
     records: list[dict[str, Any]] = []
@@ -837,7 +844,8 @@ def _parse_legacy_landscape_pages(
                 while len(after_vals) < 10:
                     after_vals.append(None)
 
-                obs_iso = _parse_iso_date(texts[date_idx]) or fallback_date
+                obs_iso = _parse_iso_date(texts[date_idx])
+                row_date = bulletin_date or obs_iso
                 raw_name = " ".join(name_parts).strip()
                 raw_state = " ".join(state_parts).strip()
 
@@ -847,7 +855,7 @@ def _parse_legacy_landscape_pages(
                     "state": raw_state,
                     "frl_m": frl_m,
                     "live_cap_bcm": live_cap_bcm,
-                    "date": obs_iso,
+                    "date": row_date,
                     "level_m": after_vals[0],
                     "storage_bcm": after_vals[1],
                     "storage_pct": after_vals[2],
@@ -1677,6 +1685,79 @@ def _parse_bulletin_pdf_by_source(
     return parse_cwc_bulletin_pdf(pdf_bytes, report_date=report_date)
 
 
+def harmonize_legacy_bulletin_dates(
+    records: list[dict[str, Any]],
+    *,
+    min_major_dams: int = 90,
+    max_snap_days: int = 7,
+) -> list[dict[str, Any]]:
+    dams_by_date: dict[str, set[str]] = {}
+    for rec in records:
+        if str(rec.get("source") or "").strip() != "cwc_bulletin":
+            continue
+        date_iso = _parse_iso_date(
+            str(rec.get("date") or rec.get("observation_date") or "")
+        )
+        if not date_iso:
+            continue
+        dam_key = str(
+            rec.get("reservoir_id")
+            or rec.get("rsms_name")
+            or rec.get("raw_name")
+            or rec.get("reservoir_name")
+            or ""
+        ).strip()
+        if not dam_key:
+            continue
+        dams_by_date.setdefault(date_iso, set()).add(dam_key)
+
+    major_dates = sorted(
+        (
+            (datetime.strptime(d_iso, "%Y-%m-%d").date(), d_iso)
+            for d_iso, dams in dams_by_date.items()
+            if len(dams) >= min_major_dams
+        ),
+        key=lambda item: item[0],
+    )
+    if not major_dates:
+        return list(records)
+
+    assigned_dams: dict[str, set[str]] = {
+        d_iso: set(dams_by_date[d_iso]) for _, d_iso in major_dates
+    }
+    snap_map: dict[str, str] = {}
+    minor_dates = sorted(
+        d_iso for d_iso, dams in dams_by_date.items() if len(dams) < min_major_dams
+    )
+    for minor_iso in minor_dates:
+        minor_dt = datetime.strptime(minor_iso, "%Y-%m-%d").date()
+        minor_dams = dams_by_date[minor_iso]
+        for major_dt, major_iso in major_dates:
+            delta_days = (major_dt - minor_dt).days
+            if 0 < delta_days <= max_snap_days:
+                if not (minor_dams & assigned_dams[major_iso]):
+                    snap_map[minor_iso] = major_iso
+                    assigned_dams[major_iso].update(minor_dams)
+                break
+
+    if not snap_map:
+        return list(records)
+
+    harmonized: list[dict[str, Any]] = []
+    for rec in records:
+        if str(rec.get("source") or "").strip() == "cwc_bulletin":
+            date_iso = _parse_iso_date(
+                str(rec.get("date") or rec.get("observation_date") or "")
+            )
+            if date_iso and date_iso in snap_map:
+                copied = dict(rec)
+                copied["date"] = snap_map[date_iso]
+                harmonized.append(copied)
+                continue
+        harmonized.append(rec)
+    return harmonized
+
+
 def _load_existing_parquet_records(
     parquet_path: Path,
 ) -> tuple[list[dict[str, Any]], set[str]]:
@@ -1940,6 +2021,11 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Live incremental mode: fetch new RSMS and legacy CWC weekly bulletins.",
     )
+    mode.add_argument(
+        "--harmonize-existing",
+        type=Path,
+        help="Offline mode: harmonize fragmented legacy cwc_bulletin dates from an existing Parquet.",
+    )
     parser.add_argument(
         "--crosswalk",
         type=Path,
@@ -1992,6 +2078,15 @@ def main(argv: list[str] | None = None) -> int:
         records = load_records_from_sample(args.from_sample)
         summary = build_parquet_from_records(
             records,
+            crosswalk_path=args.crosswalk,
+            output_path=args.out,
+            compression=args.compression,
+        )
+    elif args.harmonize_existing is not None:
+        existing_rows, _ = _load_existing_parquet_records(args.harmonize_existing)
+        harmonized_rows = harmonize_legacy_bulletin_dates(existing_rows)
+        summary = build_parquet_from_records(
+            harmonized_rows,
             crosswalk_path=args.crosswalk,
             output_path=args.out,
             compression=args.compression,

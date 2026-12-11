@@ -723,3 +723,169 @@ def test_repair_coordinate_pair_rules_and_overrides() -> None:
     assert action == "override_coords"
     assert lat == pytest.approx(18.52)
     assert lon == pytest.approx(73.85)
+
+
+def test_to_wide_reservoir_id_null_fallback_and_collision_warnings() -> None:
+    mixed_res = pd.DataFrame(
+        [
+            {
+                "reservoir_id": "D00742",
+                "reservoir_name": "Tehri",
+                "state": "Uttarakhand",
+                "date": pd.Timestamp("2024-07-01"),
+                "storage_bcm": 2.0,
+            },
+            {
+                "reservoir_id": None,
+                "reservoir_name": "State Dam",
+                "state": "Maharashtra",
+                "date": pd.Timestamp("2024-07-01"),
+                "storage_bcm": 0.5,
+            },
+        ]
+    )
+    with pytest.warns(UserWarning, match="reservoir_id"):
+        wide_res = wrislib.to_wide(mixed_res, value_col="storage_bcm")
+    assert wide_res.columns.name == "reservoir_name"
+    assert sorted(wide_res.columns.tolist()) == ["State Dam", "Tehri"]
+    assert wide_res.loc[pd.Timestamp("2024-07-01"), "State Dam"] == pytest.approx(0.5)
+
+    dup_name_res = pd.DataFrame(
+        [
+            {
+                "reservoir_id": None,
+                "reservoir_name": "Common Dam",
+                "state": "Maharashtra",
+                "date": pd.Timestamp("2024-07-01"),
+                "storage_bcm": 1.0,
+            },
+            {
+                "reservoir_id": None,
+                "reservoir_name": "Common Dam",
+                "state": "Karnataka",
+                "date": pd.Timestamp("2024-07-01"),
+                "storage_bcm": 3.0,
+            },
+        ]
+    )
+    with pytest.warns(UserWarning, match="multiple states"):
+        wide_dup = wrislib.to_wide(dup_name_res, value_col="storage_bcm")
+    assert wide_dup.loc[pd.Timestamp("2024-07-01"), "Common Dam"] == pytest.approx(2.0)
+
+    dual_dt = pd.DataFrame(
+        [
+            {
+                "station_code": "WB1",
+                "datetime": pd.Timestamp("2024-01-01 00:00:00"),
+                "datatype_code": "GGD",
+                "depth_m": 12.0,
+            },
+            {
+                "station_code": "WB1",
+                "datetime": pd.Timestamp("2024-01-01 00:00:00"),
+                "datatype_code": "GGS",
+                "depth_m": 4.0,
+            },
+        ]
+    )
+    with pytest.warns(UserWarning, match="datatype_code"):
+        wide_dt = wrislib.to_wide(dual_dt, value_col="depth_m")
+    assert wide_dt.loc[pd.Timestamp("2024-01-01 00:00:00"), "WB1"] == pytest.approx(8.0)
+
+    mixed_freq_dt = pd.DataFrame(
+        [
+            {
+                "station_code": "ST1",
+                "datetime": pd.Timestamp("2024-01-01 00:00:00"),
+                "datatype_code": "GGZ",
+                "depth_m": 5.0,
+            },
+            {
+                "station_code": "ST1",
+                "datetime": pd.Timestamp("2024-01-02 00:00:00"),
+                "datatype_code": "HGZ",
+                "depth_m": 7.0,
+            },
+        ]
+    )
+    with pytest.warns(UserWarning, match="datatype_code"):
+        wrislib.to_wide(mixed_freq_dt, value_col="depth_m", freq="D")
+
+
+def test_export_geodataframe_to_json_and_seasonal_summary_preserves_mode(tmp_path: Path) -> None:
+    df = _sample_timeseries_df()
+    gdf = wrislib.to_geodataframe(df)
+    json_path = wrislib.export(gdf, tmp_path / "gdf.json")
+    records = json.loads(json_path.read_text(encoding="utf-8"))
+    assert len(records) == len(gdf)
+    assert "geometry" not in records[0]
+    assert records[0]["station_code"] == "ST1"
+
+    tidy = wrislib.seasonal_summary(df)
+    assert "mode" in tidy.columns
+    assert set(tidy.loc[tidy["station_code"] == "ST1", "mode"]) == {"Telemetric"}
+    assert set(tidy.loc[tidy["station_code"] == "ST2", "mode"]) == {"Manual"}
+
+    pivoted = wrislib.seasonal_summary(df, pivot=True)
+    assert "mode" in pivoted.columns
+    assert pivoted.loc[pivoted["station_code"] == "ST1", "mode"].iloc[0] == "Telemetric"
+    assert pivoted.loc[pivoted["station_code"] == "ST2", "mode"].iloc[0] == "Manual"
+
+
+def test_stations_from_dataframe_universal_completeness_stats() -> None:
+    gw_df = pd.DataFrame(
+        [
+            {
+                "station_code": "ST1",
+                "agency": "CGWB",
+                "datetime": pd.Timestamp("2024-01-01 00:00:00"),
+                "depth_m": 5.0,
+                "qc_flag": None,
+            },
+            {
+                "station_code": "ST1",
+                "agency": "CGWB",
+                "datetime": pd.Timestamp("2024-01-10 00:00:00"),
+                "depth_m": 40.0,
+                "qc_flag": "EXCEEDS_WELL_DEPTH",
+            },
+            {
+                "station_code": "ST2",
+                "agency": "CGWB",
+                "datetime": pd.Timestamp("2024-02-01 00:00:00"),
+                "depth_m": 6.0,
+                "qc_flag": None,
+            },
+        ]
+    )
+    gw_st = wrislib.stations.from_dataframe(gw_df).set_index("station_code")
+    assert str(gw_st["n_obs"].dtype) == "int64"
+    assert str(gw_st["first_date"].dtype) == "datetime64[ns]"
+    assert str(gw_st["last_date"].dtype) == "datetime64[ns]"
+    assert str(gw_st["n_flagged"].dtype) == "int64"
+    assert gw_st.loc["ST1", "n_obs"] == 2
+    assert gw_st.loc["ST1", "first_date"] == pd.Timestamp("2024-01-01 00:00:00")
+    assert gw_st.loc["ST1", "last_date"] == pd.Timestamp("2024-01-10 00:00:00")
+    assert gw_st.loc["ST1", "n_flagged"] == 1
+    assert gw_st.loc["ST2", "n_obs"] == 1
+    assert gw_st.loc["ST2", "n_flagged"] == 0
+
+    res_df = pd.DataFrame(
+        [
+            {"reservoir_id": "D1", "reservoir_name": "Dam1", "date": pd.Timestamp("2024-07-01"), "storage_bcm": 1.0},
+            {"reservoir_id": "D1", "reservoir_name": "Dam1", "date": pd.Timestamp("2024-07-15"), "storage_bcm": 1.5},
+        ]
+    )
+    res_st = wrislib.stations.from_dataframe(res_df)
+    assert res_st.loc[0, "n_obs"] == 2
+    assert res_st.loc[0, "first_date"] == pd.Timestamp("2024-07-01")
+    assert res_st.loc[0, "last_date"] == pd.Timestamp("2024-07-15")
+    assert res_st.loc[0, "n_flagged"] == 0
+
+    empty_st = wrislib.stations.from_dataframe(gw_df.iloc[0:0])
+    assert empty_st.empty
+    assert {"n_obs", "first_date", "last_date", "n_flagged"}.issubset(empty_st.columns)
+    assert str(empty_st["n_obs"].dtype) == "int64"
+    assert str(empty_st["first_date"].dtype) == "datetime64[ns]"
+    assert str(empty_st["last_date"].dtype) == "datetime64[ns]"
+    assert str(empty_st["n_flagged"].dtype) == "int64"

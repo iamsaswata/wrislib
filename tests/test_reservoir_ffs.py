@@ -162,11 +162,28 @@ def test_ffs_registry_loads_145_stations_trailing_whitespace_enriched_frl_and_un
     unreconciled = {rec.station_code for rec in records if rec.str_unreconciled}
     assert unreconciled == {
         "50-LGDHYD",
-        "032-UKDPUNE",
-        "062-HGDDDN",
         "001BOBO-INFLOW",
         "010-lkdhyd",
+        "031-HDCHENNAI",
     }
+
+    majalgaon = registry.get_by_station_code("035-UGDHYD")
+    assert majalgaon is not None
+    assert majalgaon.frl_m == pytest.approx(431.8)
+
+    juddo = registry.get_by_station_code("056-UYDDEL")
+    assert juddo is not None
+    assert juddo.basin == "Ganga"
+
+    for code in ("0038-ERDBWN", "058-erdbwn"):
+        rec = registry.get_by_station_code(code)
+        assert rec is not None
+        assert rec.basin == "Subarnarekha"
+
+    for code in ("43mgd5ptn", "42mgd5ptn"):
+        rec = registry.get_by_station_code(code)
+        assert rec is not None
+        assert rec.river == "North Koel"
 
 
 def test_ffs_registry_resolution_and_stations_frame_filters() -> None:
@@ -431,11 +448,13 @@ def test_ffs_adapter_parses_real_tehri_and_almatti_fixtures() -> None:
     assert first_row["datetime"] == pd.Timestamp("2026-12-05 08:00:00")
     assert first_row["level_m"] == pytest.approx(513.57)
     assert first_row["inflow_cumecs"] == pytest.approx(0.0)
-    assert first_row["outflow_canal_cumecs"] == pytest.approx(36.0)
+    assert first_row["outflow_cumecs"] == pytest.approx(36.0)
+    assert np.isnan(first_row["outflow_fou_cumecs"])
+    assert first_row["outflow_fol_cumecs"] == pytest.approx(36.0)
     assert first_row["storage_mcm"] == pytest.approx(958.92)
-    assert np.isnan(first_row["outflow_river_cumecs"])
     assert np.isnan(first_row["rainfall_mm"])
-    assert (almatti_hydro["qc_flag"] == "OK").all()
+    assert almatti_hydro["qc_flag"].isna().all()
+    assert almatti_raw["qc_flag"].isna().all()
 
     tehri = registry.resolve_station("Tehri")
     tehri_records = json.loads(FFS_TEHRI_SAMPLE_PATH.read_text(encoding="utf-8"))
@@ -452,7 +471,7 @@ def test_ffs_adapter_parses_real_tehri_and_almatti_fixtures() -> None:
     assert tehri_hydro["level_m"].notna().all()
     assert tehri_hydro["inflow_cumecs"].notna().all()
     assert tehri_hydro["storage_mcm"].isna().all()
-    assert (tehri_hydro["qc_flag"] == "OK").all()
+    assert tehri_hydro["qc_flag"].isna().all()
 
 
 def test_ffs_adapter_excludes_non_hydrology_codes_and_prefers_validated_value() -> None:
@@ -551,11 +570,11 @@ def test_ffs_adapter_all_qc_flag_tokens() -> None:
         zip(almatti_hydro["datetime"].dt.strftime("%Y-%m-%d %H:%M"), almatti_hydro["qc_flag"])
     )
     assert almatti_flags == {
-        "2026-12-05 08:00": "OK",
+        "2026-12-05 08:00": None,
         "2026-12-05 09:00": "NEGATIVE_FLOW",
         "2026-12-05 10:00": "NEGATIVE_STORAGE",
         "2026-12-05 11:00": "ABOVE_MWL",
-        "2026-12-05 12:00": "OK",
+        "2026-12-05 12:00": None,
         "2026-12-05 13:00": "MISSING_VALUE",
     }
     raw_missing_row = almatti_raw.loc[
@@ -575,7 +594,7 @@ def test_ffs_adapter_all_qc_flag_tokens() -> None:
         adapter.normalize_raw_records(ns_records, station=nagarjuna),
         station=nagarjuna,
     )
-    assert list(ns_hydro["qc_flag"]) == ["ABOVE_FRL", "OK"]
+    assert list(ns_hydro["qc_flag"]) == ["ABOVE_FRL", None]
 
     tungabhadra = registry.get_by_station_code("010-lkdhyd")
     assert tungabhadra is not None
@@ -595,7 +614,7 @@ def test_ffs_adapter_all_qc_flag_tokens() -> None:
     )
     assert tb_flags == {
         "2026-12-05 08:00": "UNRECONCILED_STORAGE",
-        "2026-12-05 09:00": "OK",
+        "2026-12-05 09:00": None,
     }
 
 
@@ -896,6 +915,105 @@ def test_ffs_mwl_lt_frl_sanitized_in_json_and_guarded_in_qc_flag() -> None:
         str_unreconciled=False,
         aliases=(),
     )
-    assert _compute_hydrology_qc_flag({"level_m": 271.5}, bad_mwl_station) == "OK"
-    assert _compute_hydrology_qc_flag({"level_m": 274.8}, bad_mwl_station) == "OK"
+    assert _compute_hydrology_qc_flag({"level_m": 271.5}, bad_mwl_station) is None
+    assert _compute_hydrology_qc_flag({"level_m": 274.8}, bad_mwl_station) is None
     assert _compute_hydrology_qc_flag({"level_m": 275.0}, bad_mwl_station) == "ABOVE_FRL"
+
+
+def test_ffs_adapter_option_b_outflow_columns_and_negative_flow() -> None:
+    assert "outflow_river_cumecs" not in RESERVOIR_OPERATIONS_COLUMNS
+    assert "outflow_canal_cumecs" not in RESERVOIR_OPERATIONS_COLUMNS
+    assert FFS_HYDROLOGY_MAP["FOU"] == "outflow_fou_cumecs"
+    assert FFS_HYDROLOGY_MAP["FOL"] == "outflow_fol_cumecs"
+    inflow_idx = RESERVOIR_OPERATIONS_COLUMNS.index("inflow_cumecs")
+    assert RESERVOIR_OPERATIONS_COLUMNS[inflow_idx + 1 : inflow_idx + 4] == [
+        "outflow_cumecs",
+        "outflow_fou_cumecs",
+        "outflow_fol_cumecs",
+    ]
+
+    registry = get_ffs_registry()
+    adapter = FfsReservoirAdapter()
+    almatti = registry.resolve_station("Almatti")
+    records = [
+        _ffs_entry("001-LKDHYD", "2026-12-05T08:00:00", "FOU", 120.5),
+        _ffs_entry("001-LKDHYD", "2026-12-05T08:00:00", "FOL", 36.0),
+        _ffs_entry("001-LKDHYD", "2026-12-05T09:00:00", "FOU", 80.0),
+        _ffs_entry("001-LKDHYD", "2026-12-05T10:00:00", "FOL", 25.0),
+        _ffs_entry("001-LKDHYD", "2026-12-05T11:00:00", "HHS", 513.5),
+        _ffs_entry("001-LKDHYD", "2026-12-05T12:00:00", "FOU", 50.0),
+        _ffs_entry("001-LKDHYD", "2026-12-05T12:00:00", "FOL", -10.0),
+    ]
+    raw_df = adapter.normalize_raw_records(records, station=almatti)
+    hydro_df = adapter.pivot_hydrology(raw_df, station=almatti)
+    assert len(hydro_df) == 5
+
+    r0 = hydro_df.iloc[0]
+    assert r0["outflow_cumecs"] == pytest.approx(156.5)
+    assert r0["outflow_fou_cumecs"] == pytest.approx(120.5)
+    assert r0["outflow_fol_cumecs"] == pytest.approx(36.0)
+    assert r0["qc_flag"] is None
+
+    r1 = hydro_df.iloc[1]
+    assert r1["outflow_cumecs"] == pytest.approx(80.0)
+    assert r1["outflow_fou_cumecs"] == pytest.approx(80.0)
+    assert np.isnan(r1["outflow_fol_cumecs"])
+    assert r1["qc_flag"] is None
+
+    r2 = hydro_df.iloc[2]
+    assert r2["outflow_cumecs"] == pytest.approx(25.0)
+    assert np.isnan(r2["outflow_fou_cumecs"])
+    assert r2["outflow_fol_cumecs"] == pytest.approx(25.0)
+    assert r2["qc_flag"] is None
+
+    r3 = hydro_df.iloc[3]
+    assert np.isnan(r3["outflow_cumecs"])
+    assert np.isnan(r3["outflow_fou_cumecs"])
+    assert np.isnan(r3["outflow_fol_cumecs"])
+    assert r3["qc_flag"] is None
+
+    r4 = hydro_df.iloc[4]
+    assert r4["outflow_cumecs"] == pytest.approx(40.0)
+    assert r4["outflow_fou_cumecs"] == pytest.approx(50.0)
+    assert r4["outflow_fol_cumecs"] == pytest.approx(-10.0)
+    assert r4["qc_flag"] == "NEGATIVE_FLOW"
+
+
+def test_ffs_registry_underscore_river_normalization(tmp_path: Path) -> None:
+    registry = get_ffs_registry()
+    space_df = registry.stations_frame(river="North Koel")
+    underscore_df = registry.stations_frame(river="North_Koel")
+    assert set(space_df["reservoir_name"]) == {"Amanat Barrage", "Annaraj Dam"}
+    pd.testing.assert_frame_equal(space_df, underscore_df)
+
+    custom_path = tmp_path / "custom_ffs.json"
+    custom_path.write_text(
+        json.dumps(
+            {
+                "stations": [
+                    {
+                        "station_code_raw": "TEST-1",
+                        "station_code": "TEST-1",
+                        "reservoir_id": None,
+                        "name": "Test Underscore",
+                        "ffs_name": "Test Underscore",
+                        "state": "Jharkhand",
+                        "district": "Palamau",
+                        "basin": "Ganga",
+                        "river": "North_Koel",
+                        "latitude": 24.0,
+                        "longitude": 84.5,
+                        "frl_m": 250.0,
+                        "mwl_m": None,
+                        "str_unreconciled": False,
+                        "aliases": [],
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    custom_registry = FfsReservoirRegistry(data_path=custom_path)
+    matched = custom_registry.list_stations(river="North Koel")
+    assert len(matched) == 1
+    assert matched[0].station_code == "TEST-1"

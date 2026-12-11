@@ -35,7 +35,7 @@ class WrisConfig:
     verify_ssl: bool = False
     rate_limit: float = 2.5
     max_retries: int = 3
-    page_size: int = 1000
+    page_size: int = 50000
     progress: bool = True
 
 

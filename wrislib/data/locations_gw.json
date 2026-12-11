@@ -1,9 +1,9 @@
 {
   "source": "indiawris.gov.in",
   "datasetcode": "GWATERLVL",
-  "harvested_at": "2026-12-07",
+  "harvested_at": "2026-12-11",
   "state_count": 32,
-  "district_count": 641,
+  "district_count": 705,
   "states": [
     {
       "state_code": "41",
@@ -33,6 +33,24 @@
       "state_code": "01",
       "state": "Andhra Pradesh",
       "districts": [
+        {
+          "name": "ALLURI SITHARAMA RAJU",
+          "ids": [
+            136209
+          ],
+          "raw_names": [
+            "ALLURI SITHARAMA RAJU"
+          ]
+        },
+        {
+          "name": "ANAKAPALLE",
+          "ids": [
+            240062
+          ],
+          "raw_names": [
+            "ANAKAPALLE"
+          ]
+        },
         {
           "name": "Anantapur",
           "ids": [
@@ -72,6 +90,15 @@
           ]
         },
         {
+          "name": "ELURU",
+          "ids": [
+            136208
+          ],
+          "raw_names": [
+            "ELURU"
+          ]
+        },
+        {
           "name": "GUNTUR",
           "ids": [
             128106
@@ -87,6 +114,15 @@
           ],
           "raw_names": [
             "Khammam"
+          ]
+        },
+        {
+          "name": "KONA SEEMA",
+          "ids": [
+            136210
+          ],
+          "raw_names": [
+            "KONA SEEMA"
           ]
         },
         {
@@ -117,12 +153,30 @@
           ]
         },
         {
+          "name": "Parvathipuram",
+          "ids": [
+            240048
+          ],
+          "raw_names": [
+            "Parvathipuram"
+          ]
+        },
+        {
           "name": "PRAKASAM",
           "ids": [
             128117
           ],
           "raw_names": [
             "PRAKASAM"
+          ]
+        },
+        {
+          "name": "SRI SATHYA SAI",
+          "ids": [
+            240067
+          ],
+          "raw_names": [
+            "SRI SATHYA SAI"
           ]
         },
         {
@@ -199,6 +253,42 @@
           ]
         },
         {
+          "name": "Lower Dibang Valley",
+          "ids": [
+            112118
+          ],
+          "raw_names": [
+            "Lower Dibang Valley"
+          ]
+        },
+        {
+          "name": "LOWER SUBANSIRI",
+          "ids": [
+            112106
+          ],
+          "raw_names": [
+            "LOWER SUBANSIRI"
+          ]
+        },
+        {
+          "name": "Namsai",
+          "ids": [
+            112120
+          ],
+          "raw_names": [
+            "Namsai"
+          ]
+        },
+        {
+          "name": "PAPUM PARE",
+          "ids": [
+            112107
+          ],
+          "raw_names": [
+            "PAPUM PARE"
+          ]
+        },
+        {
           "name": "TIRAP",
           "ids": [
             112109
@@ -214,12 +304,30 @@
       "state": "Assam",
       "districts": [
         {
+          "name": "Baksa",
+          "ids": [
+            118124
+          ],
+          "raw_names": [
+            "Baksa"
+          ]
+        },
+        {
           "name": "BARPETA",
           "ids": [
             118101
           ],
           "raw_names": [
             "BARPETA"
+          ]
+        },
+        {
+          "name": "Biswanath",
+          "ids": [
+            118125
+          ],
+          "raw_names": [
+            "Biswanath"
           ]
         },
         {
@@ -240,6 +348,15 @@
           "raw_names": [
             "Cachar",
             "CACHAR"
+          ]
+        },
+        {
+          "name": "Chirang",
+          "ids": [
+            118127
+          ],
+          "raw_names": [
+            "Chirang"
           ]
         },
         {
@@ -306,6 +423,15 @@
           ]
         },
         {
+          "name": "Hojai",
+          "ids": [
+            118128
+          ],
+          "raw_names": [
+            "Hojai"
+          ]
+        },
+        {
           "name": "JORHAT",
           "ids": [
             118111
@@ -323,6 +449,15 @@
           "raw_names": [
             "Kamrup",
             "KAMRUP"
+          ]
+        },
+        {
+          "name": "Kamrup Metropolitan",
+          "ids": [
+            118129
+          ],
+          "raw_names": [
+            "Kamrup Metropolitan"
           ]
         },
         {
@@ -416,6 +551,15 @@
           "raw_names": [
             "TINSUKIA"
           ]
+        },
+        {
+          "name": "Udalguri",
+          "ids": [
+            118132
+          ],
+          "raw_names": [
+            "Udalguri"
+          ]
         }
       ]
     },
@@ -430,6 +574,15 @@
           ],
           "raw_names": [
             "ARARIA"
+          ]
+        },
+        {
+          "name": "ARWAL",
+          "ids": [
+            110138
+          ],
+          "raw_names": [
+            "ARWAL"
           ]
         },
         {
@@ -460,6 +613,15 @@
           ]
         },
         {
+          "name": "BETTIAH",
+          "ids": [
+            110139
+          ],
+          "raw_names": [
+            "BETTIAH"
+          ]
+        },
+        {
           "name": "BHAGALPUR",
           "ids": [
             110105
@@ -486,6 +648,15 @@
           "raw_names": [
             "Buxar",
             "BUXAR"
+          ]
+        },
+        {
+          "name": "CHAPRA",
+          "ids": [
+            110140
+          ],
+          "raw_names": [
+            "CHAPRA"
           ]
         },
         {
@@ -598,6 +769,17 @@
           ],
           "raw_names": [
             "MADHUBANI"
+          ]
+        },
+        {
+          "name": "Motihari",
+          "ids": [
+            622,
+            110141
+          ],
+          "raw_names": [
+            "Motihari",
+            "MOTIHARI"
           ]
         },
         {
@@ -1010,6 +1192,15 @@
           ]
         },
         {
+          "name": "NARAYANPUR",
+          "ids": [
+            122124
+          ],
+          "raw_names": [
+            "NARAYANPUR"
+          ]
+        },
+        {
           "name": "Raigarh",
           "ids": [
             540,
@@ -1047,6 +1238,24 @@
           ],
           "raw_names": [
             "RAJNANDGAON"
+          ]
+        },
+        {
+          "name": "SUKMA",
+          "ids": [
+            122125
+          ],
+          "raw_names": [
+            "SUKMA"
+          ]
+        },
+        {
+          "name": "SURAJPUR",
+          "ids": [
+            122126
+          ],
+          "raw_names": [
+            "SURAJPUR"
           ]
         },
         {
@@ -1106,6 +1315,15 @@
           ],
           "raw_names": [
             "NEW DELHI"
+          ]
+        },
+        {
+          "name": "NORTH",
+          "ids": [
+            107106
+          ],
+          "raw_names": [
+            "NORTH"
           ]
         },
         {
@@ -1247,6 +1465,15 @@
           ]
         },
         {
+          "name": "Botad",
+          "ids": [
+            124130
+          ],
+          "raw_names": [
+            "Botad"
+          ]
+        },
+        {
           "name": "Chhota Udaipur",
           "ids": [
             124131
@@ -1311,6 +1538,15 @@
           ]
         },
         {
+          "name": "Gir Somnath",
+          "ids": [
+            124135
+          ],
+          "raw_names": [
+            "Gir Somnath"
+          ]
+        },
+        {
           "name": "Jamnagar",
           "ids": [
             124110
@@ -1365,12 +1601,30 @@
           ]
         },
         {
+          "name": "Mahisagar",
+          "ids": [
+            124133
+          ],
+          "raw_names": [
+            "Mahisagar"
+          ]
+        },
+        {
           "name": "Mehana",
           "ids": [
             111
           ],
           "raw_names": [
             "Mehana"
+          ]
+        },
+        {
+          "name": "Morbi",
+          "ids": [
+            124134
+          ],
+          "raw_names": [
+            "Morbi"
           ]
         },
         {
@@ -1452,6 +1706,15 @@
           ],
           "raw_names": [
             "Surendranagar"
+          ]
+        },
+        {
+          "name": "TAPI",
+          "ids": [
+            240002
+          ],
+          "raw_names": [
+            "TAPI"
           ]
         },
         {
@@ -1728,6 +1991,24 @@
       "state": "Himachal Pradesh",
       "districts": [
         {
+          "name": "BILASPUR",
+          "ids": [
+            102101
+          ],
+          "raw_names": [
+            "BILASPUR"
+          ]
+        },
+        {
+          "name": "CHAMBA",
+          "ids": [
+            102102
+          ],
+          "raw_names": [
+            "CHAMBA"
+          ]
+        },
+        {
           "name": "HAMIRPUR",
           "ids": [
             102103
@@ -1746,12 +2027,30 @@
           ]
         },
         {
+          "name": "KINNAUR",
+          "ids": [
+            102105
+          ],
+          "raw_names": [
+            "KINNAUR"
+          ]
+        },
+        {
           "name": "KULLU",
           "ids": [
             102106
           ],
           "raw_names": [
             "KULLU"
+          ]
+        },
+        {
+          "name": "LAHUL and SPITI",
+          "ids": [
+            102107
+          ],
+          "raw_names": [
+            "LAHUL and SPITI"
           ]
         },
         {
@@ -1875,6 +2174,15 @@
           ]
         },
         {
+          "name": "PUNCH",
+          "ids": [
+            101111
+          ],
+          "raw_names": [
+            "PUNCH"
+          ]
+        },
+        {
           "name": "RAJAURI",
           "ids": [
             101112
@@ -1890,6 +2198,15 @@
           ],
           "raw_names": [
             "Reasi"
+          ]
+        },
+        {
+          "name": "SAMBA",
+          "ids": [
+            136202
+          ],
+          "raw_names": [
+            "SAMBA"
           ]
         },
         {
@@ -1970,6 +2287,15 @@
           ]
         },
         {
+          "name": "EAST  SINGHBHUM (Jamshedpur)",
+          "ids": [
+            120123
+          ],
+          "raw_names": [
+            "EAST  SINGHBHUM (Jamshedpur)"
+          ]
+        },
+        {
           "name": "GARHWA",
           "ids": [
             120106
@@ -2016,6 +2342,24 @@
           "raw_names": [
             "Hazaribag",
             "HAZARIBAG"
+          ]
+        },
+        {
+          "name": "JAMTARA",
+          "ids": [
+            120120
+          ],
+          "raw_names": [
+            "JAMTARA"
+          ]
+        },
+        {
+          "name": "Khunti",
+          "ids": [
+            120121
+          ],
+          "raw_names": [
+            "Khunti"
           ]
         },
         {
@@ -2085,6 +2429,15 @@
           ]
         },
         {
+          "name": "RAMGARH",
+          "ids": [
+            120125
+          ],
+          "raw_names": [
+            "RAMGARH"
+          ]
+        },
+        {
           "name": "Ranchi",
           "ids": [
             560,
@@ -2102,6 +2455,24 @@
           ],
           "raw_names": [
             "Sahebganj"
+          ]
+        },
+        {
+          "name": "Saraikela",
+          "ids": [
+            120122
+          ],
+          "raw_names": [
+            "Saraikela"
+          ]
+        },
+        {
+          "name": "WEST SINGHBHUM (Chaibasa)",
+          "ids": [
+            120124
+          ],
+          "raw_names": [
+            "WEST SINGHBHUM (Chaibasa)"
           ]
         }
       ]
@@ -3068,6 +3439,24 @@
       "state": "Maharashtra",
       "districts": [
         {
+          "name": "Ahmadnagar",
+          "ids": [
+            127155
+          ],
+          "raw_names": [
+            "Ahmadnagar"
+          ]
+        },
+        {
+          "name": "Akola",
+          "ids": [
+            127140
+          ],
+          "raw_names": [
+            "Akola"
+          ]
+        },
+        {
           "name": "Amaravati",
           "ids": [
             611
@@ -3472,6 +3861,15 @@
           ]
         },
         {
+          "name": "North Garo Hills",
+          "ids": [
+            117108
+          ],
+          "raw_names": [
+            "North Garo Hills"
+          ]
+        },
+        {
           "name": "RI BHOI",
           "ids": [
             117104
@@ -3487,6 +3885,24 @@
           ],
           "raw_names": [
             "South Garo Hills"
+          ]
+        },
+        {
+          "name": "South West  Garo Hills",
+          "ids": [
+            117109
+          ],
+          "raw_names": [
+            "South West  Garo Hills"
+          ]
+        },
+        {
+          "name": "South West Khasi Hills",
+          "ids": [
+            117110
+          ],
+          "raw_names": [
+            "South West Khasi Hills"
           ]
         },
         {
@@ -3574,6 +3990,15 @@
           ],
           "raw_names": [
             "Peren"
+          ]
+        },
+        {
+          "name": "PHEK",
+          "ids": [
+            113105
+          ],
+          "raw_names": [
+            "PHEK"
           ]
         },
         {
@@ -4557,6 +4982,15 @@
           ]
         },
         {
+          "name": "Chengalpattu",
+          "ids": [
+            136075
+          ],
+          "raw_names": [
+            "Chengalpattu"
+          ]
+        },
+        {
           "name": "Chennai",
           "ids": [
             133102
@@ -4614,6 +5048,15 @@
           ]
         },
         {
+          "name": "Kallakurichi",
+          "ids": [
+            136077
+          ],
+          "raw_names": [
+            "Kallakurichi"
+          ]
+        },
+        {
           "name": "Kancheepuram",
           "ids": [
             133103
@@ -4657,6 +5100,15 @@
           ],
           "raw_names": [
             "Madurai"
+          ]
+        },
+        {
+          "name": "Mayiladuthurai",
+          "ids": [
+            136162
+          ],
+          "raw_names": [
+            "Mayiladuthurai"
           ]
         },
         {
@@ -4714,6 +5166,15 @@
           ]
         },
         {
+          "name": "Ranipet",
+          "ids": [
+            136076
+          ],
+          "raw_names": [
+            "Ranipet"
+          ]
+        },
+        {
           "name": "Salem",
           "ids": [
             133108
@@ -4729,6 +5190,15 @@
           ],
           "raw_names": [
             "Sivaganga"
+          ]
+        },
+        {
+          "name": "Tenkasi",
+          "ids": [
+            136079
+          ],
+          "raw_names": [
+            "Tenkasi"
           ]
         },
         {
@@ -4784,6 +5254,15 @@
           ],
           "raw_names": [
             "Tirunelveli"
+          ]
+        },
+        {
+          "name": "Tirupathur",
+          "ids": [
+            136078
+          ],
+          "raw_names": [
+            "Tirupathur"
           ]
         },
         {
@@ -5172,6 +5651,15 @@
           "raw_names": [
             "WARANGAL URBAN"
           ]
+        },
+        {
+          "name": "YADADRI",
+          "ids": [
+            136133
+          ],
+          "raw_names": [
+            "YADADRI"
+          ]
         }
       ]
     },
@@ -5186,6 +5674,15 @@
           ],
           "raw_names": [
             "DHALAI"
+          ]
+        },
+        {
+          "name": "Gomati",
+          "ids": [
+            116105
+          ],
+          "raw_names": [
+            "Gomati"
           ]
         },
         {
@@ -5207,12 +5704,30 @@
           ]
         },
         {
+          "name": "Sepahijala",
+          "ids": [
+            116107
+          ],
+          "raw_names": [
+            "Sepahijala"
+          ]
+        },
+        {
           "name": "SOUTH TRIPURA",
           "ids": [
             116103
           ],
           "raw_names": [
             "SOUTH TRIPURA"
+          ]
+        },
+        {
+          "name": "Unakoti",
+          "ids": [
+            116108
+          ],
+          "raw_names": [
+            "Unakoti"
           ]
         },
         {
@@ -5264,6 +5779,15 @@
           ],
           "raw_names": [
             "AMBEDKAR NAGAR"
+          ]
+        },
+        {
+          "name": "Amethi (C.S.M. Nagar)",
+          "ids": [
+            109171
+          ],
+          "raw_names": [
+            "Amethi (C.S.M. Nagar)"
           ]
         },
         {
@@ -5541,6 +6065,15 @@
           ]
         },
         {
+          "name": "Hapur",
+          "ids": [
+            109176
+          ],
+          "raw_names": [
+            "Hapur"
+          ]
+        },
+        {
           "name": "HARDOI",
           "ids": [
             109133
@@ -5619,6 +6152,15 @@
           ],
           "raw_names": [
             "KANPUR NAGAR"
+          ]
+        },
+        {
+          "name": "KASGANJ",
+          "ids": [
+            109173
+          ],
+          "raw_names": [
+            "KASGANJ"
           ]
         },
         {
@@ -5831,6 +6373,15 @@
           ]
         },
         {
+          "name": "SHAMLI",
+          "ids": [
+            109174
+          ],
+          "raw_names": [
+            "SHAMLI"
+          ]
+        },
+        {
           "name": "SHRAWASTI",
           "ids": [
             109164
@@ -5900,6 +6451,15 @@
       "state": "Uttarakhand",
       "districts": [
         {
+          "name": "Almora",
+          "ids": [
+            105109
+          ],
+          "raw_names": [
+            "Almora"
+          ]
+        },
+        {
           "name": "Champawat",
           "ids": [
             105110
@@ -5936,12 +6496,30 @@
           ]
         },
         {
+          "name": "PAURI GARHWAL",
+          "ids": [
+            105106
+          ],
+          "raw_names": [
+            "PAURI GARHWAL"
+          ]
+        },
+        {
           "name": "UDHAM SINGH NAGAR",
           "ids": [
             105112
           ],
           "raw_names": [
             "UDHAM SINGH NAGAR"
+          ]
+        },
+        {
+          "name": "Uttarkashi",
+          "ids": [
+            105101
+          ],
+          "raw_names": [
+            "Uttarkashi"
           ]
         }
       ]

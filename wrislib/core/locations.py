@@ -63,15 +63,19 @@ DISTRICT_ALIASES: dict[str, str] = {
     "24 parganas north": "north 24 parganas",
     "24 parganas south": "south 24 parganas",
     "agar": "agar malwa",
+    "ahilyanagar": "ahmadnagar",
     "ahmadabad": "ahmedabad",
+    "ahmednagar": "ahmadnagar",
     "ajitgarh": "mohali",
     "ali rajpur": "alirajpur",
     "alipur duar": "alipurduar",
     "alleppey": "alappuzha",
     "ambedkarnagar": "ambedkar nagar",
     "amdavad": "ahmedabad",
+    "amethi": "amethi c s m nagar",
     "amraoti": "amravati",
     "amroha": "jyotiba phule nagar",
+    "anakapalli": "anakapalle",
     "anantapuramu": "anantapur",
     "ananthapur": "anantapur",
     "ananthapuramu": "anantapur",
@@ -245,6 +249,7 @@ DISTRICT_ALIASES: dict[str, str] = {
     "kolaba": "raigad",
     "komaram bheem": "kumuram bheem",
     "komaram bheem asifabad": "kumuram bheem",
+    "konaseema": "kona seema",
     "korea": "koriya",
     "kotah": "kota",
     "kothagudem": "bhadradri",
@@ -255,6 +260,7 @@ DISTRICT_ALIASES: dict[str, str] = {
     "kushi nagar": "kushinagar",
     "kusinagar": "kushinagar",
     "kutch": "kachchh",
+    "lahaul and spiti": "lahul and spiti",
     "lakhimpur kheri": "kheri",
     "madhipura": "madhepura",
     "madras": "chennai",
@@ -333,6 +339,7 @@ DISTRICT_ALIASES: dict[str, str] = {
     "panch mahals": "panchmahals",
     "panchmahal": "panchmahals",
     "partabgarh": "pratapgarh",
+    "parvathipuram manyam": "parvathipuram",
     "paschim barddhaman": "paschim bardhaman",
     "paschim burdwan": "paschim bardhaman",
     "paschim champaran": "pashchim champaran",
@@ -349,6 +356,7 @@ DISTRICT_ALIASES: dict[str, str] = {
     "phulbani": "kandhamal",
     "pondicherry": "puducherry",
     "poona": "pune",
+    "poonch": "punch",
     "prakasham": "prakasam",
     "prayagraj": "praygraj",
     "pudukottai": "pudukkottai",
@@ -395,6 +403,7 @@ DISTRICT_ALIASES: dict[str, str] = {
     "sas nagar": "sahibzada ajit singh nagar",
     "saugor": "sagar",
     "sawaimadhopur": "sawai madhopur",
+    "seraikela kharsawan": "saraikela",
     "shaheed bhagat singh nagar": "sbs nagar",
     "shahid bhagat singh nagar": "nawan shahr",
     "shahjahanpur": "shahjhanpur",
@@ -484,6 +493,7 @@ DISTRICT_ALIASES: dict[str, str] = {
     "wynad": "wayanad",
     "y s r": "cuddapah",
     "y s r kadapa": "cuddapah",
+    "yadadri bhuvanagiri": "yadadri",
     "yadagiri": "yadgir",
     "yadgiri": "yadgir",
     "yamuna nagar": "yamunanagar",
@@ -896,12 +906,20 @@ class LocationRegistry:
 
         if level == "state":
             states = [self.resolve_state(state)] if state is not None else list(self._states)
-            alias_target = STATE_ALIASES.get(norm_search) if norm_search else None
+            state_alias_targets: set[str] = set()
+            if norm_search:
+                for alias_key, target in STATE_ALIASES.items():
+                    if alias_key.startswith(norm_search) or (
+                        len(norm_search) >= 4 and norm_search in alias_key
+                    ):
+                        state_alias_targets.add(target)
             rows: list[dict[str, object]] = []
             for state_rec in states:
                 state_norm = normalize_name(state_rec.state)
-                if norm_search and norm_search not in state_norm and (
-                    alias_target is None or alias_target not in state_norm
+                if (
+                    norm_search
+                    and norm_search not in state_norm
+                    and state_norm not in state_alias_targets
                 ):
                     continue
                 rows.append(
@@ -914,14 +932,31 @@ class LocationRegistry:
             return pd.DataFrame(rows, columns=_STATE_FRAME_COLUMNS)
 
         districts = self.list_districts(state=state)
-        alias_target = DISTRICT_ALIASES.get(norm_search) if norm_search else None
+        scoped_targets: set[tuple[str, str]] = set()
+        unscoped_targets: set[str] = set()
+        if norm_search:
+            for alias_key, target in DISTRICT_ALIASES.items():
+                matched_alias = alias_key.startswith(norm_search) or (
+                    len(norm_search) >= 4 and norm_search in alias_key
+                )
+                if not matched_alias:
+                    continue
+                if alias_key in _SCOPED_DISTRICT_ALIASES:
+                    scoped_targets.add(_SCOPED_DISTRICT_ALIASES[alias_key])
+                else:
+                    unscoped_targets.add(target)
         rows = []
         for dist_rec in districts:
             dist_norm = normalize_name(dist_rec.name)
-            if norm_search and norm_search not in dist_norm and (
-                alias_target is None or alias_target not in dist_norm
-            ):
-                continue
+            state_norm = normalize_name(dist_rec.state)
+            if norm_search:
+                matched_direct = norm_search in dist_norm
+                matched_alias = (
+                    (state_norm, dist_norm) in scoped_targets
+                    or dist_norm in unscoped_targets
+                )
+                if not matched_direct and not matched_alias:
+                    continue
             rows.append(
                 {
                     "district": dist_rec.name,

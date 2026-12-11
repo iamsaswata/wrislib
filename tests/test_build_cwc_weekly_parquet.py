@@ -874,3 +874,188 @@ def test_load_legacy_bulletin_log_without_unmatched_column(tmp_path: Path) -> No
     assert len(rows) == 1
     assert rows[0]["bulletin_date"] == "2026-01-01"
     assert rows[0]["unmatched"] == ""
+
+
+def test_parse_legacy_cwc_pages_uses_bulletin_week_ending_date() -> None:
+    landscape_pages = [
+        {
+            "page": 1,
+            "lines": [
+                {
+                    "y": 550.0,
+                    "cells": [(100.0, "WEEKLY REPORT OF 155 IMPORTANT RESERVOIRS OF INDIA")],
+                    "text": "WEEKLY REPORT OF 155 IMPORTANT RESERVOIRS OF INDIA",
+                },
+                {
+                    "y": 530.0,
+                    "cells": [(100.0, "WEEK ENDING 13.06.2024")],
+                    "text": "WEEK ENDING 13.06.2024",
+                },
+                {
+                    "y": 480.0,
+                    "cells": [
+                        (30.0, "1"),
+                        (120.0, "ALIYAR"),
+                        (210.0, "TN"),
+                        (290.0, "320.04"),
+                        (320.0, "0.095"),
+                        (360.0, "11.06.2024"),
+                        (410.0, "310.5"),
+                        (440.0, "0.050"),
+                        (470.0, "52.63"),
+                    ],
+                    "text": "1 | ALIYAR | TN | 320.04 | 0.095 | 11.06.2024 | 310.5 | 0.050 | 52.63",
+                },
+                {
+                    "y": 460.0,
+                    "cells": [
+                        (30.0, "2"),
+                        (120.0, "TEHRI"),
+                        (210.0, "UK"),
+                        (290.0, "830.0"),
+                        (320.0, "2.615"),
+                        (360.0, "13.06.2024"),
+                        (410.0, "790.0"),
+                        (440.0, "1.100"),
+                        (470.0, "42.07"),
+                    ],
+                    "text": "2 | TEHRI | UK | 830.0 | 2.615 | 13.06.2024 | 790.0 | 1.100 | 42.07",
+                },
+            ],
+        }
+    ]
+    parsed_from_header = builder._parse_legacy_landscape_pages(
+        landscape_pages,
+        report_date=None,
+    )
+    assert len(parsed_from_header) == 2
+    assert {rec["date"] for rec in parsed_from_header} == {"2024-06-13"}
+
+    parsed_from_arg = builder._parse_legacy_landscape_pages(
+        landscape_pages,
+        report_date="2024-06-14",
+    )
+    assert {rec["date"] for rec in parsed_from_arg} == {"2024-06-14"}
+
+    mpdf_pages = [
+        {
+            "page": 1,
+            "lines": [
+                {
+                    "y": 750.0,
+                    "cells": [(50.0, "WEEKLY REPORT OF IMPORTANT RESERVOIRS OF INDIA")],
+                    "text": "WEEKLY REPORT OF IMPORTANT RESERVOIRS OF INDIA",
+                },
+                {
+                    "y": 730.0,
+                    "cells": [(50.0, "AS ON 20.03.2025")],
+                    "text": "AS ON 20.03.2025",
+                },
+                {
+                    "y": 700.0,
+                    "cells": [
+                        (10.0, "1"),
+                        (40.0, "ALIYAR"),
+                        (90.0, "TN"),
+                        (130.0, "0"),
+                        (150.0, "0"),
+                        (170.0, "320.04"),
+                        (190.0, "0.095"),
+                        (220.0, "19.03.2025"),
+                        (260.0, "310.5"),
+                        (290.0, "0.050"),
+                        (320.0, "52.63"),
+                    ],
+                    "text": "1 | ALIYAR | TN | 0 | 0 | 320.04 | 0.095 | 19.03.2025 | 310.5 | 0.050 | 52.63",
+                },
+            ],
+        }
+    ]
+    cwc_mpdf = builder._parse_mpdf_weekly_pages(
+        mpdf_pages,
+        report_date="2025-03-20",
+        source_label="cwc_bulletin",
+    )
+    assert len(cwc_mpdf) == 1
+    assert cwc_mpdf[0]["date"] == "2025-03-20"
+
+
+def test_harmonize_legacy_bulletin_dates_and_cli(tmp_path: Path) -> None:
+    crosswalk_path = _write_crosswalk(tmp_path / "crosswalk.json")
+    raw_parquet = tmp_path / "raw_fragmented.parquet"
+    fixed_parquet = tmp_path / "fixed.parquet"
+
+    records = [
+        _sample_record(
+            date_iso="2024-06-05",
+            rsms_name="ALIYAR",
+            source="cwc_bulletin",
+        ),
+        _sample_record(
+            date_iso="2024-06-06",
+            rsms_name="TEHRI",
+            state="Uttarakhand",
+            storage_bcm=1.2,
+            source="cwc_bulletin",
+        ),
+        _sample_record(
+            date_iso="2025-04-03",
+            rsms_name="ALIYAR",
+            source="rsms_bulletin",
+        ),
+    ]
+    harmonized = builder.harmonize_legacy_bulletin_dates(
+        records,
+        min_major_dams=1,
+        max_snap_days=7,
+    )
+    assert len(harmonized) == 3
+
+    major_plus_minor = [
+        {
+            "reservoir_id": f"D{i:05d}",
+            "date": "2024-06-06",
+            "source": "cwc_bulletin",
+        }
+        for i in range(1, 95)
+    ] + [
+        {
+            "reservoir_id": "D00999",
+            "date": "2024-06-05",
+            "source": "cwc_bulletin",
+        },
+        {
+            "reservoir_id": "D00999",
+            "date": "2025-04-03",
+            "source": "rsms_bulletin",
+        },
+    ]
+    snapped = builder.harmonize_legacy_bulletin_dates(major_plus_minor)
+    cwc_dates = {
+        rec["date"] for rec in snapped if rec["source"] == "cwc_bulletin"
+    }
+    rsms_dates = {
+        rec["date"] for rec in snapped if rec["source"] == "rsms_bulletin"
+    }
+    assert cwc_dates == {"2024-06-06"}
+    assert rsms_dates == {"2025-04-03"}
+
+    builder.build_parquet_from_records(
+        records,
+        crosswalk_path=crosswalk_path,
+        output_path=raw_parquet,
+    )
+    rc = builder.main(
+        [
+            "--harmonize-existing",
+            str(raw_parquet),
+            "--crosswalk",
+            str(crosswalk_path),
+            "--out",
+            str(fixed_parquet),
+        ]
+    )
+    assert rc == 0
+    assert fixed_parquet.is_file()
+    out_df = pd.read_parquet(fixed_parquet)
+    assert len(out_df) == 3
