@@ -6,13 +6,14 @@ import re
 import uuid
 import warnings
 from collections.abc import Iterable, Sequence
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from types import TracebackType
 from typing import Any
 
 import numpy as np
 import pandas as pd
+import requests
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -24,6 +25,7 @@ from ..core.datasets import DatasetSpec, get_dataset
 from ..core.inputs import normalize_str_or_iterable
 from ..core.locations import DistrictRecord, LocationRegistry, StateRecord, get_registry
 from ..core.progress import ProgressBar
+from ..core.groundwater_progress import GroundwaterProgress, notice
 from ..core.spatial import filter_spatial
 from ..core.transforms import export
 from ..exceptions import (
@@ -436,7 +438,15 @@ def _date_chunks(
         req_end = min(end, cal_end)
         if not cache_enabled:
             chunks.append((year, req_start, req_end))
-        elif cache is not None and cache.has(dataset, parts, year, allow_stale=offline):
+        elif cache is not None and (
+            cache.has(dataset, parts, year, allow_stale=offline)
+            or (
+                dataset == "groundwater"
+                and parts[:1] == ("admin",)
+                and cache.has(dataset, parts, year, allow_stale=True)
+                and not cache.groundwater_admin_current(parts, year)
+            )
+        ):
             chunks.append((year, cal_start, cal_end))
         elif (req_end - req_start).days <= 62:
             for month in range(req_start.month, req_end.month + 1):
@@ -447,6 +457,65 @@ def _date_chunks(
         else:
             chunks.append((year, cal_start, cal_end))
     return chunks
+
+
+def _groundwater_day(row: dict[str, Any]) -> str:
+    value = row.get("dataTime")
+    if isinstance(value, str) and len(value) >= 10 and value[4] == "-" and value[7] == "-":
+        return value[:10]
+    timestamp = pd.to_datetime(value, errors="coerce")
+    return "" if pd.isna(timestamp) else timestamp.date().isoformat()
+
+
+def _groundwater_observation_key(row: dict[str, Any]) -> tuple[Any, ...]:
+    return row.get("stationCode"), row.get("dataTime"), row.get("agencyName"), row.get("datatypeCode")
+
+
+def _fetch_groundwater_range(
+    client: WrisClient,
+    path: str,
+    params: dict[str, Any],
+    sizes: list[int],
+) -> list[dict[str, Any]]:
+    first, last = params["startdate"], params["enddate"]
+    for index, size in enumerate(sizes):
+        try:
+            rows = client.post_dataset(path, dict(params, download="false", page="0", size=str(size)))
+        except ApiError as exc:
+            if isinstance(exc.__cause__, requests.exceptions.ConnectionError) or index + 1 == len(sizes):
+                raise
+            notice(f"Retrying with {sizes[index + 1]:,} rows per page")
+            continue
+        if len(rows) < size:
+            return [row for row in rows if first <= _groundwater_day(row) <= last]
+        start, end = date.fromisoformat(first), date.fromisoformat(last)
+        if start >= end:
+            raise ApiError(
+                f"Groundwater response for {first} reached the {size:,}-row page limit. "
+                "Cannot verify completeness for a single day. Increase page_size or narrow the query."
+            )
+        expected = {
+            _groundwater_observation_key(row)
+            for row in rows
+            if first <= _groundwater_day(row) <= last
+        }
+        del rows
+        middle = start + timedelta(days=(end - start).days // 2)
+        following = middle + timedelta(days=1)
+        notice(f"Full page | Splitting {first} to {last} at {following}")
+        left = _fetch_groundwater_range(client, path, dict(params, enddate=middle.isoformat()), sizes[index:])
+        right = _fetch_groundwater_range(client, path, dict(params, startdate=following.isoformat()), sizes[index:])
+        for child in (left, right):
+            for row in child:
+                expected.discard(_groundwater_observation_key(row))
+        if expected:
+            raise ApiError(
+                f"Groundwater responses for {first} to {last} lost {len(expected):,} "
+                "previously observed records after splitting. Data may have changed. "
+                "Retry the query to avoid incomplete results."
+            )
+        return left + right
+    raise ValueError("A page size is required")
 
 
 def _paginate_dataset(
@@ -460,6 +529,13 @@ def _paginate_dataset(
         for step in (10000, 1000):
             if step < page_size and step not in sizes:
                 sizes.append(step)
+
+    if (
+        path == get_dataset("groundwater").admin_path
+        and base_params.get("startdate")
+        and base_params.get("enddate")
+    ):
+        return _fetch_groundwater_range(client, path, base_params, sizes)
 
     for idx, current_size in enumerate(sizes):
         try:
@@ -478,9 +554,12 @@ def _paginate_dataset(
                     break
                 page += 1
             return all_rows
-        except ApiError:
+        except ApiError as exc:
+            if isinstance(exc.__cause__, requests.exceptions.ConnectionError):
+                raise
             if idx == len(sizes) - 1:
                 raise
+            notice(f"Retrying with {sizes[idx + 1]:,} rows per page")
     return []
 
 
@@ -1104,6 +1183,7 @@ def fetch(
     )
 
     collected_chunks: list[pd.DataFrame] = []
+    report = None
     chunks_total = 0
     chunks_cached = 0
     chunks_fetched = 0
@@ -1315,13 +1395,36 @@ def fetch(
                             )
 
                 chunks_total = sum(len(target_chunks) for _, _, _, _, target_chunks in admin_plan)
-                with ProgressBar(total=chunks_total, label=spec.name, enabled=show_progress) as bar:
+                groundwater_admin = isinstance(adapter, GroundwaterAdapter)
+                legacy_periods: list[str] = []
+                refresh_announced = False
+                if show_progress and groundwater_admin:
+                    report = GroundwaterProgress(admin_plan, start_ts, end_ts, offline)
+                with report or ProgressBar(total=chunks_total, label=spec.name, enabled=show_progress) as bar:
                     for state_name, district_name, agency_name, cache_parts, target_chunks in admin_plan:
                         for period, c_start, c_end in target_chunks:
+                            if report:
+                                report.begin(period, district_name, agency_name)
+                            cached = chunk_cache is not None and chunk_cache.has(
+                                spec.name, cache_parts, period, allow_stale=offline
+                            )
                             if (
-                                chunk_cache is not None
-                                and chunk_cache.has(spec.name, cache_parts, period, allow_stale=offline)
+                                groundwater_admin
+                                and chunk_cache is not None
+                                and (cached or (
+                                    report and not offline and not refresh_announced
+                                    and chunk_cache.chunk_path(spec.name, cache_parts, period).is_file()
+                                ))
+                                and not chunk_cache.groundwater_admin_current(cache_parts, period)
                             ):
+                                if offline:
+                                    legacy_periods.append(f"{district_name}/{agency_name} {period}")
+                                else:
+                                    if report and not refresh_announced:
+                                        report.status("Refreshing older downloads that may be missing readings")
+                                        refresh_announced = True
+                                    cached = False
+                            if cached:
                                 cached_df = chunk_cache.read(spec.name, cache_parts, period)
                                 raw_chunk = cached_df if cached_df is not None else adapter.empty_frame()
                                 chunks_cached += 1
@@ -1352,7 +1455,10 @@ def fetch(
                                     **cache_norm_options,
                                 )
                                 if chunk_cache is not None:
-                                    chunk_cache.write(spec.name, cache_parts, period, raw_chunk)
+                                    chunk_cache.write(
+                                        spec.name, cache_parts, period, raw_chunk,
+                                        groundwater_date_split=groundwater_admin,
+                                    )
                                 chunks_fetched += 1
                             filtered = _apply_chunk_filters(
                                 raw_chunk,
@@ -1380,6 +1486,17 @@ def fetch(
                                 detail=f"{district_name}/{agency_name} {period}",
                                 rows=total_rows,
                             )
+
+                if legacy_periods:
+                    examples = ", ".join(legacy_periods[:3])
+                    extra = f" and {len(legacy_periods) - 3} more" if len(legacy_periods) > 3 else ""
+                    count = f" ({len(legacy_periods)} downloads)" if len(legacy_periods) > 1 else ""
+                    warnings.warn(
+                        f"Older downloads may be missing groundwater readings for {examples}{extra}{count}. "
+                        "Run again with offline=False to refresh.",
+                        UserWarning,
+                        stacklevel=2,
+                    )
 
             else:
                 if spec.basin_path is None:
@@ -1532,6 +1649,8 @@ def fetch(
     if catalog_stations_matched is not None:
         attrs["catalog_stations_matched"] = catalog_stations_matched
     result.attrs = attrs
+    if report:
+        report.finish(result, chunks_cached)
     return result
 
 

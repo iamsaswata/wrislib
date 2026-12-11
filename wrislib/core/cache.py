@@ -13,12 +13,16 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from ..config import resolve_cache_dir
+from ..exceptions import DataNotAvailableError
 
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 _PERIOD_YEAR_RE = re.compile(r"^(\d{4})$")
 _PERIOD_MONTH_RE = re.compile(r"^(\d{4})-(\d{2})$")
 _MANIFEST_NAME = "manifest.json"
 _MANIFEST_VERSION = 1
+_GW_METHOD_KEY = b"wrislib.groundwater.pagination"
+_GW_METHOD = "date-split-v1"
+_GW_KEYS = ["station_code", "datetime", "agency", "datatype_code"]
 
 
 def _parse_period(period: int | str) -> tuple[str, int, int | None]:
@@ -177,16 +181,73 @@ class ChunkCache:
             return pd.DataFrame()
         return None
 
+    def groundwater_admin_current(self, parts: tuple[str, ...], period: int | str) -> bool:
+        path = self.chunk_path("groundwater", parts, period)
+        if not path.is_file():
+            return False
+        metadata = pq.read_metadata(path).metadata or {}
+        return metadata.get(_GW_METHOD_KEY) == _GW_METHOD.encode()
+
+    def _check_groundwater_refresh(self, path: Path, frame: pd.DataFrame) -> None:
+        if not path.is_file():
+            return
+        metadata = pq.read_metadata(path)
+        if not metadata.num_rows:
+            return
+        if not frame.empty and (metadata.metadata or {}).get(_GW_METHOD_KEY) == _GW_METHOD.encode():
+            return
+        if frame.empty:
+            problem = "returned no observations"
+        elif not set(_GW_KEYS).issubset(metadata.schema.names) or not set(_GW_KEYS).issubset(frame):
+            problem = "could not verify previous observation keys"
+        else:
+            previous = pd.read_parquet(path, columns=_GW_KEYS)
+            old_keys = pd.MultiIndex.from_frame(previous)
+            new_keys = pd.MultiIndex.from_frame(frame[_GW_KEYS])
+            missing = old_keys.difference(new_keys, sort=False)
+            if not len(missing):
+                return
+            problem = f"omitted {len(missing):,} previously cached observation keys"
+        raise DataNotAvailableError(
+            f"Groundwater refresh for {self._key_for(path)} {problem}. "
+            "The original cache is unchanged. Retry later, use offline=True for the old data, "
+            "or inspect the new response with cache=False or a different cache_dir."
+        )
+
+    def _write_groundwater_admin(
+        self, path: Path, df: pd.DataFrame, manifest: dict[str, Any], entry: dict[str, Any]
+    ) -> None:
+        self._check_groundwater_refresh(path, df)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        staging = path.with_suffix(f".{uuid.uuid4().hex}.tmp")
+        key = self._key_for(path)
+        entry["pagination"] = _GW_METHOD
+        updated = {**manifest, "entries": {**manifest["entries"], key: entry}}
+        table = pa.Table.from_pandas(df, preserve_index=False)
+        metadata = dict(table.schema.metadata or {})
+        metadata[_GW_METHOD_KEY] = _GW_METHOD.encode()
+        try:
+            pq.write_table(table.replace_schema_metadata(metadata), staging)
+            self._save_manifest(updated)
+            try:
+                os.replace(staging, path)
+            except OSError:
+                self._save_manifest(manifest)
+                raise
+        finally:
+            staging.unlink(missing_ok=True)
+
     def write(
         self,
         dataset: str,
         parts: tuple[str, ...],
         period: int | str,
         df: pd.DataFrame,
+        *,
+        groundwater_date_split: bool = False,
     ) -> Path:
         label, year, month = _parse_period(period)
         path = self.chunk_path(dataset, parts, period)
-        _atomic_write_parquet(path, df)
         key = self._key_for(path)
         manifest = self._load_manifest()
         entry: dict[str, Any] = {
@@ -199,6 +260,12 @@ class ChunkCache:
         }
         if month is not None:
             entry["month"] = month
+        if groundwater_date_split:
+            if dataset != "groundwater" or parts[:1] != ("admin",):
+                raise ValueError("Date-split provenance requires administrative groundwater data.")
+            self._write_groundwater_admin(path, df, manifest, entry)
+            return path
+        _atomic_write_parquet(path, df)
         manifest["entries"][key] = entry
         self._save_manifest(manifest)
         return path

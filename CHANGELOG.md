@@ -4,6 +4,17 @@ All notable changes to `wrislib` are documented in this file.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-11
+
+### Fixed
+- Large groundwater downloads could silently miss observations when India-WRIS returned overlapping pages. Full responses now trigger smaller date ranges. If the smaller requests lose previously seen observations, the download stops before saving that period.
+- Older groundwater downloads for districts may be incomplete. Run your original query online to refresh those cached periods, then export a new copy if you saved a file. Offline queries still work and warn about older downloads. A failed refresh leaves the previous file available.
+- Connection failures no longer trigger additional attempts with smaller page sizes.
+
+### Changed
+- Groundwater downloads by district now show the requested area, agency, waiting and retry messages, observed dates, years with readings, station count and flagged rows. Use `progress=False` to hide progress.
+- Getting Started follows one Nagpur groundwater request from installation to a CSV you can open in a spreadsheet.
+
 ## [0.2.0] - 2026-12-11
 
 ### Changed

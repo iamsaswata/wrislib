@@ -1,212 +1,67 @@
 # Getting Started
 
 <p class="page-lead">
-Install <code>wrislib</code> and walk through the core workflow: discovering locations, fetching observations, filtering by quality flags, and exporting results.
+Save Central Ground Water Board (CGWB) well observations for Nagpur district, Maharashtra, from 2010 through 2024 as a CSV file you can open in a spreadsheet.
 </p>
 
-## Installation
+## Install wrislib
 
-Requires **Python 3.10+**.
+Use Python 3.10 or later. In a terminal, run this command once.
 
-=== "pip"
+```bash
+python -m pip install wrislib
+```
 
-    ```bash
-    pip install wrislib
-    ```
+In a Jupyter notebook, you can instead run `%pip install wrislib` in a cell.
 
-=== "conda-forge"
+## Download the observations
 
-    ```bash
-    conda install -c conda-forge wrislib
-    ```
+You need an internet connection and an Indian IP address to download observations from India-WRIS. If you are outside India, see [Connection help](#connection-help) first.
 
-Install optional `geopandas` if you want to convert tables to spatial point layers with `wris.to_geodataframe()`.
-
-## Three-Step Workflow
-
-Every dataset follows the same pattern: discover, fetch, then filter and export.
-
-### 1. Discover
-
-Look up valid states, districts, river basins, and monitored reservoirs:
-
-<div class="io-pair" markdown="1">
+Run this block in a notebook cell, an interactive Python session or a Python script.
 
 ```python
 import wrislib as wris
 
-states = wris.locations("groundwater")
-districts = wris.locations("groundwater", state="Maharashtra")
-dams = wris.reservoirs(basin="Krishna")
-states.head(5)
+gw = wris.groundwater(
+    district="Nagpur",
+    agency="CGWB",
+    start=2010,
+    end=2024,
+)
+
+path = wris.export(gw, "nagpur_cgwb_2010_2024.csv")
+print("Saved to", path.resolve())
 ```
 
-<div class="io-output">
-  <div class="io-output-bar">
-    <span class="io-output-badge">DataFrame</span>
-    <span class="io-output-shape">32 rows × 3 columns · showing 5 × 3</span>
-  </div>
-  <div class="df-wrap">
-    <table class="df-table">
-      <thead>
-        <tr>
-          <th></th>
-          <th>state</th>
-          <th>state_code</th>
-          <th class="num">district_count</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>0</td>
-          <td>Andaman &amp; Nicobar</td>
-          <td>41</td>
-          <td class="num">2</td>
-        </tr>
-        <tr>
-          <td>1</td>
-          <td>Andhra Pradesh</td>
-          <td>01</td>
-          <td class="num">20</td>
-        </tr>
-        <tr>
-          <td>2</td>
-          <td>Arunachal Pradesh</td>
-          <td>02</td>
-          <td class="num">8</td>
-        </tr>
-        <tr>
-          <td>3</td>
-          <td>Assam</td>
-          <td>03</td>
-          <td class="num">28</td>
-        </tr>
-        <tr>
-          <td>4</td>
-          <td>Bihar</td>
-          <td>04</td>
-          <td class="num">41</td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-</div>
+The line beginning with **Saved to** shows the full path to **nagpur_cgwb_2010_2024.csv**. Open that file in Excel or another spreadsheet.
 
-</div>
+## Check the coverage
 
-### 2. Fetch
+On **11 December 2026**, this request returned **25,079 rows** across **108 station codes**. All 15 years had readings. Individual wells may still have gaps, and future downloads can differ.
 
-Retrieve standardized observations for any dataset as a tidy DataFrame—pass a date range for history, or call reservoir functions without dates for recent data:
+| Years | Readings in this download |
+| --- | --- |
+| 2010–2022 | Manual only |
+| 2023 | Manual and automatic |
+| 2024 | Automatic only |
 
-<div class="io-pair" markdown="1">
+A warning about mixed readings means the file includes two measurement schedules. Manual readings are typically quarterly. Automatic sensors can record every six hours. Averaging all rows would give those sensors much more weight. For a trend, compare the same wells, seasons and measurement method across years.
 
-```python
-import wrislib as wris
+## Read the CSV
 
-gw = wris.groundwater(district="Nagpur", start=2023, end=2023)
-krishna = wris.reservoir(basin="Krishna")
-almatti = wris.reservoir_operations("Almatti")
+Each row describes one well at one observation time. The file includes both manual and automatic readings where available. It covers CGWB wells only.
 
-cols = [
-    "reservoir_id", "reservoir_name", "date",
-    "storage_bcm", "storage_pct", "qc_flag",
-]
-krishna[cols].head(5)
-```
+| Column | What to look for |
+| --- | --- |
+| `station_code` | Filter to one well before comparing dates. |
+| `datetime` | Observation date and time in Indian Standard Time. |
+| `depth_m` | Metres below ground. A change from 4 to 6 metres at the same well means the water table fell by 2 metres. |
+| `mode` | `Manual` means a field reading. `Telemetric` means an automatic sensor reading. |
+| `qc_flag` | A code marks a reading for review. A blank means no rule flagged it. |
 
-<div class="io-output">
-  <div class="io-output-bar">
-    <span class="io-output-badge">DataFrame</span>
-    <span class="io-output-shape">31 rows × 21 columns · showing 5 × 6</span>
-  </div>
-  <div class="df-wrap">
-    <table class="df-table">
-      <thead>
-        <tr>
-          <th></th>
-          <th>reservoir_id</th>
-          <th>reservoir_name</th>
-          <th>date</th>
-          <th class="num">storage_bcm</th>
-          <th class="num">storage_pct</th>
-          <th>qc_flag</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>0</td>
-          <td>A00624</td>
-          <td>Pulichintala</td>
-          <td>2026-12-03</td>
-          <td class="num">0.395</td>
-          <td class="num">30.39</td>
-          <td><span class="na">None</span></td>
-        </tr>
-        <tr>
-          <td>1</td>
-          <td>D00557</td>
-          <td>Srisailam</td>
-          <td>2026-12-03</td>
-          <td class="num">1.114</td>
-          <td class="num">18.53</td>
-          <td><span class="na">None</span></td>
-        </tr>
-        <tr>
-          <td>2</td>
-          <td>D00611</td>
-          <td>Priyadarshini Jurala</td>
-          <td>2026-12-03</td>
-          <td class="num">0.048</td>
-          <td class="num">28.57</td>
-          <td><span class="na">None</span></td>
-        </tr>
-        <tr>
-          <td>3</td>
-          <td>D00690</td>
-          <td>Nagarjuna Sagar</td>
-          <td>2026-12-03</td>
-          <td class="num">1.039</td>
-          <td class="num">20.34</td>
-          <td><span class="na">None</span></td>
-        </tr>
-        <tr>
-          <td>4</td>
-          <td>D00978</td>
-          <td>Veer Dam</td>
-          <td>2026-12-03</td>
-          <td class="num">0.113</td>
-          <td class="num">42.52</td>
-          <td><span class="na">None</span></td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-</div>
+Nine rows had the flag `EXCEEDS_WELL_DEPTH`. The reported depth to water exceeded the recorded well depth. Keep the original CSV and [review flagged readings](datasets/groundwater.md#quality-flags) before deciding whether to use them.
 
-</div>
+## Connection help
 
-### 3. Filter, Reshape, Export
-
-Filter to unflagged rows (`qc_flag` is `None`) with `.isna()`, compute seasonal averages or a wide time-series matrix, and write results directly to disk. An unflagged row means no structural rule triggered — not a guarantee of field accuracy — so inspect time series and apply domain-specific outlier checks before analysis:
-
-```python
-import wrislib as wris
-
-gw = wris.groundwater(district="Nagpur", start=2023, end=2023)
-unflagged = gw[gw["qc_flag"].isna()]
-seasonal = wris.seasonal_summary(unflagged, pivot=True)
-monthly = wris.to_wide(unflagged, freq="ME")
-
-wris.export(unflagged, "outputs/nagpur_gw.parquet")
-wris.export(monthly, "outputs/nagpur_monthly.csv")
-```
-
-`wris.export()` writes CSV, Parquet, JSON, or GeoJSON and preserves dates on wide tables. Downloads are cached locally so repeat queries stay fast.
-
-## Next Steps
-
-- [Datasets](datasets/index.md) — detailed guides for Groundwater, Reservoir Storage, and Reservoir Operations.
-- [Explorer](explorer.md) — browse stations visually on a map, select a region, and generate `wrislib` queries or export station lists.
-- [User Guide](user-guide/index.md) — spatial filtering, date conventions, quality flags, and transforms.
-- [Configuration](user-guide/caching-config.md) — local cache management, offline mode, and session settings.
-- [API Reference](reference/api.md) — full signatures and parameter tables for every public function.
+If you see `GeoBlockError` or the download times out, check your connection. Outside India, follow the [Indian proxy setup](user-guide/caching-config.md#proxy-access) and run the Python block again. A district lookup can work even when the observation service is unreachable.

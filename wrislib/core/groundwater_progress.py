@@ -1,0 +1,110 @@
+from __future__ import annotations
+
+import sys
+from contextlib import contextmanager
+from contextvars import ContextVar
+from itertools import groupby
+from threading import Timer
+
+import requests
+
+from ..exceptions import ApiError, DataNotAvailableError, GeoBlockError
+from .progress import ProgressBar
+
+_active = ContextVar("groundwater_progress", default=None)
+WAIT_SECONDS = 8
+
+
+def notice(message):
+    progress = _active.get()
+    if progress:
+        progress.status(message)
+
+
+@contextmanager
+def waiting():
+    progress = _active.get()
+    if not progress:
+        yield
+        return
+    timer = Timer(WAIT_SECONDS, progress.status, ("Still waiting for India-WRIS",))
+    timer.daemon = True
+    timer.start()
+    try:
+        yield
+    finally:
+        timer.cancel()
+        timer.join()
+
+
+def year_ranges(years):
+    spans = []
+    for _, group in groupby(enumerate(years), lambda item: item[1] - item[0]):
+        values = [year for _, year in group]
+        spans.append(str(values[0]) if len(values) == 1 else f"{values[0]}-{values[-1]}")
+    return ", ".join(spans)
+
+
+class GroundwaterProgress(ProgressBar):
+    def __init__(self, plan, start, end, offline):
+        super().__init__(sum(len(item[-1]) for item in plan), width=14)
+        self.period = ""
+        self.offline = offline
+        self.years = range(start.year, end.year + 1)
+        if len(plan) == 1:
+            state, district, agency, *_ = plan[0]
+            context = f"{district}, {state} | {agency}"
+        else:
+            context = f"{len(plan)} district and agency combinations"
+        dates = f"{start.date()} to {end.date()}"
+        self.write(f"Groundwater | {context} | {dates} | {'Offline' if offline else 'India-WRIS'}")
+
+    def write(self, message):
+        print(message, file=self._stream, flush=True)
+
+    def begin(self, period, district, agency):
+        self.period = f"{period} {district}/{agency}"
+        if self._is_tty or self.completed == 0:
+            self.status("Checking cache" if self.offline else "Starting")
+
+    def status(self, message):
+        super().update(self.completed, f"{self.period} | {message}", self.rows)
+
+    def update(self, completed, detail="", rows=0):
+        if self._is_tty or completed == self.total or completed * 4 // self.total > self.completed * 4 // self.total:
+            super().update(completed, f"Processed {self.period}", rows)
+        else:
+            self.completed, self.rows = completed, rows
+
+    def __enter__(self):
+        self.token = _active.set(self)
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        _active.reset(self.token)
+        self.close()
+        if isinstance(exc, DataNotAvailableError) and self.offline:
+            self.write(f"Missing cached data for {self.period}. Run once with offline=False.")
+        elif isinstance(exc, GeoBlockError) or isinstance(getattr(exc, "__cause__", None), requests.exceptions.ConnectionError):
+            self.write(f"Stopped at {self.period} | {self.completed}/{self.total} periods processed.")
+        elif isinstance(exc, ApiError):
+            self.write(f"India-WRIS request failed for {self.period}. See the error for details.")
+
+    def finish(self, frame, cached):
+        present = set(frame["datetime"].dt.year.dropna())
+        missing = [year for year in self.years if year not in present]
+        stations = frame["station_code"].nunique()
+        flags = frame["qc_flag"].fillna("").ne("").sum()
+        coverage = len(self.years) - len(missing)
+        obs_label = "observation" if len(frame) == 1 else "observations"
+        station_label = "station" if stations == 1 else "stations"
+        self.write(
+            f"Done | {len(frame):,} {obs_label} | {stations:,} {station_label} | "
+            f"{flags:,} flagged | {cached}/{self.total} cached"
+        )
+        gaps = f" | No observations in {year_ranges(missing)}" if missing else ""
+        observed = frame["datetime"].dropna()
+        dates = ""
+        if not observed.empty:
+            dates = f" | Observed {observed.min().date()} to {observed.max().date()}"
+        self.write(f"Query coverage (years with observations) {coverage}/{len(self.years)}{dates}{gaps}")

@@ -13,6 +13,7 @@ from urllib3.exceptions import InsecureRequestWarning
 
 from ..config import WrisConfig, get_config, resolve_proxy
 from ..exceptions import ApiError, GeoBlockError
+from .groundwater_progress import notice, waiting
 
 RETRY_DELAYS: tuple[float, ...] = (1.5, 4.0, 10.0)
 
@@ -178,9 +179,8 @@ class WrisClient:
     def _geoblock_message(self, path: str) -> str:
         return (
             f"Connection to {self._base_url}{path} timed out without a proxy. "
-            "India-WRIS geo-blocks non-Indian IP addresses by dropping TCP packets. "
-            "Configure an Indian proxy via wris.configure(proxy='socks5://host:port') "
-            "or set the WRIS_PROXY environment variable."
+            "Check your connection. If India-WRIS geo-blocks non-Indian IP addresses, "
+            "an Indian proxy configured via WRIS_PROXY may help."
         )
 
     def _post_raw_json_with_status(
@@ -196,19 +196,27 @@ class WrisClient:
         for attempt in range(max_attempts):
             self._limiter.acquire()
             try:
-                response = self._session.post(
-                    url,
-                    params=params,
-                    json=json_body,
-                    timeout=self._config.timeout,
-                    verify=self._config.verify_ssl,
-                )
+                with waiting():
+                    response = self._session.post(
+                        url,
+                        params=params,
+                        json=json_body,
+                        timeout=self._config.timeout,
+                        verify=self._config.verify_ssl,
+                    )
             except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
                 if attempt < self._config.max_retries:
-                    self._sleep(self._backoff_delay(attempt))
+                    delay = self._backoff_delay(attempt)
+                    notice(f"{type(exc).__name__} | Attempt {attempt + 2}/{max_attempts} in {delay:g}s")
+                    self._sleep(delay)
                     continue
                 if self._should_raise_geoblock(exc):
                     raise GeoBlockError(self._geoblock_message(path)) from exc
+                if isinstance(exc, requests.exceptions.ConnectionError):
+                    raise ApiError(
+                        f"Could not connect to {self._base_url} ({type(exc).__name__}). "
+                        "Check your network and proxy settings, then retry."
+                    ) from exc
                 raise ApiError(f"Network error requesting {path}: {exc}", status_code=None) from exc
             if response.status_code >= 500:
                 message = _extract_http_error_message(response)
@@ -217,7 +225,9 @@ class WrisClient:
                     if any(marker.lower() in haystack for marker in empty_on_500_markers):
                         return [], response.status_code
                 if attempt < self._config.max_retries:
-                    self._sleep(self._backoff_delay(attempt))
+                    delay = self._backoff_delay(attempt)
+                    notice(f"HTTP {response.status_code} | Attempt {attempt + 2}/{max_attempts} in {delay:g}s")
+                    self._sleep(delay)
                     continue
                 raise ApiError(message, status_code=response.status_code)
             if response.status_code >= 400:

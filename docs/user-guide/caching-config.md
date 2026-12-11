@@ -20,6 +20,8 @@ cfg = wris.get_config()
 wris.reset_config()
 ```
 
+Set `progress=False` to hide download updates and the final summary. Warnings and errors still appear.
+
 Passing an option directly to a fetch function overrides `wris.configure()` for that call only, and `wris.configure()` overrides environment variables.
 
 | Environment Variable | Equivalent Option | Purpose |
@@ -31,7 +33,9 @@ See [`wris.configure()`](../reference/api.md#wrisconfigure) for all available op
 
 ## Local Cache
 
-Caching is enabled by default (`cache=True`). Downloaded data is cached locally so repeated queries return without re-downloading. Past months and years stay cached permanently; current-period data refreshes automatically (hourly for reservoir operations, daily for groundwater and reservoir storage).
+Caching is enabled by default (`cache=True`). Downloaded data is cached locally so repeated queries return without re-downloading. Past months and years normally stay cached. Current data refreshes hourly for reservoir operations and daily for groundwater and reservoir storage.
+
+Some groundwater downloads from earlier versions may be missing readings. Starting with 0.2.1, online queries automatically refresh affected files as needed. With `offline=True`, wrislib uses the older files and warns you. Run the same query with `offline=False` when connected to refresh them. You can keep the rest of your cache.
 
 Default cache locations:
 
