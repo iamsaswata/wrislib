@@ -454,6 +454,8 @@ select {
 
 .popup-card {
   padding: 12px 13px;
+  max-height: calc(100vh - 144px);
+  overflow-y: auto;
 }
 
 .popup-title {

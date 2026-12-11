@@ -12,7 +12,7 @@ For dataset guides and applied workflows, see [Groundwater](../datasets/groundwa
 
 <p class="schema-group-title">Data Retrieval</p>
 
-| Symbol | Summary |
+| Name | Summary |
 | --- | --- |
 | [`wris.groundwater()`](#wrisgroundwater) | Standardized groundwater depth below ground from India-WRIS |
 | [`wris.reservoir()`](#wrisreservoir) | Multi-decade weekly and historical daily reservoir live storage |
@@ -21,7 +21,7 @@ For dataset guides and applied workflows, see [Groundwater](../datasets/groundwa
 
 <p class="schema-group-title">Discovery and Spatial Filtering</p>
 
-| Symbol | Summary |
+| Name | Summary |
 | --- | --- |
 | [`wris.locations()`](#wrislocations) | Offline lookup of states, districts, basins, sub-basins, and rivers |
 | [`wris.reservoirs()`](#wrisreservoirs) | Offline search across the 178 CWC storage and 145 FFS operational catalogs |
@@ -32,7 +32,7 @@ For dataset guides and applied workflows, see [Groundwater](../datasets/groundwa
 
 <p class="schema-group-title">Transforms and Export</p>
 
-| Symbol | Summary |
+| Name | Summary |
 | --- | --- |
 | [`wris.to_wide()`](#wristo_wide) | Pivot observations into a date-by-station wide matrix |
 | [`wris.seasonal_summary()`](#wrisseasonal_summary) | Aggregate observations across the four IMD hydrological seasons |
@@ -41,7 +41,7 @@ For dataset guides and applied workflows, see [Groundwater](../datasets/groundwa
 
 <p class="schema-group-title">Configuration and Cache</p>
 
-| Symbol | Summary |
+| Name | Summary |
 | --- | --- |
 | [`wris.configure()`](#wrisconfigure) | Update global session settings (`proxy`, `cache_dir`, `timeout`, etc.) |
 | [`wris.get_config()`](#wrisget_config-and-wrisreset_config) / [`wris.reset_config()`](#wrisget_config-and-wrisreset_config) | Inspect or reset active session configuration |
@@ -49,7 +49,7 @@ For dataset guides and applied workflows, see [Groundwater](../datasets/groundwa
 
 <p class="schema-group-title">Clients and Exceptions</p>
 
-| Symbol | Summary |
+| Name | Summary |
 | --- | --- |
 | [`WrisClient`](#wrisclient) / [`FfsClient`](#ffsclient) | Reusable rate-limited HTTP clients for batch queries |
 | [`Exceptions`](#exceptions) | `WrisError` hierarchy (`LocationNotFoundError`, `DataNotAvailableError`, `GeoBlockError`, etc.) |

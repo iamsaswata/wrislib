@@ -1294,6 +1294,7 @@ window.WrisExplorer = (function () {
       this._syncSelectedSource();
       if (this.activeIdx === idx && this.popup.isOpen()) {
         this.popup.setHTML(this.renderPopupHtml(idx));
+        this._ensurePopupInView();
       }
       this._emit("selection");
     }
@@ -1536,6 +1537,35 @@ window.WrisExplorer = (function () {
       this._emit("selection");
     }
 
+    _ensurePopupInView() {
+      requestAnimationFrame(() => {
+        if (!this.popup || !this.popup.isOpen()) return;
+        const popupEl = this.popup.getElement();
+        if (!popupEl || !this.mapEl) return;
+        const mapRect = this.mapEl.getBoundingClientRect();
+        const popRect = popupEl.getBoundingClientRect();
+        const padTop = 64;
+        const padBottom = this.selectedCount > 0 ? 80 : 28;
+        const padLeft = 64;
+        const padRight = 24;
+        let dx = 0;
+        let dy = 0;
+        if (popRect.bottom > mapRect.bottom - padBottom) {
+          dy = popRect.bottom - (mapRect.bottom - padBottom);
+        } else if (popRect.top < mapRect.top + padTop) {
+          dy = popRect.top - (mapRect.top + padTop);
+        }
+        if (popRect.right > mapRect.right - padRight) {
+          dx = popRect.right - (mapRect.right - padRight);
+        } else if (popRect.left < mapRect.left + padLeft) {
+          dx = popRect.left - (mapRect.left + padLeft);
+        }
+        if (dx !== 0 || dy !== 0) {
+          this.map.panBy([dx, dy], { duration: 240 });
+        }
+      });
+    }
+
     _openStationPopup(idx) {
       this.activeIdx = idx;
       this._syncSelectedSource();
@@ -1543,6 +1573,7 @@ window.WrisExplorer = (function () {
         .setLngLat([this.store.lon[idx], this.store.lat[idx]])
         .setHTML(this.renderPopupHtml(idx))
         .addTo(this.map);
+      this._ensurePopupInView();
       this._emit("inspect");
     }
 
