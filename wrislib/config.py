@@ -32,7 +32,7 @@ class WrisConfig:
     bulletin_url: str | None = None
     catalog_url: str | None = None
     timeout: float = 30.0
-    verify_ssl: bool = False
+    verify_ssl: bool | str | Path = True
     rate_limit: float = 2.5
     max_retries: int = 3
     page_size: int = 50000
@@ -44,6 +44,14 @@ _CONFIG: WrisConfig = WrisConfig()
 
 def get_config() -> WrisConfig:
     return _CONFIG
+
+
+def _tls_setting(value: Any) -> bool | str:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (str, Path)) and str(value).strip():
+        return str(value)
+    raise ValueError("verify_ssl must be a boolean or a path to a CA bundle")
 
 
 def configure(
@@ -88,7 +96,7 @@ def configure(
             raise ValueError("timeout must be positive")
         _CONFIG.timeout = timeout_val
     if verify_ssl is not _UNSET:
-        _CONFIG.verify_ssl = bool(verify_ssl)
+        _CONFIG.verify_ssl = _tls_setting(verify_ssl)
     if rate_limit is not _UNSET:
         rate_val = float(rate_limit)
         if rate_val < 0:

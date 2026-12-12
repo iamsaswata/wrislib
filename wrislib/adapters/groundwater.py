@@ -391,6 +391,27 @@ def _compute_flatline_mask(df: pd.DataFrame) -> pd.Series:
     return flatline
 
 
+def _rounded_well_depth_limit(depth: pd.Series, well_depth: pd.Series) -> pd.Series:
+    limit = well_depth + _WELL_DEPTH_TOLERANCE_M
+    projected = limit.astype("float32").astype("float64")
+    return well_depth.gt(0) & projected.gt(limit) & depth.abs().eq(projected)
+
+
+def repair_cached_well_depth_flags(frame: pd.DataFrame) -> pd.DataFrame:
+    rounded = _rounded_well_depth_limit(frame["depth_m"], frame["well_depth_m"])
+    if not rounded.any():
+        return frame
+    flags = frame.loc[rounded, "qc_flag"].fillna("")
+    affected = flags[flags.str.contains("EXCEEDS_WELL_DEPTH", regex=False)]
+    if affected.empty:
+        return frame
+    repaired = frame.copy()
+    repaired.loc[affected.index, "qc_flag"] = affected.map(
+        lambda value: ",".join(flag for flag in value.split(",") if flag != "EXCEEDS_WELL_DEPTH") or None
+    )
+    return repaired
+
+
 def _compute_qc_flags(
     df: pd.DataFrame,
     invalid_coords_mask: pd.Series | None = None,
@@ -413,6 +434,7 @@ def _compute_qc_flags(
         & well_depth.notna()
         & (well_depth > 0.0)
         & (depth.abs() > (well_depth + _WELL_DEPTH_TOLERANCE_M))
+        & ~_rounded_well_depth_limit(depth, well_depth)
     )
     extreme_mask = valid_depth_mask & (depth.abs() > _EXTREME_DEPTH_LIMIT_M)
     flatline_mask = ~non_depth_mask & ~sentinel_mask & _compute_flatline_mask(df)

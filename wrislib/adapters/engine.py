@@ -39,6 +39,7 @@ from .base import BaseAdapter, clip_date_range
 from .groundwater import (
     GROUNDWATER_COLUMNS,
     GroundwaterAdapter,
+    repair_cached_well_depth_flags,
     _DEDUP_KEYS as _GW_DEDUP_KEYS,
     _SORT_KEYS as _GW_SORT_KEYS,
     _compute_depth as _gw_compute_depth,
@@ -814,6 +815,8 @@ def _apply_groundwater_read_filters(
         work["depth_m"] = _gw_compute_depth(work, normalize_sign=False)
         work = work.sort_values(_GW_SORT_KEYS, kind="mergesort").reset_index(drop=True)
         work["qc_flag"] = _gw_compute_qc_flags(work)
+    else:
+        work = repair_cached_well_depth_flags(work)
     return work[GROUNDWATER_COLUMNS].reset_index(drop=True)
 
 

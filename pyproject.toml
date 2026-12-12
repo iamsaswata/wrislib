@@ -71,7 +71,7 @@ version = { attr = "wrislib.version.__version__" }
 include = ["wrislib*"]
 
 [tool.setuptools.package-data]
-wrislib = ["data/*.json"]
+wrislib = ["data/*.json", "data/sectigo-dv-r36.pem", "data/SECTIGO.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

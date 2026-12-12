@@ -4,6 +4,12 @@ All notable changes to `wrislib` are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- India-WRIS and CWC FFS downloads now verify HTTPS certificates by default. If your network uses a private certificate authority, you can pass a CA bundle path to `wris.configure(verify_ssl=...)`.
+
+### Fixed
+- Groundwater readings exactly at the well-depth tolerance could trigger `EXCEEDS_WELL_DEPTH` when India-WRIS stored them at lower precision. Fresh and cached results now handle this boundary consistently. The measurements stay unchanged.
+
 ## [0.2.1] - 2026-12-11
 
 ### Fixed

@@ -14,15 +14,13 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import requests
-import urllib3
-from urllib3.exceptions import InsecureRequestWarning
 
 from ..adapters.base import clip_date_range
 from ..adapters.engine import (
     _parse_date,
     _validate_out_path,
 )
-from ..config import WrisConfig, get_config
+from ..config import WrisConfig, get_config, _tls_setting
 from ..core.basins import get_basin_registry
 from ..core.cache import ChunkCache
 from ..core.client import (
@@ -781,8 +779,6 @@ class FfsClient:
         self._session: requests.Session = (
             session if session is not None else requests.Session()
         )
-        if not self._config.verify_ssl:
-            urllib3.disable_warnings(InsecureRequestWarning)
         self._configure_session_headers()
         proxies = _resolve_client_proxies(self._config, proxy)
         if proxies:
@@ -840,8 +836,10 @@ class FfsClient:
                     url,
                     params=params,
                     timeout=self._config.timeout,
-                    verify=self._config.verify_ssl,
+                    verify=_tls_setting(self._config.verify_ssl),
                 )
+            except requests.exceptions.SSLError as exc:
+                raise ApiError(f"TLS verification or handshake failed for {self._base_url}.") from exc
             except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
                 if attempt < self._config.max_retries:
                     self._sleep(self._backoff_delay(attempt))

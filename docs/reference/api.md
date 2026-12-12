@@ -644,7 +644,7 @@ wris.configure(
     bulletin_url: str | None = ...,
     catalog_url: str | None = ...,
     timeout: float = ...,
-    verify_ssl: bool = ...,
+    verify_ssl: bool | str | Path = ...,
     rate_limit: float = ...,
     max_retries: int = ...,
     page_size: int = ...,
@@ -660,7 +660,7 @@ wris.configure(
 | `bulletin_url` | `None` *(uses unified `data-latest` release archive)* | `WRIS_BULLETIN_URL` | Custom URL or local path for `cwc_weekly_bulletins.parquet`. |
 | `catalog_url` | `None` *(uses unified `data-latest` release archive)* | `WRIS_CATALOG_URL` | Custom URL or local path for `station_catalog.parquet`. |
 | `timeout` | `30.0` | — | HTTP request timeout in seconds (must be `> 0`). |
-| `verify_ssl` | `False` | — | TLS certificate verification flag (`False` by default due to upstream India-WRIS certificate chain issues). |
+| `verify_ssl` | `True` | — | Verify India-WRIS and CWC FFS certificates. Accepts a [CA bundle path](../user-guide/caching-config.md#certificate-errors). Setting this to `False` disables verification. |
 | `rate_limit` | `2.5` | — | Maximum HTTP requests per second (`>= 0`; `0` disables throttling). |
 | `max_retries` | `3` | — | Retry attempts on network/5xx errors (`>= 0`). |
 | `page_size` | `50000` | — | India-WRIS dataset pagination size (`>= 1`), with automatic step-down fallback (`50000` → `10000` → `1000`) on upstream API errors. |

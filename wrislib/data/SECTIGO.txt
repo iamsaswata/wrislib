@@ -1,0 +1,12 @@
+Sectigo Public Server Authentication CA DV R36
+
+The file sectigo-dv-r36.pem contains the complete intermediate certificate,
+owned by Sectigo. Section 9.17.3 of the Sectigo TLS Certificate Policy and
+Certification Practice Statement v6.3.0 permits distribution in full. The
+wrislib MIT license does not apply to this certificate.
+
+https://www.sectigo.com/uploads/legal/TLS-Combined-CP-CPS-v6.3.0.pdf#page=109
+https://www.sectigo.com/knowledge-base/detail/Access-New-Sectigo-Certificate-Chain
+
+SHA-256 of the DER certificate
+8c54c334b66ba4e426772af4a3f9136c19a1aec729fdb28c535c07a5a4ef22e0

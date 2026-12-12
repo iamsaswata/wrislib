@@ -826,7 +826,7 @@ Missing-data placeholders become `NaN` in `depth_m` (preserving `raw_value`), `(
 | <span class="flag-pill flag-warn">MISSING_VALUE</span> | Missing or unreadable reading | Preserved as `NaN` |
 | <span class="flag-pill flag-warn">INVALID_COORDS</span> | Coordinates are `(0, 0)`, outside India (`6–38°N`, `68–98°E`), or outside the reported state's bounding box | `(0, 0)` set to `NaN`; `depth_m` preserved |
 | <span class="flag-pill flag-warn">NEGATIVE_DEPTH</span> | `depth_m < 0` (manual artesian readings even with `normalize_sign=True`, or telemetric readings when `normalize_sign=False`) | Flag only |
-| <span class="flag-pill flag-warn">EXCEEDS_WELL_DEPTH</span> | `abs(depth_m) > well_depth_m + 0.5 m` (where `well_depth_m > 0`) | Flag only |
+| <span class="flag-pill flag-warn">EXCEEDS_WELL_DEPTH</span> | The absolute depth exceeds a positive well depth by more than 0.5 m. A single-precision copy of the threshold counts as equal. | Flag only |
 | <span class="flag-pill flag-err">EXTREME_DEPTH</span> | `abs(depth_m) > 500 m` | Flag only |
 | <span class="flag-pill flag-warn">FLATLINE</span> | 28 or more consecutive identical telemetric readings (~7 days at 6-hourly) | Flag only |
 

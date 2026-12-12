@@ -3,17 +3,17 @@ from __future__ import annotations
 import os
 import threading
 import time
+from pathlib import Path
 from collections.abc import Callable
 from types import TracebackType
 from typing import Any
 
 import requests
-import urllib3
-from urllib3.exceptions import InsecureRequestWarning
 
-from ..config import WrisConfig, get_config, resolve_proxy
+from ..config import WrisConfig, _tls_setting, get_config, resolve_proxy
 from ..exceptions import ApiError, GeoBlockError
 from .groundwater_progress import notice, waiting
+from .tls import mount_wris_tls
 
 RETRY_DELAYS: tuple[float, ...] = (1.5, 4.0, 10.0)
 
@@ -140,8 +140,8 @@ class WrisClient:
         )
         self._owns_session: bool = session is None
         self._session: requests.Session = session if session is not None else requests.Session()
-        if not self._config.verify_ssl:
-            urllib3.disable_warnings(InsecureRequestWarning)
+        if self._owns_session:
+            mount_wris_tls(self._session, self._base_url)
         self._configure_session_headers()
         proxies = _resolve_client_proxies(self._config, proxy)
         if proxies:
@@ -192,6 +192,9 @@ class WrisClient:
         empty_on_500_markers: tuple[str, ...] = (),
     ) -> tuple[Any, int]:
         url = f"{self._base_url}/{path.lstrip('/')}"
+        verify = _tls_setting(self._config.verify_ssl)
+        if verify is True and isinstance(getattr(self._session, "verify", None), (str, Path)):
+            verify = _tls_setting(self._session.verify)
         max_attempts = self._config.max_retries + 1
         for attempt in range(max_attempts):
             self._limiter.acquire()
@@ -202,8 +205,13 @@ class WrisClient:
                         params=params,
                         json=json_body,
                         timeout=self._config.timeout,
-                        verify=self._config.verify_ssl,
+                        verify=verify,
                     )
+            except requests.exceptions.SSLError as exc:
+                raise ApiError(
+                    f"TLS verification or handshake failed for {self._base_url}. "
+                    "Check the server certificate chain and your configured CA bundle."
+                ) from exc
             except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
                 if attempt < self._config.max_retries:
                     delay = self._backoff_delay(attempt)

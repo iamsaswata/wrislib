@@ -31,6 +31,22 @@ Passing an option directly to a fetch function overrides `wris.configure()` for 
 
 See [`wris.configure()`](../reference/api.md#wrisconfigure) for all available options, defaults, and environment variables.
 
+## Certificate errors
+
+The development version checks HTTPS certificates by default for India-WRIS and CWC FFS. Version 0.2.1 disabled these checks by default.
+
+If you see a certificate error, check your computer's date and time. If you use a university or office network, ask your network administrator whether you need a CA bundle. This file lists the certificate authorities your network trusts.
+
+If you receive a bundle, replace the example path with its location and run this before your download.
+
+```python
+import wrislib as wris
+
+wris.configure(verify_ssl="/path/to/network-ca-bundle.pem")
+```
+
+Use a complete bundle that includes the certificates required by your network. To return to the default verification settings, run `wris.configure(verify_ssl=True)`.
+
 ## Local Cache
 
 Caching is enabled by default (`cache=True`). Downloaded data is cached locally so repeated queries return without re-downloading. Past months and years normally stay cached. Current data refreshes hourly for reservoir operations and daily for groundwater and reservoir storage.
