@@ -433,10 +433,12 @@ India-WRIS combines two distinct groundwater monitoring networks under each agen
 
 | Parameter | Default | Accepted Values | Behavior |
 | --- | --- | --- | --- |
-| `agency` | `"CGWB"` | Single name, list of names, or `"all"` | Selects reporting agencies; `"all"` discovers every active agency in each target district |
+| `agency` | `"CGWB"` | Single name, list of names, or `"all"` | For district and state queries, `"all"` requests the agencies India-WRIS lists for each district |
 | `mode` | `"all"` | `"all"`, `"manual"`, `"telemetric"` | Filters quarterly manual observations, 6-hourly DWLR telemetry, or both |
 | `normalize_sign` | `True` | `True`, `False` | Converts telemetric (`GG*`) readings to positive depths below ground level (m bgl) while preserving negative manual (`HG*`) artesian heads; `False` retains raw upstream signs |
 | `include_elevation` | `False` | `False`, `True` | Excludes Mean Sea Level (`MSL`/`MS4`) gauges by default; `True` retains them with `depth_m = NaN` |
+
+If India-WRIS lists no agencies for a district, wrislib warns you and tries CGWB there. Other agencies may have readings. If you know their names, pass them directly as in the Nagpur example below. For offline state or district queries, replace `agency="all"` with the agency names you downloaded.
 
 ```python
 import wrislib as wris
@@ -734,16 +736,16 @@ gdf[cols].head(4)
 
 </div>
 
-Pass `out=` directly to `wris.groundwater()` to save large multi-year downloads directly to disk, or export any transformed table afterward with `wris.export()`:
+With `out=`, wrislib writes Parquet files in chunks and still returns the full table in memory. Use `wris.export()` to save the same table in another format.
 
 ```python
 import wrislib as wris
 
-streamed_gw = wris.groundwater(
+nagpur_gw = wris.groundwater(
     district="Nagpur", start=2020, end=2024,
     out="outputs/nagpur_gw.parquet",
 )
-wris.export(streamed_gw, "outputs/nagpur_gw.geojson")
+wris.export(nagpur_gw, "outputs/nagpur_gw.geojson")
 ```
 
 ## Output Columns
@@ -839,9 +841,9 @@ wris.export(streamed_gw, "outputs/nagpur_gw.geojson")
 
 ??? note "Caching, Chunking, and Query Metadata"
 
-    Every cached groundwater Parquet chunk stores the full superset of observation modes and elevation rows (`mode="all"`, `include_elevation=True`) alongside untouched `raw_value`. Subsequent calls that toggle `mode=`, `normalize_sign=`, or `include_elevation=` filter and recompute locally from disk with zero network traffic.
+    Every cached groundwater Parquet chunk stores the full superset of observation modes and elevation rows (`mode="all"`, `include_elevation=True`) alongside untouched `raw_value`. Changing these options reuses cached readings while the files are current.
 
-    - **Chunk granularity:** Requests spanning 62 days or fewer cache as monthly chunks (unless a covering yearly chunk already exists); longer spans cache as yearly chunks. Completed months and years remain cached permanently, while the current month or year refreshes automatically after 24 hours.
+    - **Cache periods:** For each calendar year in a request, wrislib normally uses monthly files when the requested dates are at most 62 days apart and no yearly file covers them. Otherwise it uses yearly files. Current periods normally refresh after 24 hours. [Cache settings](../user-guide/caching-config.md#local-cache) explain when older downloads refresh and when empty responses are checked again.
     - **Placeholder cleanup:** Blank text placeholders (`""`, `"-"`, `"NA"`, `"N/A"`, `"null"`, `"none"`, `"Not Available"`) in `tehsil`, `block`, `village`, `well_type`, and `aquifer_type` are normalized to `None` before caching, and non-positive `well_depth_m` values (`<= 0`) are converted to `NaN`.
     - **Query details (`df.attrs`):** Every returned DataFrame carries `dataset`, `source`, `start`, `end`, `chunks_total`, `chunks_cached`, and `chunks_fetched`, plus `catalog_stations_matched` on catalog-routed queries.
 

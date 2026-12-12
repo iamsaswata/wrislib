@@ -639,14 +639,15 @@ def _resolve_agencies(
     spec: DatasetSpec,
     district_rec: DistrictRecord,
     agency: str | Iterable[str] | None,
-) -> list[str]:
+) -> tuple[list[str], bool]:
     items = normalize_str_or_iterable(agency, "agency")
     if items is None:
         if spec.default_agency is not None:
-            return [spec.default_agency]
+            return [spec.default_agency], False
         raise ValueError(
             f"Dataset {spec.name!r} has no default agency. Provide agency='...' or agency='all'."
         )
+    used_default = False
     expanded: list[str] = []
     seen: set[str] = set()
     for item in items:
@@ -664,6 +665,7 @@ def _resolve_agencies(
                 if names:
                     discovered = names
                 elif spec.default_agency is not None:
+                    used_default = True
                     discovered = [spec.default_agency]
                 else:
                     discovered = []
@@ -674,7 +676,7 @@ def _resolve_agencies(
         elif item not in seen:
             seen.add(item)
             expanded.append(item)
-    return expanded
+    return expanded, used_default
 
 
 def _resolve_static_agencies(
@@ -1221,6 +1223,7 @@ def fetch(
         else None
     )
 
+    stream_chunks = parquet_sink is not None and not isinstance(adapter, GroundwaterAdapter)
     collected_chunks: list[pd.DataFrame] = []
     report = None
     uncertain_periods: list[str] = []
@@ -1317,7 +1320,7 @@ def fetch(
                                 filtered["basin"] = st_meta.get("basin") if st_meta else None
                                 filtered["sub_basin"] = st_meta.get("sub_basin") if st_meta else None
                             if not filtered.empty:
-                                if parquet_sink is not None:
+                                if stream_chunks:
                                     parquet_sink.write(filtered)
                                 collected_chunks.append(filtered)
                                 total_rows += len(filtered)
@@ -1410,15 +1413,19 @@ def fetch(
                     )
                     if offline and _agency_requires_discovery(agency_items):
                         raise DataNotAvailableError(
-                            "Offline mode cannot discover agencies dynamically for agency='all'. "
-                            "Specify explicit agency name(s)."
+                            "For state and district queries, agency='all' needs an internet connection. "
+                            "To use saved data offline, specify the agency names you downloaded."
                         )
+                    missing_lists = []
                     for state_name, district_name, district_rec in targets:
-                        agencies = (
-                            _resolve_agencies(client_scope.get(), spec, district_rec, agency_items)
-                            if _agency_requires_discovery(agency_items)
-                            else _resolve_static_agencies(spec, agency_items)
-                        )
+                        if _agency_requires_discovery(agency_items):
+                            agencies, used_default = _resolve_agencies(
+                                client_scope.get(), spec, district_rec, agency_items
+                            )
+                            if used_default:
+                                missing_lists.append(f"{district_name} ({state_name})")
+                        else:
+                            agencies = _resolve_static_agencies(spec, agency_items)
                         for agency_name in agencies:
                             cache_parts = ("admin", state_name, district_name, agency_name)
                             target_chunks = _date_chunks(
@@ -1433,6 +1440,17 @@ def fetch(
                             admin_plan.append(
                                 (state_name, district_name, agency_name, cache_parts, target_chunks)
                             )
+
+                    if missing_lists and spec.name == "groundwater":
+                        examples = ", ".join(missing_lists[:3])
+                        extra = f" and {len(missing_lists) - 3} more" if len(missing_lists) > 3 else ""
+                        warnings.warn(
+                            f"India-WRIS listed no agencies for {examples}{extra}. "
+                            f"Using {spec.default_agency} for agency='all' there. "
+                            "Other agencies may be missing. Specify their names if you know them.",
+                            UserWarning,
+                            stacklevel=2,
+                        )
 
                 chunks_total = sum(len(target_chunks) for _, _, _, _, target_chunks in admin_plan)
                 groundwater_admin = isinstance(adapter, GroundwaterAdapter)
@@ -1529,7 +1547,7 @@ def fetch(
                                     distance_map=distance_map,
                                 )
                             if not filtered.empty:
-                                if parquet_sink is not None:
+                                if stream_chunks:
                                     parquet_sink.write(filtered)
                                 collected_chunks.append(filtered)
                                 total_rows += len(filtered)
@@ -1663,7 +1681,7 @@ def fetch(
                                 options=adapter_options,
                             )
                             if not filtered.empty:
-                                if parquet_sink is not None:
+                                if stream_chunks:
                                     parquet_sink.write(filtered)
                                 collected_chunks.append(filtered)
                                 total_rows += len(filtered)
@@ -1699,6 +1717,10 @@ def fetch(
             else adapter.empty_frame()
         )
         if parquet_sink is not None:
+            if not stream_chunks:
+                batch_size = 65536
+                for start_row in range(0, len(result), batch_size):
+                    parquet_sink.write(result.iloc[start_row:start_row + batch_size])
             parquet_sink.finalize(empty_for_sink)
         elif out_path is not None:
             export(result, out_path)

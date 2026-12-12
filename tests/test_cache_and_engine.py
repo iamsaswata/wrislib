@@ -1147,3 +1147,64 @@ def test_mixed_mode_user_warning_only_when_unrestricted_and_both_modes_present(
             client=client,
         )
     assert not [w for w in caught if issubclass(w.category, UserWarning)]
+
+
+@pytest.mark.parametrize("agency", ["all", ["all", "Maharashtra GW"]])
+def test_missing_agency_list_warns_once(tmp_path: Path, agency: Any) -> None:
+    def dataset_handler(path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+        name = params["agencyName"]
+        return [_gw_row(station_code=f"ST_{name}", district="Nagpur", agency=name, data_value=-5.0)]
+
+    client = FakeWrisClient(dataset_handler=dataset_handler, master_handler=lambda path, body: [])
+    with pytest.warns(UserWarning, match="listed no agencies for Nagpur.*Using CGWB") as captured:
+        result = wrislib.groundwater(
+            district="Nagpur", agency=agency, start=2024, end=2024,
+            cache_dir=tmp_path, progress=False, client=client,
+        )
+    assert len(captured) == 1
+    assert set(result.agency) == ({"CGWB"} if agency == "all" else {"CGWB", "Maharashtra GW"})
+    with pytest.raises(DataNotAvailableError, match="agency='all'.*offline"):
+        wrislib.groundwater(
+            district="Nagpur", agency=agency, start=2024, end=2024,
+            cache_dir=tmp_path, offline=True, progress=False,
+        )
+    saved = wrislib.groundwater(
+        district="Nagpur", agency=sorted(result.agency.unique()), start=2024, end=2024,
+        cache_dir=tmp_path, offline=True, progress=False,
+    )
+    assert set(saved.agency) == set(result.agency)
+
+
+def test_missing_agency_list_groups_districts(tmp_path: Path) -> None:
+    def dataset_handler(path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+        district = params["districtName"]
+        return [_gw_row(station_code=f"ST_{district}", district=district, data_value=-5.0)]
+
+    client = FakeWrisClient(dataset_handler=dataset_handler)
+    with pytest.warns(UserWarning, match="listed no agencies") as captured:
+        result = wrislib.groundwater(
+            state="Maharashtra", district=["Nagpur", "Pune"], agency="all",
+            start=2024, end=2024, cache_dir=tmp_path, progress=False, client=client,
+        )
+    assert len(captured) == 1
+    for name in ["Nagpur", "Pune"]:
+        assert name in str(captured[0].message)
+    assert len(result) == 2
+
+
+def test_groundwater_parquet_matches_combined_result(tmp_path: Path) -> None:
+    def dataset_handler(path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+        district = params["districtName"]
+        local = "Z" if district == "Nagpur" else "A"
+        return [
+            _gw_row(station_code=code, district=district, data_value=-4.0)
+            for code in [local, "SHARED"]
+        ]
+
+    out = tmp_path / "observations.parquet"
+    result = wrislib.groundwater(
+        state="Maharashtra", district=["Nagpur", "Pune"], start=2024, end=2024,
+        cache=False, progress=False, out=out, client=FakeWrisClient(dataset_handler=dataset_handler),
+    )
+    assert result.station_code.tolist() == ["A", "SHARED", "Z"]
+    pd.testing.assert_frame_equal(pd.read_parquet(out), result, check_dtype=False, check_exact=True)
