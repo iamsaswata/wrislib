@@ -83,8 +83,11 @@ _ELEVATION_CODES: frozenset[str] = frozenset({"MSL", "MS4"})
 _TEXT_SENTINELS: frozenset[str] = frozenset(
     {"", "-", "na", "n/a", "null", "none", "not available", "not_available"}
 )
-_NUMERIC_SENTINELS: frozenset[float] = frozenset(
+_DECIMAL_SENTINELS: frozenset[float] = frozenset(
     {-99.9, -99.99, -999.0, -999.999, -9999.0, 999.0, 9999.0}
+)
+_NUMERIC_SENTINELS = _DECIMAL_SENTINELS | frozenset(
+    float(np.float32(value)) for value in _DECIMAL_SENTINELS
 )
 _INDIA_LAT_BOUNDS: tuple[float, float] = INDIA_LAT_BOUNDS
 _INDIA_LON_BOUNDS: tuple[float, float] = INDIA_LON_BOUNDS
@@ -480,6 +483,23 @@ def _compute_qc_flags(
         flags.append(",".join(row_flags) if row_flags else None)
 
     return pd.Series(flags, index=df.index, dtype="object")
+
+
+def repair_cached_sentinels(frame: pd.DataFrame) -> pd.DataFrame:
+    candidates = _is_sentinel_value_mask(frame)
+    if not candidates.any():
+        return frame
+    mask = candidates & ~_is_non_depth_mask(frame) & (
+        frame["depth_m"].notna()
+        | ~frame["qc_flag"].fillna("").astype(str).str.contains("SENTINEL_VALUE", regex=False)
+    )
+    if not mask.any():
+        return frame
+    repaired = frame.copy()
+    repaired.loc[mask, "depth_m"] = np.nan
+    flags = _compute_qc_flags(repaired.loc[mask].reset_index(drop=True))
+    repaired.loc[mask, "qc_flag"] = flags.to_numpy()
+    return repaired
 
 
 class GroundwaterAdapter(BaseAdapter):

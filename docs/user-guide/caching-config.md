@@ -51,6 +51,8 @@ Use a complete bundle that includes the certificates required by your network. T
 
 Caching is enabled by default (`cache=True`). Downloaded data is cached locally so repeated queries return without re-downloading. Past months and years normally stay cached. Current data refreshes hourly for reservoir operations and daily for groundwater and reservoir storage.
 
+For district groundwater requests, wrislib retries an empty response up to twice. If a date range still returns no readings, the result may be incomplete. Check `df.attrs.get("unconfirmed_periods", ())` for the affected periods. After an hour, your next online request for that period checks again. Nothing runs in the background. Use `cache=False` to check immediately without changing the saved copy.
+
 Some groundwater downloads from earlier versions may be missing readings. Starting with 0.2.1, online queries automatically refresh affected files as needed. With `offline=True`, wrislib uses the older files and warns you. Run the same query with `offline=False` when connected to refresh them. You can keep the rest of your cache.
 
 Default cache locations:

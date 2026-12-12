@@ -392,7 +392,40 @@ Watershed (`basin=`, `sub_basin=`) and spatial (`near=`, `bbox=`) filters can be
 !!! warning "Station-code query rules"
     `station=` cannot be combined with area or spatial filters and ignores `agency=`. Station-code queries fill in location, agency, and well details from the station catalog whenever the station is listed (leaving `tehsil`, `block`, and `village` blank, or all details blank if the station is absent from the catalog).
 
-Error handling follows a uniform rule across all location filters: unknown or misspelled names raise `LocationNotFoundError`, ambiguous district names raise `AmbiguousLocationError` (pass `state=` to disambiguate), valid filters with zero matching wells raise `DataNotAvailableError`, and matched wells with no readings in the requested date window return an empty `DataFrame`.
+### What if a year has no readings?
+
+A well can appear in the catalogue even when your download has no readings for it. Check a year on either side of the gap. For example, to investigate 2024 in Cuddapah, run this in a notebook or script.
+
+```python
+import wrislib as wris
+
+water = wris.groundwater(
+    district="Cuddapah",
+    agency="CGWB",
+    start=2023,
+    end=2025,
+)
+year = water["datetime"].dt.year
+for y in range(2023, 2026):
+    print(y, (year == y).sum())
+
+wells = wris.stations.from_dataframe(
+    water
+)
+columns = [
+    "station_code", "first_date",
+    "last_date", "n_obs",
+]
+print(wells[columns].head())
+```
+
+The first three lines count rows by year. The table shows the dates covered by the first five wells in this download.
+
+Our sample download returned 199 rows for 2023, none for 2024 and 14,791 for 2025. A zero here means the download returned no rows for that year. The water level could still have been measured. The larger count in 2025 reflects automatic sensors reporting more often than manual observers.
+
+If you see **results may be incomplete**, India-WRIS returned no readings for part or all of a request. Repeat the query after an hour to check again, or [request a fresh download](../user-guide/caching-config.md#local-cache) right away. Keep the dates and agency with your results so others know what you checked.
+
+If the call raises `LocationNotFoundError`, check the spelling. For `AmbiguousLocationError`, add `state=` with the state name. If no wells match your filters, `DataNotAvailableError` can help you identify which selection to change.
 
 ### Modes and Agencies
 
@@ -813,6 +846,11 @@ wris.export(streamed_gw, "outputs/nagpur_gw.geojson")
     - **Query details (`df.attrs`):** Every returned DataFrame carries `dataset`, `source`, `start`, `end`, `chunks_total`, `chunks_cached`, and `chunks_fetched`, plus `catalog_stations_matched` on catalog-routed queries.
 
 ## Quality Flags
+
+!!! note "Why is the depth blank when the raw value is a number?"
+    India-WRIS uses some numbers to mark missing readings. For example, a station can report `-999.9990234375` for the missing-value code `-999.999`. Both forms give a missing `depth_m` and the flag `SENTINEL_VALUE`. The original number stays in `raw_value`.
+
+    If you see depths near 1,000 m in an earlier export, run the query again and check `qc_flag`. You can reuse your cache. Export the corrected result to update your saved data.
 
 Original readings are kept and issues are marked as comma-separated codes in `qc_flag` (for example, `EXCEEDS_WELL_DEPTH,FLATLINE`) rather than discarding rows.
 

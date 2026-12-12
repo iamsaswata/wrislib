@@ -5,9 +5,11 @@ All notable changes to `wrislib` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- District groundwater downloads retry empty date ranges up to twice and warn if a range still has no records. After an hour, the next online query rechecks the affected cached period.
 - India-WRIS and CWC FFS downloads now verify HTTPS certificates by default. If your network uses a private certificate authority, you can pass a CA bundle path to `wris.configure(verify_ssl=...)`.
 
 ### Fixed
+- Some missing groundwater readings could appear as depths near 1,000 m. Run the query again to correct affected readings, including cached results. Export a fresh copy to update an older CSV. The source value stays in `raw_value`.
 - Groundwater readings exactly at the well-depth tolerance could trigger `EXCEEDS_WELL_DEPTH` when India-WRIS stored them at lower precision. Fresh and cached results now handle this boundary consistently. The measurements stay unchanged.
 
 ## [0.2.1] - 2026-12-11

@@ -22,6 +22,8 @@ _MANIFEST_NAME = "manifest.json"
 _MANIFEST_VERSION = 1
 _GW_METHOD_KEY = b"wrislib.groundwater.pagination"
 _GW_METHOD = "date-split-v1"
+_GW_PROVISIONAL_SINCE = b"wrislib.groundwater.provisional_since"
+_GW_RECHECK_INTERVAL = timedelta(hours=1)
 _GW_KEYS = ["station_code", "datetime", "agency", "datatype_code"]
 
 
@@ -188,16 +190,57 @@ class ChunkCache:
         metadata = pq.read_metadata(path).metadata or {}
         return metadata.get(_GW_METHOD_KEY) == _GW_METHOD.encode()
 
-    def _check_groundwater_refresh(self, path: Path, frame: pd.DataFrame) -> None:
+    def groundwater_admin_empty(self, parts: tuple[str, ...], period: int | str) -> bool:
+        path = self.chunk_path("groundwater", parts, period)
+        if path.is_file():
+            return pq.read_metadata(path).num_rows == 0
+        entry = self._load_manifest()["entries"].get(self._key_for(path))
+        return isinstance(entry, dict) and bool(entry.get("empty"))
+
+    def _groundwater_provisional_state(
+        self, parts: tuple[str, ...], period: int | str
+    ) -> tuple[bool, datetime | None]:
+        if parts[:1] != ("admin",):
+            return False, None
+        path = self.chunk_path("groundwater", parts, period)
+        if not path.is_file():
+            return self.groundwater_admin_empty(parts, period), None
+        footer = pq.read_metadata(path)
+        marker = (footer.metadata or {}).get(_GW_PROVISIONAL_SINCE)
+        if marker is None:
+            return footer.num_rows == 0, None
+        try:
+            since = datetime.fromisoformat(marker.decode("ascii"))
+        except ValueError:
+            return True, None
+        return True, since if since.tzinfo is not None else None
+
+    def groundwater_admin_provisional(self, parts: tuple[str, ...], period: int | str) -> bool:
+        provisional, _ = self._groundwater_provisional_state(parts, period)
+        return provisional
+
+    def groundwater_admin_recheck_due(self, parts: tuple[str, ...], period: int | str) -> bool:
+        provisional, since = self._groundwater_provisional_state(parts, period)
+        if since is None:
+            return provisional
+        age = datetime.now(timezone.utc) - since
+        return age < timedelta(0) or age >= _GW_RECHECK_INTERVAL
+
+    def _check_groundwater_refresh(
+        self, path: Path, frame: pd.DataFrame, provisional: bool
+    ) -> None:
         if not path.is_file():
             return
         metadata = pq.read_metadata(path)
         if not metadata.num_rows:
             return
-        if not frame.empty and (metadata.metadata or {}).get(_GW_METHOD_KEY) == _GW_METHOD.encode():
-            return
+        previous_partial = _GW_PROVISIONAL_SINCE in (metadata.metadata or {})
         if frame.empty:
             problem = "returned no observations"
+        elif provisional and not previous_partial:
+            problem = "returned provisional data that may be missing readings"
+        elif not previous_partial and (metadata.metadata or {}).get(_GW_METHOD_KEY) == _GW_METHOD.encode():
+            return
         elif not set(_GW_KEYS).issubset(metadata.schema.names) or not set(_GW_KEYS).issubset(frame):
             problem = "could not verify previous observation keys"
         else:
@@ -217,15 +260,18 @@ class ChunkCache:
     def _write_groundwater_admin(
         self, path: Path, df: pd.DataFrame, manifest: dict[str, Any], entry: dict[str, Any]
     ) -> None:
-        self._check_groundwater_refresh(path, df)
+        provisional = entry.get("provisional", False)
+        self._check_groundwater_refresh(path, df, provisional)
         path.parent.mkdir(parents=True, exist_ok=True)
         staging = path.with_suffix(f".{uuid.uuid4().hex}.tmp")
         key = self._key_for(path)
-        entry["pagination"] = _GW_METHOD
         updated = {**manifest, "entries": {**manifest["entries"], key: entry}}
         table = pa.Table.from_pandas(df, preserve_index=False)
         metadata = dict(table.schema.metadata or {})
-        metadata[_GW_METHOD_KEY] = _GW_METHOD.encode()
+        if "pagination" in entry:
+            metadata[_GW_METHOD_KEY] = _GW_METHOD.encode()
+        if provisional:
+            metadata[_GW_PROVISIONAL_SINCE] = entry["written_at"].encode("ascii")
         try:
             pq.write_table(table.replace_schema_metadata(metadata), staging)
             self._save_manifest(updated)
@@ -245,6 +291,7 @@ class ChunkCache:
         df: pd.DataFrame,
         *,
         groundwater_date_split: bool = False,
+        groundwater_provisional: bool = False,
     ) -> Path:
         label, year, month = _parse_period(period)
         path = self.chunk_path(dataset, parts, period)
@@ -260,9 +307,13 @@ class ChunkCache:
         }
         if month is not None:
             entry["month"] = month
-        if groundwater_date_split:
+        if groundwater_date_split or groundwater_provisional:
             if dataset != "groundwater" or parts[:1] != ("admin",):
-                raise ValueError("Date-split provenance requires administrative groundwater data.")
+                raise ValueError("Groundwater provenance requires administrative groundwater data.")
+            if groundwater_date_split:
+                entry["pagination"] = _GW_METHOD
+            if groundwater_provisional:
+                entry["provisional"] = True
             self._write_groundwater_admin(path, df, manifest, entry)
             return path
         _atomic_write_parquet(path, df)

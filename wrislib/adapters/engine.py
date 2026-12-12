@@ -39,6 +39,7 @@ from .base import BaseAdapter, clip_date_range
 from .groundwater import (
     GROUNDWATER_COLUMNS,
     GroundwaterAdapter,
+    repair_cached_sentinels,
     repair_cached_well_depth_flags,
     _DEDUP_KEYS as _GW_DEDUP_KEYS,
     _SORT_KEYS as _GW_SORT_KEYS,
@@ -439,17 +440,25 @@ def _date_chunks(
         req_end = min(end, cal_end)
         if not cache_enabled:
             chunks.append((year, req_start, req_end))
-        elif cache is not None and (
+            continue
+        admin = dataset == "groundwater" and parts[:1] == ("admin",)
+        cached_year = cache is not None and (
             cache.has(dataset, parts, year, allow_stale=offline)
             or (
-                dataset == "groundwater"
-                and parts[:1] == ("admin",)
-                and cache.has(dataset, parts, year, allow_stale=True)
+                admin and cache.has(dataset, parts, year, allow_stale=True)
                 and not cache.groundwater_admin_current(parts, year)
             )
-        ):
-            chunks.append((year, cal_start, cal_end))
-        elif (req_end - req_start).days <= 62:
+        )
+        use_months = not cached_year and (req_end - req_start).days <= 62
+        if admin and cached_year and cache.groundwater_admin_empty(parts, year):
+            months = [f"{year:04d}-{m:02d}" for m in range(req_start.month, req_end.month + 1)]
+            use_months = all(
+                cache.has(dataset, parts, month, allow_stale=offline)
+                and cache.groundwater_admin_current(parts, month)
+                and not cache.groundwater_admin_provisional(parts, month)
+                for month in months
+            )
+        if use_months:
             for month in range(req_start.month, req_end.month + 1):
                 last_day = calendar.monthrange(year, month)[1]
                 month_start = pd.Timestamp(year=year, month=month, day=1)
@@ -477,18 +486,38 @@ def _fetch_groundwater_range(
     path: str,
     params: dict[str, Any],
     sizes: list[int],
+    *,
+    provisional: list[tuple[str, str]] | None = None,
 ) -> list[dict[str, Any]]:
     first, last = params["startdate"], params["enddate"]
+    budget = getattr(getattr(client, "_config", None), "max_retries", 0)
+    retries = min(2, budget) if isinstance(budget, int) else 0
+    attempts = 0
     for index, size in enumerate(sizes):
+        request = dict(params, download="false", page="0", size=str(size))
         try:
-            rows = client.post_dataset(path, dict(params, download="false", page="0", size=str(size)))
+            while True:
+                rows = client.post_dataset(path, request)
+                if len(rows) >= size:
+                    break
+                clipped = [row for row in rows if first <= _groundwater_day(row) <= last]
+                if clipped:
+                    return clipped
+                if attempts >= retries:
+                    if provisional is not None:
+                        provisional.append((first, last))
+                    return []
+                attempts += 1
+                notice(f"No observations for {first} to {last} | Retrying {attempts}/{retries}")
         except ApiError as exc:
-            if isinstance(exc.__cause__, requests.exceptions.ConnectionError) or index + 1 == len(sizes):
+            if (
+                400 <= (exc.status_code or 0) < 500
+                or isinstance(exc.__cause__, requests.exceptions.ConnectionError)
+                or index + 1 == len(sizes)
+            ):
                 raise
             notice(f"Retrying with {sizes[index + 1]:,} rows per page")
             continue
-        if len(rows) < size:
-            return [row for row in rows if first <= _groundwater_day(row) <= last]
         start, end = date.fromisoformat(first), date.fromisoformat(last)
         if start >= end:
             raise ApiError(
@@ -504,8 +533,12 @@ def _fetch_groundwater_range(
         middle = start + timedelta(days=(end - start).days // 2)
         following = middle + timedelta(days=1)
         notice(f"Full page | Splitting {first} to {last} at {following}")
-        left = _fetch_groundwater_range(client, path, dict(params, enddate=middle.isoformat()), sizes[index:])
-        right = _fetch_groundwater_range(client, path, dict(params, startdate=following.isoformat()), sizes[index:])
+        left = _fetch_groundwater_range(
+            client, path, dict(params, enddate=middle.isoformat()), sizes[index:], provisional=provisional
+        )
+        right = _fetch_groundwater_range(
+            client, path, dict(params, startdate=following.isoformat()), sizes[index:], provisional=provisional
+        )
         for child in (left, right):
             for row in child:
                 expected.discard(_groundwater_observation_key(row))
@@ -524,6 +557,8 @@ def _paginate_dataset(
     path: str,
     base_params: dict[str, Any],
     page_size: int,
+    *,
+    provisional: list[tuple[str, str]] | None = None,
 ) -> list[dict[str, Any]]:
     sizes: list[int] = [page_size]
     if page_size > 1000:
@@ -536,7 +571,7 @@ def _paginate_dataset(
         and base_params.get("startdate")
         and base_params.get("enddate")
     ):
-        return _fetch_groundwater_range(client, path, base_params, sizes)
+        return _fetch_groundwater_range(client, path, base_params, sizes, provisional=provisional)
 
     for idx, current_size in enumerate(sizes):
         try:
@@ -816,6 +851,7 @@ def _apply_groundwater_read_filters(
         work = work.sort_values(_GW_SORT_KEYS, kind="mergesort").reset_index(drop=True)
         work["qc_flag"] = _gw_compute_qc_flags(work)
     else:
+        work = repair_cached_sentinels(work)
         work = repair_cached_well_depth_flags(work)
     return work[GROUNDWATER_COLUMNS].reset_index(drop=True)
 
@@ -1187,6 +1223,7 @@ def fetch(
 
     collected_chunks: list[pd.DataFrame] = []
     report = None
+    uncertain_periods: list[str] = []
     chunks_total = 0
     chunks_cached = 0
     chunks_fetched = 0
@@ -1427,6 +1464,14 @@ def fetch(
                                         report.status("Refreshing older downloads that may be missing readings")
                                         refresh_announced = True
                                     cached = False
+                            label = f"{district_name}/{agency_name} {period}"
+                            unresolved: list[tuple[str, str]] = []
+                            provisional = (
+                                groundwater_admin and cached
+                                and chunk_cache.groundwater_admin_provisional(cache_parts, period)
+                            )
+                            if provisional and not offline and chunk_cache.groundwater_admin_recheck_due(cache_parts, period):
+                                cached = False
                             if cached:
                                 cached_df = chunk_cache.read(spec.name, cache_parts, period)
                                 raw_chunk = cached_df if cached_df is not None else adapter.empty_frame()
@@ -1450,6 +1495,7 @@ def fetch(
                                     spec.admin_path,
                                     base_params,
                                     page_size,
+                                    provisional=unresolved,
                                 )
                                 raw_chunk = adapter.normalize_records(
                                     records,
@@ -1457,12 +1503,16 @@ def fetch(
                                     end=c_end,
                                     **cache_norm_options,
                                 )
+                                provisional = groundwater_admin and (bool(unresolved) or raw_chunk.empty)
                                 if chunk_cache is not None:
                                     chunk_cache.write(
                                         spec.name, cache_parts, period, raw_chunk,
                                         groundwater_date_split=groundwater_admin,
+                                        groundwater_provisional=provisional,
                                     )
                                 chunks_fetched += 1
+                            if provisional:
+                                uncertain_periods.append(label)
                             filtered = _apply_chunk_filters(
                                 raw_chunk,
                                 adapter,
@@ -1490,6 +1540,23 @@ def fetch(
                                 rows=total_rows,
                             )
 
+                legacy = set(legacy_periods)
+                pending = [period for period in uncertain_periods if period not in legacy]
+                if pending:
+                    examples = ", ".join(pending[:3])
+                    extra = f" and {len(pending) - 3} more" if len(pending) > 3 else ""
+                    advice = (
+                        "Run online with cache=False to check now."
+                        if offline else
+                        "Repeat the query to check again." if chunk_cache is None else
+                        "Run again with cache=False to check now, or repeat the query after an hour."
+                    )
+                    warnings.warn(
+                        f"Groundwater results may be incomplete for {examples}{extra}. "
+                        f"India-WRIS returned no readings for at least one time range. {advice}",
+                        UserWarning,
+                        stacklevel=2,
+                    )
                 if legacy_periods:
                     examples = ", ".join(legacy_periods[:3])
                     extra = f" and {len(legacy_periods) - 3} more" if len(legacy_periods) > 3 else ""
@@ -1651,6 +1718,8 @@ def fetch(
     }
     if catalog_stations_matched is not None:
         attrs["catalog_stations_matched"] = catalog_stations_matched
+    if uncertain_periods:
+        attrs["unconfirmed_periods"] = tuple(uncertain_periods)
     result.attrs = attrs
     if report:
         report.finish(result, chunks_cached)

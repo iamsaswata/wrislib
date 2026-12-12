@@ -48,6 +48,8 @@ On **11 December 2026**, this request returned **25,079 rows** across **108 stat
 
 A warning about mixed readings means the file includes two measurement schedules. Manual readings are typically quarterly. Automatic sensors can record every six hours. Averaging all rows would give those sensors much more weight. For a trend, compare the same wells, seasons and measurement method across years.
 
+If a year is missing, [check the years around the gap](datasets/groundwater.md#what-if-a-year-has-no-readings).
+
 ## Read the CSV
 
 Each row describes one well at one observation time. The file includes both manual and automatic readings where available. It covers CGWB wells only.
