@@ -404,7 +404,7 @@ wris.reservoirs(
 
 ### `wris.stations`
 
-Discover monitoring stations for a dataset. For `dataset="reservoir"`, delegates to `wris.reservoirs()` with full iterable filter support. For `dataset="reservoir_operations"`, delegates to `wris.reservoirs(operations=True)`. For `dataset="groundwater"` (default), all calls query the cached unified station catalog (`station_catalog.parquet`, `55,415` groundwater wells), returning a uniform 19-column table with coordinates, basin, sub-basin, mode, and well details without requiring an Indian proxy.
+Discover monitoring stations for a dataset. For `dataset="reservoir"`, delegates to `wris.reservoirs()` with full iterable filter support. For `dataset="reservoir_operations"`, delegates to `wris.reservoirs(operations=True)`. For `dataset="groundwater"` (default), all calls query the cached unified station catalog (`station_catalog.parquet`, `55,415` groundwater wells), returning 19 columns (20 with `near=`) with coordinates, basin, sub-basin, mode, and well details without requiring an Indian proxy.
 
 ```python
 wris.stations(
@@ -438,7 +438,7 @@ wris.stations(
 | `search` | <code>str &#124; None</code> | `None` | Case-insensitive substring filter across station codes, names, districts, basins, and sub-basins. |
 | `agency` | <code>str &#124; Iterable[str] &#124; None</code> | `None` | Agency filter. For `"groundwater"`, `None` and `"all"` both return all agencies in the station catalog. |
 | `mode` | `str` | `"all"` | `"all"`, `"manual"`, or `"telemetric"`. |
-| `start`, `end` | <code>date-like &#124; None</code> | `None` | Ignored for `"groundwater"`, `"reservoir"`, and `"reservoir_operations"`. On other adapter-backed India-WRIS datasets, passing `start` fetches observations and returns deduplicated stations via `stations.from_dataframe()`. |
+| `start`, `end` | <code>date-like &#124; None</code> | `None` | Groundwater searches warn and ignore these dates. Reservoir searches also ignore dates. On other adapter-backed India-WRIS datasets, passing `start` fetches observations and returns deduplicated stations via `stations.from_dataframe()`. |
 | `near`, `bbox` | <code>spatial tuples &#124; None</code> | `None` | Spatial filters applied directly to the unified station catalog for `"groundwater"` and to bundled registries offline for `"reservoir"` and `"reservoir_operations"`. |
 | `cache_dir` | <code>str &#124; Path &#124; None</code> | `None` | Override the local cache directory for the cached station catalog. |
 | `catalog_url` | <code>str &#124; Path &#124; None</code> | `None` | Override the unified station catalog Parquet URL or local file path for `"groundwater"`. |

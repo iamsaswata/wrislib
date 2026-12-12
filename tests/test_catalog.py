@@ -799,3 +799,63 @@ def test_default_catalog_url_uses_unified_release_base_and_cache_false_refreshes
         client=client,
     )
     assert len(download_calls) == 2
+
+
+@pytest.mark.parametrize("invalid", ["html", "truncated", "empty", "wrong_schema", "no_pair"])
+def test_invalid_catalog_refresh_preserves_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, invalid: str,
+) -> None:
+    frame = _sample_catalog_df()
+    good = frame.to_parquet(index=False)
+    bad = {
+        "html": b"<html>Service unavailable</html>",
+        "truncated": good[:-12],
+        "empty": frame.iloc[:0].to_parquet(index=False),
+        "wrong_schema": frame.drop(columns="station_code").to_parquet(index=False),
+        "no_pair": pd.DataFrame({
+            "dataset": ["groundwater", None], "station_code": [" ", "X"],
+        }).to_parquet(index=False),
+    }[invalid]
+    catalog = StationCatalog(cache_dir=tmp_path, catalog_url="https://example.org/catalog")
+    monkeypatch.setattr(requests, "get", lambda *a, **kw: FakeResponse(good))
+    original = catalog.load()
+    metadata = catalog.meta_path.read_bytes()
+    monkeypatch.setattr(requests, "get", lambda *a, **kw: FakeResponse(bad))
+    with pytest.raises(DataNotAvailableError, match="Invalid station catalog"):
+        catalog.load(refresh=True)
+    assert catalog.parquet_path.read_bytes() == good
+    assert catalog.meta_path.read_bytes() == metadata
+    pd.testing.assert_frame_equal(catalog.load(offline=True), original)
+
+
+def test_offline_catalog_cannot_silently_switch_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    data = _sample_catalog_df().to_parquet(index=False)
+    monkeypatch.setattr(requests, "get", lambda *a, **kw: FakeResponse(data))
+    catalog = StationCatalog(cache_dir=tmp_path, catalog_url="https://example.org/one")
+    original = catalog.load()
+    other = StationCatalog(cache_dir=tmp_path, catalog_url="https://example.org/two")
+    with pytest.raises(DataNotAvailableError, match="different source"):
+        other.load(offline=True)
+    pd.testing.assert_frame_equal(catalog.load(offline=True), original)
+
+
+@pytest.mark.parametrize("dates", [{"start": 2099}, {"end": 2010}, {"start": 2015, "end": 2020}])
+def test_station_dates_warn_without_changing_list(tmp_path: Path, dates: dict[str, int]) -> None:
+    catalog = _write_catalog_parquet(tmp_path / "local.parquet")
+    point = (12.4208, 75.7397, 30.0)
+    expected = wrislib.stations(near=point, catalog_url=catalog)
+    with pytest.warns(UserWarning, match="ignore start and end") as notices:
+        result = wrislib.stations(near=point, catalog_url=catalog, **dates)
+    assert len(notices) == 1
+    pd.testing.assert_frame_equal(result, expected)
+
+
+def test_empty_nearby_lookup_explains_coordinate_order_and_default(tmp_path: Path) -> None:
+    catalog = _write_catalog_parquet(tmp_path / "local.parquet")
+    for agency in ["CGWB", "all"]:
+        with pytest.raises(DataNotAvailableError, match="latitude, longitude, radius_km") as error:
+            wrislib.groundwater(
+                near=(75.7397, 12.4208, 30.0), agency=agency,
+                start=2024, end=2024, catalog_url=catalog, offline=True,
+            )
+        assert ("Try agency='all'" in str(error.value)) == (agency == "CGWB")

@@ -6,6 +6,7 @@ import re
 import uuid
 from collections.abc import Iterable
 from datetime import datetime, timedelta, timezone
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
@@ -259,7 +260,7 @@ class StationCatalog:
         *,
         proxies: dict[str, str] | None,
         session: Any | None,
-    ) -> None:
+    ) -> pd.DataFrame:
         timeout = (
             self._timeout_override
             if self._timeout_override is not None
@@ -291,8 +292,22 @@ class StationCatalog:
                 f"Empty response downloading station catalog parquet from {url!r}"
             )
 
+        try:
+            frame = _normalize_catalog_frame(pd.read_parquet(BytesIO(content)))
+        except Exception as exc:
+            raise DataNotAvailableError(
+                f"Invalid station catalog parquet from {url!r}: {exc}"
+            ) from exc
+        datasets = frame["dataset"].fillna("").str.strip()
+        codes = frame["station_code"].fillna("").str.strip()
+        if not ((datasets != "") & (codes != "")).any():
+            raise DataNotAvailableError(
+                f"Invalid station catalog from {url!r}: no row with both dataset and station_code."
+            )
+
         _atomic_write_bytes(self.parquet_path, content)
         self._save_meta(url, len(content), response)
+        return frame
 
     def load(
         self,
@@ -314,6 +329,12 @@ class StationCatalog:
         cached = self.parquet_path
         if offline:
             if cached.is_file():
+                source = (self._load_meta() or {}).get("url")
+                if isinstance(source, str) and source != url:
+                    raise DataNotAvailableError(
+                        "The saved station catalog came from a different source. "
+                        "Use the original catalog URL or download the selected catalog online first."
+                    )
                 return _normalize_catalog_frame(pd.read_parquet(cached))
             raise DataNotAvailableError(
                 f"No cached station catalog parquet available at {cached} while offline=True."
@@ -322,8 +343,7 @@ class StationCatalog:
         if not refresh and self._is_cache_fresh(url):
             return _normalize_catalog_frame(pd.read_parquet(cached))
 
-        self._download(url, proxies=proxies, session=session)
-        return _normalize_catalog_frame(pd.read_parquet(cached))
+        return self._download(url, proxies=proxies, session=session)
 
     def query(
         self,

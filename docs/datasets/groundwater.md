@@ -222,6 +222,8 @@ Two normalization safeguards run automatically on every query:
 
 ## Discovery
 
+[Find a well near your village](../user-guide/discovery.md#find-a-well-near-your-village) by name or coordinates and check its readings.
+
 Browse valid administrative names and river basins offline with `wris.locations()`, or list monitoring wells with `wris.stations()` before requesting time-series data.
 
 === "States and Districts"

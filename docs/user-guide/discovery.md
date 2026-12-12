@@ -7,6 +7,57 @@ Browse valid states, districts, river basins, reservoirs, and monitoring station
 !!! tip "Station Explorer"
     Prefer to browse visually? Open the [Explorer](../explorer.md) map to filter wells and reservoirs by state, basin, or category, select by box, radius, or polygon, and copy generated `wrislib` code or export the selection as CSV or GeoJSON.
 
+## Find a well near your village
+
+Suppose you want groundwater readings near Singori in Nagpur district, Maharashtra. If you know the village name, try it as a station name first.
+
+```python
+import wrislib as wris
+
+matches = wris.stations(search="Singori")
+print(matches[["station_name", "district", "state", "station_code"]])
+```
+
+Our search found Singori in both Madhya Pradesh and Maharashtra. Check the district and state before choosing a well. A village may have wells listed under other names. The catalogue searches station names and codes, districts and basins. It has no village directory.
+
+### Search by distance
+
+If you know the coordinates, start here. This example uses a point near Singori. Replace the first two numbers with your latitude and longitude in decimal degrees. The last number is the search radius in kilometres.
+
+```python
+import wrislib as wris
+
+area = (20.75, 79.08, 5)
+wells = wris.stations(near=area)
+print(wells[["station_name", "station_code", "agency", "distance_km"]].head())
+```
+
+The closest listed well comes first. Distances are straight-line distances from your point. Our search found three wells within 5 km, two from Maharashtra GW and one from CGWB. If the table is empty, check the coordinate order and try a larger radius. Wells without coordinates cannot appear in a distance search.
+
+### Check the readings for one well
+
+Choose a station code from the table. Here we use the CGWB well named Singori, about 1.2 km from our point. Keep the quotes around the code, even when it looks like a number. The first download needs [access to India-WRIS](../getting-started.md#connection-help).
+
+```python
+well = wris.groundwater(station="204443079041101", start=2023, end=2023)
+print(well[["datetime", "depth_m", "qc_flag"]])
+```
+
+Our saved example had two readings in 2023. A listed well may have no readings for the dates you choose. An empty table does not mean the well was dry.
+
+### Check several wells together
+
+To get a longer record for CGWB wells within the same circle, reuse `area`.
+
+```python
+water = wris.groundwater(near=area, agency="CGWB", start=2015, end=2023)
+print(water.groupby("station_code").size())
+```
+
+`wris.stations()` includes all agencies by default. Area downloads default to CGWB. Use `agency="all"` in the download to include other listed agencies. A circle can cross district boundaries, so a small radius can still require several district downloads.
+
+If you already have the area data, select one well with `water[water["station_code"] == "204443079041101"]`. This works offline. A separate `station=` request uses its own cache.
+
 ## Locations
 
 Use `wris.locations()` to list valid geographic names for any supported dataset (`"groundwater"`, `"reservoir"`, or `"reservoir_operations"`):
@@ -129,7 +180,7 @@ Use `wris.stations()` to inspect monitoring stations across `"groundwater"` (def
     dam_table = wris.stations.from_dataframe(krishna)
     ```
 
-All `wris.stations("groundwater", ...)` calls query the cached pan-India station catalog (`55,415` groundwater wells), returning a uniform 19-column table with coordinates, basin, sub-basin, mode, and well details without requiring an Indian proxy.
+Groundwater searches use the station catalogue. The first search downloads it without requiring an Indian proxy. The catalogue has 19 columns, and `near=` adds `distance_km`. Dates do not filter these listings. To check which wells reported during a period, download observations for those dates.
 
 `wris.stations.from_dataframe(df)` extracts unique stations or reservoirs from any fetched observation table and appends per-station completeness counts (`n_obs`, `first_date`, `last_date`, and `n_flagged`).
 

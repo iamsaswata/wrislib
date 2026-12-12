@@ -5,11 +5,13 @@ All notable changes to `wrislib` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- Groundwater station searches now warn when you pass dates. The catalogue lists wells regardless of when they reported.
 - Groundwater queries with `agency="all"` now warn when India-WRIS lists no agencies for a district and wrislib falls back to CGWB. Explicitly named agencies are still requested.
 - District groundwater downloads retry empty date ranges up to twice and warn if a range still has no records. After an hour, the next online query rechecks the affected cached period.
 - India-WRIS and CWC FFS downloads now verify HTTPS certificates by default. If your network uses a private certificate authority, you can pass a CA bundle path to `wris.configure(verify_ssl=...)`.
 
 ### Fixed
+- An unreadable or empty station catalogue download no longer replaces your saved copy. Offline searches also flag a saved catalogue known to come from a different URL.
 - Groundwater Parquet files saved with `out=` now follow the row order of the returned table and omit the same duplicate observations. To update an older file, export the returned table again with `wris.export()`.
 - Some missing groundwater readings could appear as depths near 1,000 m. Run the query again to correct affected readings, including cached results. Export a fresh copy to update an older CSV. The source value stays in `raw_value`.
 - Groundwater readings exactly at the well-depth tolerance could trigger `EXCEEDS_WELL_DEPTH` when India-WRIS stored them at lower precision. Fresh and cached results now handle this boundary consistently. The measurements stay unchanged.

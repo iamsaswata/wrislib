@@ -1366,8 +1366,13 @@ def fetch(
                         proxies=_build_proxy_dict(proxy),
                     )
                     if matched.empty:
+                        advice = "Check the area, agency and mode."
+                        if near is not None:
+                            advice = "Check near=(latitude, longitude, radius_km) or try a larger radius."
+                        if catalog_agency == spec.default_agency or catalog_agency == [spec.default_agency]:
+                            advice += " The default agency is CGWB. Try agency='all' to include state agencies."
                         raise DataNotAvailableError(
-                            "No groundwater stations matched the specified basin/sub_basin/spatial filters in the station catalog."
+                            f"No groundwater stations matched your catalog filters. {advice}"
                         )
                     (
                         matched_codes,
@@ -1381,7 +1386,7 @@ def fetch(
                     )
                     if not matched_codes or not district_agencies:
                         raise DataNotAvailableError(
-                            "No groundwater stations matched the specified basin/sub_basin/spatial filters in the station catalog."
+                            "The matching wells lack station codes or district and agency details needed for a download."
                         )
                     catalog_stations_matched = len(matched_codes)
                     for state_name, district_name in sorted(district_agencies.keys()):
@@ -1798,6 +1803,14 @@ def discover_stations(
     sub_basin_items = normalize_str_or_iterable(sub_basin, "sub_basin")
     agency_items = normalize_str_or_iterable(agency, "agency")
     if spec.name == "groundwater":
+        if start is not None or end is not None:
+            warnings.warn(
+                "Groundwater station searches ignore start and end. "
+                "Listed wells may have no readings for those dates. "
+                "Use wris.groundwater() with your dates to check observations.",
+                UserWarning,
+                stacklevel=3,
+            )
         if state_items is not None or district_items is not None:
             loc_registry = registry if registry is not None else get_registry()
             _resolve_admin_targets(spec, loc_registry, state_items, district_items)
