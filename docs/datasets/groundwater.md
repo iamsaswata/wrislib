@@ -13,7 +13,7 @@ Well water-level observations from India-WRIS across 32 states and union territo
   <div class="glance-card">
     <span class="glance-label">Frequency</span>
     <span class="glance-value">Seasonal and 6&#8209;hourly</span>
-    <span class="glance-sub">Manual wells and DWLR sensors</span>
+    <span class="glance-sub">Manual readings and automatic water level recorders</span>
   </div>
   <div class="glance-card">
     <span class="glance-label">Coverage</span>
@@ -396,7 +396,7 @@ Watershed (`basin=`, `sub_basin=`) and spatial (`near=`, `bbox=`) filters can be
 
 ### How many years does each well cover?
 
-A district can have readings every year even when individual wells have gaps. This example downloads 20 years of CGWB observations for Cuddapah, Andhra Pradesh, and saves them as a CSV.
+To see how much of a district's record comes from the same wells, start with 20 years of CGWB data for Cuddapah, Andhra Pradesh.
 
 ```python
 import wrislib as wris
@@ -405,9 +405,9 @@ water = wris.groundwater(district="Cuddapah", start=2006, end=2025)
 wris.export(water, "cuddapah_2006_2025.csv")
 ```
 
-In our saved example, `Coverage | 19/20 years` means 19 years had at least one recorded depth somewhere in the district. There were no rows for 2024. The longest record for a single station code included depths in 18 years, with possible gaps between them.
+Our download showed `Coverage | 19/20 years`. That means at least one well in the district had a recorded depth in 19 of the 20 years. The file contained no readings for 2024. No individual well had readings in more than 18 years.
 
-To find the wells with the most years of data, run this after the download.
+The following code lists the five wells with readings in the most years.
 
 ```python
 depths = water.dropna(subset=["depth_m"])
@@ -416,13 +416,13 @@ coverage = years.groupby(depths["station_code"]).nunique()
 print(coverage.nlargest(5))
 ```
 
-Each year counts once per well, whether it has one depth or thousands. A depth of zero counts. Missing depths do not. These counts include flagged values, so [review the flags](#quality-flags) before using the readings.
+For each well, a year counts once if it contains at least one recorded depth. Zero is a valid depth. The calculation skips missing depths but includes flagged readings, so [review the flags](#quality-flags) before analysing the data.
 
-In this example, 93 wells reported in 2023 and 11 in 2025. The 2025 sensors produced far more rows. To compare years, check the same wells in the same season and separate manual and automatic readings.
+In 2023, the file contained readings from 93 wells. In 2025, it contained readings from 11. **No station code appeared in both years.** A difference between the two annual averages could simply reflect which wells were measured.
 
 ### What if a year has no readings?
 
-A well can appear in the catalogue even when your download has no readings for it. Check a year on either side of the gap. For example, to investigate 2024 in Cuddapah, run this in a notebook or script.
+If a year appears to be missing, count the readings for that year and the years on either side. Here's how to check 2024 in Cuddapah.
 
 ```python
 import wrislib as wris
@@ -447,17 +447,17 @@ columns = [
 print(wells[columns].head())
 ```
 
-The first three lines count rows by year. The table shows the dates covered by the first five wells in this download.
+The code prints the number of rows for each year, then shows the first and last reading dates for five wells.
 
-Our sample download returned 199 rows for 2023, none for 2024 and 14,791 for 2025. A zero here means the download returned no rows for that year. The water level could still have been measured. The larger count in 2025 reflects automatic sensors reporting more often than manual observers.
+We found 199 rows for 2023, none for 2024 and 14,791 for 2025. The zero for 2024 tells us only that the download returned no records. The wells may still have been measured. The 2023 readings were manual. In 2025, automatic water level recorders reported much more frequently.
 
-If you see **results may be incomplete**, India-WRIS returned no readings for part or all of a request. Repeat the query after an hour to check again, or [request a fresh download](../user-guide/caching-config.md#local-cache) right away. Keep the dates and agency with your results so others know what you checked.
+If you see **results may be incomplete**, India-WRIS returned no readings for at least part of your request. Repeat the request after an hour, or [download fresh data](../user-guide/caching-config.md#local-cache) now with `cache=False`.
 
-If the call raises `LocationNotFoundError`, check the spelling. For `AmbiguousLocationError`, add `state=` with the state name. If no wells match your filters, `DataNotAvailableError` can help you identify which selection to change.
+If you see `LocationNotFoundError`, check the district spelling. If several districts share the name, add `state=` to resolve `AmbiguousLocationError`. For `DataNotAvailableError`, check the area, agency and measurement method in your request.
 
 ### Modes and Agencies
 
-India-WRIS combines two distinct groundwater monitoring networks under each agency: manual dug wells and piezometers measured roughly four times per year (`mode="manual"`), and telemetric Digital Water Level Recorders reporting every six hours (`mode="telemetric"`).
+Manual measurements (`mode="manual"`) are usually taken four times a year. Digital water level recorders typically transmit readings every six hours (`mode="telemetric"`).
 
 | Parameter | Default | Accepted Values | Behavior |
 | --- | --- | --- | --- |
@@ -466,7 +466,7 @@ India-WRIS combines two distinct groundwater monitoring networks under each agen
 | `normalize_sign` | `True` | `True`, `False` | Converts telemetric (`GG*`) readings to positive depths below ground level (m bgl) while preserving negative manual (`HG*`) artesian heads; `False` retains raw upstream signs |
 | `include_elevation` | `False` | `False`, `True` | Excludes Mean Sea Level (`MSL`/`MS4`) gauges by default; `True` retains them with `depth_m = NaN` |
 
-If India-WRIS lists no agencies for a district, wrislib warns you and tries CGWB there. Other agencies may have readings. If you know their names, pass them directly as in the Nagpur example below. For offline state or district queries, replace `agency="all"` with the agency names you downloaded.
+If India-WRIS returns an empty agency list, wrislib warns you and checks CGWB. You can still request a state agency by name, as in the Nagpur example below. For offline district and state searches, specify the agencies you downloaded previously.
 
 ```python
 import wrislib as wris
@@ -486,8 +486,8 @@ nagpur_tele = wris.groundwater(
 )
 ```
 
-!!! tip "Avoid averaging mixed frequencies under `mode='all'`"
-    With default `mode="all"`, a single telemetric piezometer contributes roughly 1,460 rows per year while a manual dug well contributes roughly 4 rows per year, and `wris.groundwater()` emits a `UserWarning` whenever manual and telemetric wells mix in the result. Before computing district or basin averages, either filter to a single `mode=` or aggregate per station first with `wris.seasonal_summary()`.
+!!! tip "Comparing wells"
+    If you average all the readings together, wells with more frequent measurements carry more weight. To compare wells, use the same season and year for each one. [Seasonal summaries](#seasonal-summary) show the average and number of readings for each well.
 
 ## Working with Results
 
@@ -764,7 +764,7 @@ gdf[cols].head(4)
 
 </div>
 
-With `out=`, wrislib writes Parquet files in chunks and still returns the full table in memory. Use `wris.export()` to save the same table in another format.
+When you save a Parquet file with `out=`, wrislib writes it in batches. You still need enough memory for the full table that Python returns. Use `wris.export()` to save a copy in another format.
 
 ```python
 import wrislib as wris
@@ -869,20 +869,20 @@ wris.export(nagpur_gw, "outputs/nagpur_gw.geojson")
 
 ??? note "Caching, Chunking, and Query Metadata"
 
-    Every cached groundwater Parquet chunk stores the full superset of observation modes and elevation rows (`mode="all"`, `include_elevation=True`) alongside untouched `raw_value`. Changing these options reuses cached readings while the files are current.
+    The local cache keeps manual and automatic readings, water levels measured relative to sea level, and the original values in `raw_value`. While the cache is current, you can change `mode`, `include_elevation` or `normalize_sign` without downloading the data again.
 
-    - **Cache periods:** For each calendar year in a request, wrislib normally uses monthly files when the requested dates are at most 62 days apart and no yearly file covers them. Otherwise it uses yearly files. Current periods normally refresh after 24 hours. [Cache settings](../user-guide/caching-config.md#local-cache) explain when older downloads refresh and when empty responses are checked again.
+    - wrislib divides the requested dates by calendar year. For dates up to 62 days apart within a year, it normally saves monthly files unless it already has the yearly file. For longer periods it saves yearly files. [Learn when wrislib checks for new data](../user-guide/caching-config.md#local-cache).
     - **Placeholder cleanup:** Blank text placeholders (`""`, `"-"`, `"NA"`, `"N/A"`, `"null"`, `"none"`, `"Not Available"`) in `tehsil`, `block`, `village`, `well_type`, and `aquifer_type` are normalized to `None` before caching, and non-positive `well_depth_m` values (`<= 0`) are converted to `NaN`.
     - **Query details (`df.attrs`):** Every returned DataFrame carries `dataset`, `source`, `start`, `end`, `chunks_total`, `chunks_cached`, and `chunks_fetched`, plus `catalog_stations_matched` on catalog-routed queries.
 
 ## Quality Flags
 
 !!! note "Why is the depth blank when the raw value is a number?"
-    India-WRIS uses some numbers to mark missing readings. For example, a station can report `-999.9990234375` for the missing-value code `-999.999`. Both forms give a missing `depth_m` and the flag `SENTINEL_VALUE`. The original number stays in `raw_value`.
+    India-WRIS sometimes uses a number such as `-999.999` to indicate a missing reading. The same code can appear as `-999.9990234375` because of how computers store decimals. In either case, wrislib leaves `depth_m` blank, sets `qc_flag` to `SENTINEL_VALUE` and keeps the original number in `raw_value`.
 
     If you see depths near 1,000 m in an earlier export, run the query again and check `qc_flag`. You can reuse your cache. Export the corrected result to update your saved data.
 
-Original readings are kept and issues are marked as comma-separated codes in `qc_flag` (for example, `EXCEEDS_WELL_DEPTH,FLATLINE`) rather than discarding rows.
+A reading can have several flags. For example, `EXCEEDS_WELL_DEPTH,FLATLINE` means two checks flagged the same reading. You can inspect the original value in `raw_value`.
 
 Missing-data placeholders become `NaN` in `depth_m` (preserving `raw_value`), `(0.0, 0.0)` coordinates become `NaN` in `latitude`/`longitude`, and blank text placeholders are cleaned to `None`.
 
@@ -894,7 +894,7 @@ Missing-data placeholders become `NaN` in `depth_m` (preserving `raw_value`), `(
 | <span class="flag-pill flag-warn">MISSING_VALUE</span> | Missing or unreadable reading | Preserved as `NaN` |
 | <span class="flag-pill flag-warn">INVALID_COORDS</span> | Coordinates are `(0, 0)`, outside India (`6–38°N`, `68–98°E`), or outside the reported state's bounding box | `(0, 0)` set to `NaN`; `depth_m` preserved |
 | <span class="flag-pill flag-warn">NEGATIVE_DEPTH</span> | `depth_m < 0` (manual artesian readings even with `normalize_sign=True`, or telemetric readings when `normalize_sign=False`) | Flag only |
-| <span class="flag-pill flag-warn">EXCEEDS_WELL_DEPTH</span> | The absolute depth exceeds a positive well depth by more than 0.5 m. A single-precision copy of the threshold counts as equal. | Flag only |
+| <span class="flag-pill flag-warn">EXCEEDS_WELL_DEPTH</span> | The absolute value of the depth to water exceeds the recorded well depth by more than 0.5 m. Rounding the limit to single precision does not by itself trigger the flag. | Flag only |
 | <span class="flag-pill flag-err">EXTREME_DEPTH</span> | `abs(depth_m) > 500 m` | Flag only |
 | <span class="flag-pill flag-warn">FLATLINE</span> | 28 or more consecutive identical telemetric readings (~7 days at 6-hourly) | Flag only |
 

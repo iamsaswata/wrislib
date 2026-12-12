@@ -1,24 +1,28 @@
 # Getting Started
 
 <p class="page-lead">
-Save Central Ground Water Board (CGWB) well observations for Nagpur district, Maharashtra, from 2010 through 2024 as a CSV file you can open in a spreadsheet.
+Download groundwater levels for Nagpur district, Maharashtra, and save them as a CSV file. This example uses readings from the Central Ground Water Board (CGWB) for 2010 to 2024.
 </p>
 
-## Install wrislib
+<span id="install-wrislib"></span>
 
-Use Python 3.10 or later. In a terminal, run this command once.
+## Installation
+
+You will need Python 3.10 or later. Run this command in a terminal.
 
 ```bash
 python -m pip install wrislib
 ```
 
-In a Jupyter notebook, you can instead run `%pip install wrislib` in a cell.
+If you use Jupyter, you can run `%pip install wrislib` in a notebook cell instead.
 
-## Download the observations
+<span id="download-the-observations"></span>
 
-You need an internet connection and an Indian IP address to download observations from India-WRIS. If you are outside India, see [Connection help](#connection-help) first.
+## Download
 
-Run this block in a notebook cell, an interactive Python session or a Python script.
+If you are outside India, see [Connection help](#connection-help) first. You may need an Indian IP address to download data from India-WRIS.
+
+Run the following code in a notebook, a Python script or an interactive Python session.
 
 ```python
 import wrislib as wris
@@ -34,36 +38,43 @@ path = wris.export(gw, "nagpur_cgwb_2010_2024.csv")
 print("Saved to", path.resolve())
 ```
 
-The line beginning with **Saved to** shows the full path to **nagpur_cgwb_2010_2024.csv**. Open that file in Excel or another spreadsheet.
+The last line prints the location of `nagpur_cgwb_2010_2024.csv`. Open the file in Excel or another spreadsheet.
 
-## Check the coverage
+<span id="check-the-coverage"></span>
 
-On **11 December 2026**, this request returned **25,079 rows** across **108 station codes**. All 15 years had readings. Individual wells may still have gaps, and future downloads can differ. You can [check how many years each well covers](datasets/groundwater.md#how-many-years-does-each-well-cover).
+## Coverage
 
-| Years | Readings in this download |
+The Nagpur file we downloaded on 11 December 2026 contained **25,079 readings from 108 wells**. The records span 2010 to 2024, though no single well appears in all 15 years.
+
+| Years | Measurement method |
 | --- | --- |
-| 2010–2022 | Manual only |
+| 2010–2022 | Manual |
 | 2023 | Manual and automatic |
-| 2024 | Automatic only |
+| 2024 | Automatic |
 
-A warning about mixed readings means the file includes two measurement schedules. Manual readings are typically quarterly. Automatic sensors can record every six hours. Averaging all rows would give those sensors much more weight. For a trend, compare the same wells, seasons and measurement method across years.
+!!! note "Manual and automatic readings"
+    In 2023, automatic water level recorders at **11 wells** supplied **98% of the readings**. If you average all the readings together, the other 82 wells get just 2% of the weight.
 
-If a year is missing, [check the years around the gap](datasets/groundwater.md#what-if-a-year-has-no-readings).
+[Check coverage by well](datasets/groundwater.md#how-many-years-does-each-well-cover) or [check for missing years](datasets/groundwater.md#what-if-a-year-has-no-readings).
 
-## Read the CSV
+<span id="read-the-csv"></span>
 
-Each row describes one well at one observation time. The file includes both manual and automatic readings where available. It covers CGWB wells only.
+## CSV columns
 
-| Column | What to look for |
+Each row represents one reading. To see how the water level changed in a well, filter the spreadsheet by `station_code` and sort by `datetime`.
+
+| Column | Meaning |
 | --- | --- |
-| `station_code` | Filter to one well before comparing dates. |
-| `datetime` | Observation date and time in Indian Standard Time. |
-| `depth_m` | Metres below ground. A change from 4 to 6 metres at the same well means the water table fell by 2 metres. |
-| `mode` | `Manual` means a field reading. `Telemetric` means an automatic sensor reading. |
-| `qc_flag` | A code marks a reading for review. A blank means no rule flagged it. |
+| `station_code` | The code that identifies the well. |
+| `datetime` | Date and time of the reading in Indian Standard Time. |
+| `depth_m` | Depth to water in metres below ground. A larger number means the water level is lower. |
+| `mode` | `Manual` for a reading taken by hand or `Telemetric` for a reading transmitted automatically. |
+| `qc_flag` | A code indicating why a reading needs review. A blank means none of the checks flagged it. |
 
-Nine rows had the flag `EXCEEDS_WELL_DEPTH`. The reported depth to water exceeded the recorded well depth. Keep the original CSV and [review flagged readings](datasets/groundwater.md#quality-flags) before deciding whether to use them.
+For example, if `depth_m` at the same well increases from 4 to 6 metres, the water level has fallen by 2 metres.
+
+Nine readings in our file were flagged `EXCEEDS_WELL_DEPTH`. One reported water 8.75 m below ground in a well listed as only 7 m deep. [Review flagged readings](datasets/groundwater.md#quality-flags) before using them in an analysis.
 
 ## Connection help
 
-If you see `GeoBlockError` or the download times out, check your connection. Outside India, follow the [Indian proxy setup](user-guide/caching-config.md#proxy-access) and run the Python block again. A district lookup can work even when the observation service is unreachable.
+If the download times out or you see `GeoBlockError`, check your internet connection. If you are outside India, follow the [proxy setup instructions](user-guide/caching-config.md#proxy-access) and try the download again. You may still be able to look up district names because wrislib stores them locally.

@@ -9,7 +9,7 @@ Browse valid states, districts, river basins, reservoirs, and monitoring station
 
 ## Find a well near your village
 
-Suppose you want groundwater readings near Singori in Nagpur district, Maharashtra. If you know the village name, try it as a station name first.
+To find a well near Singori in Nagpur district, try searching for the village name.
 
 ```python
 import wrislib as wris
@@ -18,11 +18,13 @@ matches = wris.stations(search="Singori")
 print(matches[["station_name", "district", "state", "station_code"]])
 ```
 
-Our search found Singori in both Madhya Pradesh and Maharashtra. Check the district and state before choosing a well. A village may have wells listed under other names. The catalogue searches station names and codes, districts and basins. It has no village directory.
+Two wells share the name Singori. One is in Maharashtra and the other is in Madhya Pradesh. Check the district and state to identify the right one.
+
+If the name search comes up empty, try coordinates. The catalogue lists wells by station name and code, and the station name can differ from the village name.
 
 ### Search by distance
 
-If you know the coordinates, start here. This example uses a point near Singori. Replace the first two numbers with your latitude and longitude in decimal degrees. The last number is the search radius in kilometres.
+For a search within 5 km of a point near Singori, enter the latitude first, then the longitude, both in decimal degrees. The third number is the radius in kilometres.
 
 ```python
 import wrislib as wris
@@ -32,31 +34,35 @@ wells = wris.stations(near=area)
 print(wells[["station_name", "station_code", "agency", "distance_km"]].head())
 ```
 
-The closest listed well comes first. Distances are straight-line distances from your point. Our search found three wells within 5 km, two from Maharashtra GW and one from CGWB. If the table is empty, check the coordinate order and try a larger radius. Wells without coordinates cannot appear in a distance search.
+The table lists the nearest wells first. We found three within 5 km of this point. Two belong to Maharashtra GW and one to CGWB.
+
+If the table is empty, check that you entered latitude first, then try a larger radius. The search skips wells with missing coordinates.
 
 ### Check the readings for one well
 
-Choose a station code from the table. Here we use the CGWB well named Singori, about 1.2 km from our point. Keep the quotes around the code, even when it looks like a number. The first download needs [access to India-WRIS](../getting-started.md#connection-help).
+The CGWB well at Singori is about 1.2 km from our search point. To download its readings, copy the station code from the table and put it in quotes, even if it contains only digits. Your first download requires [access to India-WRIS](../getting-started.md#connection-help).
 
 ```python
 well = wris.groundwater(station="204443079041101", start=2023, end=2023)
 print(well[["datetime", "depth_m", "qc_flag"]])
 ```
 
-Our saved example had two readings in 2023. A listed well may have no readings for the dates you choose. An empty table does not mean the well was dry.
+We found two readings for this well in 2023. If your table is empty, try a wider date range. A gap in the records does not tell you whether the well was dry.
 
-### Check several wells together
+<span id="check-several-wells-together"></span>
 
-To get a longer record for CGWB wells within the same circle, reuse `area`.
+### How many readings are available nearby?
+
+The next example counts the rows for each CGWB well in the same area from 2015 to 2023. The count includes rows with missing depths.
 
 ```python
 water = wris.groundwater(near=area, agency="CGWB", start=2015, end=2023)
 print(water.groupby("station_code").size())
 ```
 
-`wris.stations()` includes all agencies by default. Area downloads default to CGWB. Use `agency="all"` in the download to include other listed agencies. A circle can cross district boundaries, so a small radius can still require several district downloads.
+Only one of the three nearby wells appears here. The other two belong to Maharashtra GW. By default, `wris.stations()` lists wells from all agencies, while area downloads include only CGWB wells. Set `agency="all"` to request data from all listed agencies. If the circle crosses a district boundary, wrislib may need to download data from more than one district.
 
-If you already have the area data, select one well with `water[water["station_code"] == "204443079041101"]`. This works offline. A separate `station=` request uses its own cache.
+To look at just the Singori well in the data you've already downloaded, use `water[water["station_code"] == "204443079041101"]`. This also works offline. A new request with `station=` may need an internet connection because wrislib saves those downloads separately.
 
 ## Locations
 
@@ -180,7 +186,7 @@ Use `wris.stations()` to inspect monitoring stations across `"groundwater"` (def
     dam_table = wris.stations.from_dataframe(krishna)
     ```
 
-Groundwater searches use the station catalogue. The first search downloads it without requiring an Indian proxy. The catalogue has 19 columns, and `near=` adds `distance_km`. Dates do not filter these listings. To check which wells reported during a period, download observations for those dates.
+The first groundwater search downloads the station catalogue. You can search it from outside India without a proxy. The results have 19 columns, plus `distance_km` when you use `near=`. To find out when a well reported, download its readings. Dates do not filter the catalogue.
 
 `wris.stations.from_dataframe(df)` extracts unique stations or reservoirs from any fetched observation table and appends per-station completeness counts (`n_obs`, `first_date`, `last_date`, and `n_flagged`).
 

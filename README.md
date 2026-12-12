@@ -24,7 +24,7 @@ pip install wrislib
 
 ## Quickstart
 
-Nagpur has both manual and automatic readings in 2023. The mixed readings warning is expected. See [Getting Started](https://wrislib.github.io/getting-started/) for connection help and a CSV example.
+The Nagpur example includes both manual and automatic readings. [Getting Started](https://wrislib.github.io/getting-started/) explains the warning you may see and shows how to save the data as a CSV file.
 
 ```python
 import wrislib as wris

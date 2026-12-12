@@ -35,9 +35,9 @@ See [`wris.configure()`](../reference/api.md#wrisconfigure) for all available op
 
 The development version checks HTTPS certificates by default for India-WRIS and CWC FFS. Version 0.2.1 disabled these checks by default.
 
-If you see a certificate error, check your computer's date and time. If you use a university or office network, ask your network administrator whether you need a CA bundle. This file lists the certificate authorities your network trusts.
+If you see a certificate error, first check your computer's date and time. On a university or office network, ask your network administrator if you need a file containing trusted certificates (a CA bundle).
 
-If you receive a bundle, replace the example path with its location and run this before your download.
+If your administrator provides a CA bundle, replace the path below with the path to that file. Run this code before downloading data.
 
 ```python
 import wrislib as wris
@@ -45,15 +45,17 @@ import wrislib as wris
 wris.configure(verify_ssl="/path/to/network-ca-bundle.pem")
 ```
 
-Use a complete bundle that includes the certificates required by your network. To return to the default verification settings, run `wris.configure(verify_ssl=True)`.
+The file must include all the certificates your network needs. To restore the default settings, run `wris.configure(verify_ssl=True)`.
 
 ## Local Cache
 
-Caching is enabled by default (`cache=True`). Downloaded data is cached locally so repeated queries return without re-downloading. Past months and years normally stay cached. Current data refreshes hourly for reservoir operations and daily for groundwater and reservoir storage.
+By default, wrislib saves a copy of your downloads on your computer. It reuses earlier months and years and normally checks current data daily for groundwater and reservoir storage, or hourly for reservoir operations.
 
-For district groundwater requests, wrislib retries an empty response up to twice. If a date range still returns no readings, the result may be incomplete. Check `df.attrs.get("unconfirmed_periods", ())` for the affected periods. After an hour, your next online request for that period checks again. Nothing runs in the background. Use `cache=False` to check immediately without changing the saved copy.
+If India-WRIS returns no groundwater readings for a district, wrislib tries up to two more times. If the warning **results may be incomplete** appears, you can check the affected dates with `df.attrs.get("unconfirmed_periods", ())`, where `df` is the table you downloaded.
 
-Some groundwater downloads from earlier versions may be missing readings. Starting with 0.2.1, online queries automatically refresh affected files as needed. With `offline=True`, wrislib uses the older files and warns you. Run the same query with `offline=False` when connected to refresh them. You can keep the rest of your cache.
+To check again immediately, repeat the request with `cache=False`. This leaves your saved copy unchanged. Otherwise, wrislib checks again the next time you request those dates online after at least an hour has passed.
+
+Some older groundwater downloads may be incomplete. Since version 0.2.1, wrislib updates affected files the next time you request them online. If you see a warning while working offline, repeat the request with `offline=False` when you reconnect. You can keep the rest of your saved data.
 
 Default cache locations:
 

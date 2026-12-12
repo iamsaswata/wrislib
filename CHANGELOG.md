@@ -5,17 +5,17 @@ All notable changes to `wrislib` are documented in this file.
 ## [Unreleased]
 
 ### Changed
-- Groundwater summaries count a year toward coverage when it has at least one recorded depth. They distinguish years with no rows from years with only missing depths.
-- Groundwater station searches now warn when you pass dates. The catalogue lists wells regardless of when they reported.
-- Groundwater queries with `agency="all"` now warn when India-WRIS lists no agencies for a district and wrislib falls back to CGWB. Explicitly named agencies are still requested.
-- District groundwater downloads retry empty date ranges up to twice and warn if a range still has no records. After an hour, the next online query rechecks the affected cached period.
+- Groundwater summaries count a year if it contains at least one recorded depth. They show which years have no rows and which have only missing depths.
+- `wris.stations()` now warns you if you supply dates for a groundwater search. Dates do not filter the list of wells.
+- When you use `agency="all"` and India-WRIS lists no agencies for a district, wrislib warns you and checks CGWB. It also checks any agencies you named.
+- If a district download returns no groundwater readings for a period, wrislib tries up to two more times. If the period remains empty, wrislib warns you and checks again the next time you request those dates online after an hour has passed.
 - India-WRIS and CWC FFS downloads now verify HTTPS certificates by default. If your network uses a private certificate authority, you can pass a CA bundle path to `wris.configure(verify_ssl=...)`.
 
 ### Fixed
-- An unreadable or empty station catalogue download no longer replaces your saved copy. Offline searches also flag a saved catalogue known to come from a different URL.
-- Groundwater Parquet files saved with `out=` now follow the row order of the returned table and omit the same duplicate observations. To update an older file, export the returned table again with `wris.export()`.
+- If a station catalogue download is empty or unreadable, wrislib keeps your previous copy. Offline searches now report an error if the saved catalogue came from a different URL.
+- Groundwater Parquet files saved with `out=` now contain the same rows in the same order as the table returned in Python. To replace an older file, save the table again with `wris.export()`.
 - Some missing groundwater readings could appear as depths near 1,000 m. Run the query again to correct affected readings, including cached results. Export a fresh copy to update an older CSV. The source value stays in `raw_value`.
-- Groundwater readings exactly at the well-depth tolerance could trigger `EXCEEDS_WELL_DEPTH` when India-WRIS stored them at lower precision. Fresh and cached results now handle this boundary consistently. The measurements stay unchanged.
+- Rounding could incorrectly trigger `EXCEEDS_WELL_DEPTH` for a reading exactly 0.5 m beyond the recorded well depth. The fix applies to new and saved data and leaves the measurements unchanged.
 
 ## [0.2.1] - 2026-12-11
 

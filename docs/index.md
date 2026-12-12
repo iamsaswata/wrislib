@@ -35,7 +35,7 @@
 
 === "Groundwater"
 
-    Nagpur has both manual and automatic readings in 2023. The mixed readings warning is expected. See [Getting Started](getting-started.md) for connection help and a CSV example.
+    The Nagpur example includes both manual and automatic readings. [Getting Started](getting-started.md) explains the warning you may see and shows how to save the data as a CSV file.
 
     ```python
     import wrislib as wris
@@ -100,7 +100,7 @@ Built-in seasonal summaries, time-series matrices, geospatial conversion, and ex
 
 ## Next Steps
 
-- [Getting Started](getting-started.md) — install `wrislib` and walk through a groundwater download and CSV export.
+- [Getting Started](getting-started.md) — download groundwater levels for Nagpur and save them as a CSV file.
 - [User Guide](user-guide/index.md) — date conventions, discovery, quality flags, transforms, and configuration.
 - [Explorer](explorer.md) — interactive map to browse stations across all three datasets, draw spatial selections, and copy ready-to-run `wrislib` queries.
 - [API Reference](reference/api.md) — full signatures, parameters, and return schemas for every public function.
