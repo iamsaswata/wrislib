@@ -48,5 +48,48 @@ def test_query_years_across_stations(capsys, sample_loader, monkeypatch):
     result = wris.groundwater(district="Nagpur", start=2010, end=2024, cache=False)
     assert result.station_code.nunique() == 2
     log = capsys.readouterr().err
-    assert "Query coverage (years with observations) 15/15" in log
-    assert "Observed 2010-02-01 to 2024-02-01" in log
+    assert log.splitlines()[-2:] == [
+        f"Done | 15 observations | 2 stations | {result.qc_flag.notna().sum()} flagged",
+        "Coverage | 15/15 years",
+    ]
+
+
+def test_depth_coverage_keeps_zero_and_separates_missing_rows(capsys, sample_loader, monkeypatch):
+    sample = sample_loader("gw_cgwb_json_2024_sample.json")["data"][0]
+
+    def rows(self, path, params):
+        year = int(params["startdate"][:4])
+        if year == 2006:
+            return []
+        value = {2007: -99.9, 2008: 0.0}.get(year, -3.0)
+        return [
+            dict(sample, stationCode="well", dataTime=f"{year}-02-01T00:00:00",
+                 datatypeCode="GGZ", dataValue=value, dataAcquisitionMode="Telemetric")
+        ]
+
+    monkeypatch.setattr(WrisClient, "post_dataset", rows)
+    with pytest.warns(UserWarning, match="incomplete"):
+        data = wris.groundwater(district="Nagpur", start=2005, end=2024, cache=False)
+    assert len(data) == 19
+    assert data.depth_m.count() == 18
+    assert data.depth_m.eq(0).sum() == 1
+    log = capsys.readouterr().err
+    assert "Coverage | 18/20 years" in log
+    assert "No readings in 2006" in log
+    assert "Only missing depths in 2007" in log
+    assert "No single station" not in log
+
+
+def test_no_depths_in_any_year(capsys, sample_loader, monkeypatch):
+    sample = sample_loader("gw_cgwb_json_2024_sample.json")["data"][0]
+
+    def rows(self, path, params):
+        return [dict(sample, dataTime=params["startdate"] + "T00:00:00", dataValue=-99.9)]
+
+    monkeypatch.setattr(WrisClient, "post_dataset", rows)
+    data = wris.groundwater(district="Nagpur", start=2021, end=2023, cache=False)
+    assert data.depth_m.isna().all()
+    log = capsys.readouterr().err
+    assert "Coverage | 0/3 years" in log
+    assert "Only missing depths in 2021-2023" in log
+    assert "Observed" not in log

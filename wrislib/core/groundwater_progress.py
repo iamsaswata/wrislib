@@ -90,21 +90,21 @@ class GroundwaterProgress(ProgressBar):
         elif isinstance(exc, ApiError):
             self.write(f"India-WRIS request failed for {self.period}. See the error for details.")
 
-    def finish(self, frame, cached):
-        present = set(frame["datetime"].dt.year.dropna())
+    def finish(self, frame):
+        years = frame["datetime"].dt.year
+        present = set(years.dropna())
+        with_depth = set(years[frame["depth_m"].notna()].dropna())
         missing = [year for year in self.years if year not in present]
+        blank = [year for year in self.years if year in present and year not in with_depth]
         stations = frame["station_code"].nunique()
         flags = frame["qc_flag"].fillna("").ne("").sum()
-        coverage = len(self.years) - len(missing)
         obs_label = "observation" if len(frame) == 1 else "observations"
         station_label = "station" if stations == 1 else "stations"
-        self.write(
-            f"Done | {len(frame):,} {obs_label} | {stations:,} {station_label} | "
-            f"{flags:,} flagged | {cached}/{self.total} cached"
-        )
-        gaps = f" | No observations in {year_ranges(missing)}" if missing else ""
-        observed = frame["datetime"].dropna()
-        dates = ""
-        if not observed.empty:
-            dates = f" | Observed {observed.min().date()} to {observed.max().date()}"
-        self.write(f"Query coverage (years with observations) {coverage}/{len(self.years)}{dates}{gaps}")
+        self.write(f"Done | {len(frame):,} {obs_label} | {stations:,} {station_label} | {flags:,} flagged")
+        year_label = "year" if len(self.years) == 1 else "years"
+        summary = [f"Coverage | {len(with_depth)}/{len(self.years)} {year_label}"]
+        if missing:
+            summary.append(f"No readings in {year_ranges(missing)}")
+        if blank:
+            summary.append(f"Only missing depths in {year_ranges(blank)}")
+        self.write(" | ".join(summary))

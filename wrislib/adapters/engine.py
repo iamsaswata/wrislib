@@ -1749,7 +1749,7 @@ def fetch(
         attrs["unconfirmed_periods"] = tuple(uncertain_periods)
     result.attrs = attrs
     if report:
-        report.finish(result, chunks_cached)
+        report.finish(result)
     return result
 
 

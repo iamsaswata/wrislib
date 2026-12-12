@@ -5,6 +5,7 @@ All notable changes to `wrislib` are documented in this file.
 ## [Unreleased]
 
 ### Changed
+- Groundwater summaries count a year toward coverage when it has at least one recorded depth. They distinguish years with no rows from years with only missing depths.
 - Groundwater station searches now warn when you pass dates. The catalogue lists wells regardless of when they reported.
 - Groundwater queries with `agency="all"` now warn when India-WRIS lists no agencies for a district and wrislib falls back to CGWB. Explicitly named agencies are still requested.
 - District groundwater downloads retry empty date ranges up to twice and warn if a range still has no records. After an hour, the next online query rechecks the affected cached period.

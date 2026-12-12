@@ -38,7 +38,7 @@ The line beginning with **Saved to** shows the full path to **nagpur_cgwb_2010_2
 
 ## Check the coverage
 
-On **11 December 2026**, this request returned **25,079 rows** across **108 station codes**. All 15 years had readings. Individual wells may still have gaps, and future downloads can differ.
+On **11 December 2026**, this request returned **25,079 rows** across **108 station codes**. All 15 years had readings. Individual wells may still have gaps, and future downloads can differ. You can [check how many years each well covers](datasets/groundwater.md#how-many-years-does-each-well-cover).
 
 | Years | Readings in this download |
 | --- | --- |

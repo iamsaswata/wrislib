@@ -394,6 +394,32 @@ Watershed (`basin=`, `sub_basin=`) and spatial (`near=`, `bbox=`) filters can be
 !!! warning "Station-code query rules"
     `station=` cannot be combined with area or spatial filters and ignores `agency=`. Station-code queries fill in location, agency, and well details from the station catalog whenever the station is listed (leaving `tehsil`, `block`, and `village` blank, or all details blank if the station is absent from the catalog).
 
+### How many years does each well cover?
+
+A district can have readings every year even when individual wells have gaps. This example downloads 20 years of CGWB observations for Cuddapah, Andhra Pradesh, and saves them as a CSV.
+
+```python
+import wrislib as wris
+
+water = wris.groundwater(district="Cuddapah", start=2006, end=2025)
+wris.export(water, "cuddapah_2006_2025.csv")
+```
+
+In our saved example, `Coverage | 19/20 years` means 19 years had at least one recorded depth somewhere in the district. There were no rows for 2024. The longest record for a single station code included depths in 18 years, with possible gaps between them.
+
+To find the wells with the most years of data, run this after the download.
+
+```python
+depths = water.dropna(subset=["depth_m"])
+years = depths["datetime"].dt.year
+coverage = years.groupby(depths["station_code"]).nunique()
+print(coverage.nlargest(5))
+```
+
+Each year counts once per well, whether it has one depth or thousands. A depth of zero counts. Missing depths do not. These counts include flagged values, so [review the flags](#quality-flags) before using the readings.
+
+In this example, 93 wells reported in 2023 and 11 in 2025. The 2025 sensors produced far more rows. To compare years, check the same wells in the same season and separate manual and automatic readings.
+
 ### What if a year has no readings?
 
 A well can appear in the catalogue even when your download has no readings for it. Check a year on either side of the gap. For example, to investigate 2024 in Cuddapah, run this in a notebook or script.
