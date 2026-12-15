@@ -15,8 +15,8 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from wrislib.adapters.engine import _fetch_district_agency_records
-from wrislib.core.catalog import _atomic_write_text
 from wrislib.core.client import WrisClient
+from wrislib.core.store import atomic_write_text as _atomic_write_text
 from wrislib.core.datasets import get_dataset
 from wrislib.core.locations import LocationRegistry, get_registry
 from wrislib.exceptions import ApiError, LocationNotFoundError

@@ -38,6 +38,8 @@ from .bulletins import BulletinStore
 from .registry import (
     ReservoirRecord,
     ReservoirRegistry,
+    attach_record_distance,
+    filter_records_spatial,
     get_reservoir_registry,
 )
 
@@ -343,55 +345,6 @@ def _stitch_frames(frames: list[pd.DataFrame]) -> pd.DataFrame:
     return combined[RESERVOIR_COLUMNS]
 
 
-def _filter_cwc_records_spatial(
-    records: list[ReservoirRecord],
-    *,
-    near: tuple[float, float, float] | None,
-    bbox: tuple[float, float, float, float] | None,
-) -> tuple[list[ReservoirRecord], dict[str, float] | None]:
-    if near is None and bbox is None:
-        return records, None
-    if not records:
-        return [], ({} if near is not None else None)
-    coords_df = pd.DataFrame(
-        [
-            {
-                "reservoir_id": rec.reservoir_id,
-                "latitude": rec.latitude,
-                "longitude": rec.longitude,
-            }
-            for rec in records
-        ]
-    )
-    matched_df = filter_spatial(coords_df, near=near, bbox=bbox)
-    by_id = {rec.reservoir_id: rec for rec in records}
-    filtered_records = [by_id[rid] for rid in matched_df["reservoir_id"].tolist()]
-    distance_map: dict[str, float] | None = None
-    if near is not None:
-        distance_map = {
-            str(rid): float(dist)
-            for rid, dist in zip(
-                matched_df["reservoir_id"].tolist(),
-                matched_df["distance_km"].tolist(),
-            )
-        }
-    return filtered_records, distance_map
-
-
-def _attach_reservoir_distance(
-    df: pd.DataFrame,
-    distance_map: dict[str, float] | None,
-) -> pd.DataFrame:
-    if distance_map is None:
-        return df
-    out = df.copy()
-    if out.empty:
-        out["distance_km"] = pd.Series(dtype="float64")
-        return out[[*RESERVOIR_COLUMNS, "distance_km"]]
-    out["distance_km"] = out["reservoir_id"].map(distance_map).astype("float64")
-    return out[[*RESERVOIR_COLUMNS, "distance_km"]]
-
-
 def _resolve_cwc_targets(
     registry: ReservoirRegistry,
     *,
@@ -450,7 +403,12 @@ def _resolve_cwc_targets(
 
     pool = [rec for rec in all_records if rec.reservoir_id in allowed_ids]
     if names is None:
-        return _filter_cwc_records_spatial(pool, near=near, bbox=bbox)
+        return filter_records_spatial(
+            pool,
+            key_fn=lambda rec: rec.reservoir_id,
+            near=near,
+            bbox=bbox,
+        )
 
     resolved: list[ReservoirRecord] = []
     seen_ids: set[str] = set()
@@ -512,7 +470,12 @@ def _resolve_cwc_targets(
                 seen_ids.add(rec.reservoir_id)
                 resolved.append(rec)
 
-    return _filter_cwc_records_spatial(resolved, near=near, bbox=bbox)
+    return filter_records_spatial(
+        resolved,
+        key_fn=lambda rec: rec.reservoir_id,
+        near=near,
+        bbox=bbox,
+    )
 
 
 def _resolve_optional_state_name(state: str) -> str:
@@ -934,8 +897,6 @@ def _prune_superseded_per_dam_chunks(
         else cutoff.astimezone(timezone.utc)
     )
     year, month = _parse_reservoir_period(period)
-    manifest = chunk_cache._load_manifest()
-    manifest_changed = False
     for dam_id in dam_ids:
         dam_parts = ("wris_cwc", dam_id)
         candidates: list[int | str] = (
@@ -944,25 +905,11 @@ def _prune_superseded_per_dam_chunks(
             else [year, *chunk_cache.list_monthly_periods("reservoir", dam_parts, year)]
         )
         for cand in candidates:
-            path = chunk_cache.chunk_path("reservoir", dam_parts, cand)
-            key = chunk_cache._key_for(path)
-            if not path.is_file() and key not in manifest["entries"]:
+            if not chunk_cache.has("reservoir", dam_parts, cand, allow_stale=True):
                 continue
-            ts = chunk_cache._written_at_for_key(key, manifest=manifest)
+            ts = chunk_cache.written_at("reservoir", dam_parts, cand)
             if ts is None or ts <= cutoff_utc:
-                path.unlink(missing_ok=True)
-                if key in manifest["entries"]:
-                    manifest["entries"].pop(key, None)
-                    manifest_changed = True
-        dam_dir = chunk_cache.cache_dir / "reservoir" / "wris_cwc" / dam_id
-        if dam_dir.is_dir():
-            try:
-                if not any(dam_dir.iterdir()):
-                    dam_dir.rmdir()
-            except OSError:
-                pass
-    if manifest_changed:
-        chunk_cache._save_manifest(manifest)
+                chunk_cache.delete_period("reservoir", dam_parts, cand)
 
 
 def _fetch_cwc_wris_chunks(
@@ -1602,7 +1549,12 @@ def fetch_reservoir(
             if has_filters:
                 latest_df = latest_df.loc[latest_df["reservoir_id"].isin(target_ids)]
             result = _stitch_frames([latest_df])
-        result = _attach_reservoir_distance(result, distance_map)
+        result = attach_record_distance(
+            result,
+            distance_map,
+            key_col="reservoir_id",
+            base_columns=RESERVOIR_COLUMNS,
+        )
 
         if out_path is not None:
             export(result, out_path)
@@ -1860,7 +1812,12 @@ def fetch_reservoir(
                         f"(India-WRIS data ends on {WRIS_ABSOLUTE_END.date()} "
                         "and weekly bulletin has no records)."
                     )
-        result = _attach_reservoir_distance(result, distance_map)
+        result = attach_record_distance(
+            result,
+            distance_map,
+            key_col="reservoir_id",
+            base_columns=RESERVOIR_COLUMNS,
+        )
 
     if out_path is not None:
         export(result, out_path)

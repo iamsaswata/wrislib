@@ -37,9 +37,9 @@ from wrislib.core.catalog import (
     CATALOG_COLUMNS,
     StationCatalog,
     _CATALOG_FLOAT_COLUMNS,
-    _atomic_write_text,
     _normalize_catalog_frame,
 )
+from wrislib.core.store import atomic_write_text as _atomic_write_text
 from wrislib.core.client import DEFAULT_USER_AGENT, RETRY_DELAYS, TokenBucket, WrisClient
 from wrislib.core.datasets import get_dataset
 from wrislib.core.locations import DistrictRecord, LocationRegistry, get_registry

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import math
-from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -19,7 +18,6 @@ from ..adapters.engine import (
     _validate_out_path,
 )
 from ..config import WrisConfig, get_config
-from ..core.basins import get_basin_registry
 from ..core.cache import (
     ChunkCache,
     commit_refreshed_chunk,
@@ -33,7 +31,8 @@ from ..core.client import (
     ClientScope,
 )
 from ..core.inputs import normalize_str_or_iterable
-from ..core.locations import DISTRICT_ALIASES, get_registry
+from ..core.locations import get_registry
+from ..core.matching import format_suggestions
 from ..core.progress import ProgressBar
 from ..core.spatial import filter_spatial, validate_bbox, validate_near
 from ..core.transforms import export
@@ -44,14 +43,15 @@ from ..exceptions import (
     LocationNotFoundError,
 )
 from .registry import (
-    _BASIN_ALIASES,
-    _format_suggestions,
+    BaseReservoirRegistry,
+    _build_search_keys,
     _normalize_basin_key,
     _normalize_state_key,
     _normalize_text,
-    _strip_reservoir_suffix,
     _to_optional_float,
     _to_optional_str,
+    attach_record_distance,
+    filter_records_spatial,
     get_reservoir_registry,
 )
 
@@ -202,15 +202,7 @@ class FfsStationRecord:
 
 
 def _record_search_keys(record: FfsStationRecord) -> tuple[str, ...]:
-    keys: list[str] = []
-    seen: set[str] = set()
-    candidates = [record.name, record.ffs_name, *record.aliases]
-    for raw in candidates:
-        norm = _normalize_text(raw)
-        if norm and norm not in seen:
-            seen.add(norm)
-            keys.append(norm)
-    return tuple(keys)
+    return _build_search_keys([record.name, record.ffs_name, *record.aliases])
 
 
 def _empty_ffs_catalog_frame() -> pd.DataFrame:
@@ -225,19 +217,15 @@ def _empty_ffs_catalog_frame() -> pd.DataFrame:
     return pd.DataFrame(columns)
 
 
-class FfsReservoirRegistry:
+class FfsReservoirRegistry(BaseReservoirRegistry[FfsStationRecord]):
     def __init__(self, data_path: Path | str | None = None) -> None:
-        self._data_path: Path = (
-            Path(data_path) if data_path is not None else _DEFAULT_FFS_DATA_PATH
-        )
-        self._loaded: bool = False
-        self._records: tuple[FfsStationRecord, ...] = ()
+        super().__init__(data_path, default_data_path=_DEFAULT_FFS_DATA_PATH)
         self._by_raw_code_lower: dict[str, FfsStationRecord] = {}
         self._by_code_lower: dict[str, FfsStationRecord] = {}
         self._by_reservoir_id: dict[str, FfsStationRecord] = {}
-        self._by_state_norm: dict[str, str] = {}
-        self._by_basin_norm: dict[str, str] = {}
-        self._record_keys: dict[str, tuple[str, ...]] = {}
+
+    def _record_key(self, record: FfsStationRecord) -> str:
+        return record.station_code.lower()
 
     def _ensure_loaded(self) -> None:
         if self._loaded:
@@ -305,37 +293,6 @@ class FfsReservoirRegistry:
         self._record_keys = record_keys
         self._loaded = True
 
-    def _resolve_state_name(self, state: str) -> str:
-        self._ensure_loaded()
-        key = _normalize_state_key(state)
-        if key in self._by_state_norm:
-            return self._by_state_norm[key]
-        try:
-            loc_state = get_registry().resolve_state(state)
-            loc_key = _normalize_state_key(loc_state.state)
-            return self._by_state_norm.get(loc_key, loc_state.state)
-        except LocationNotFoundError:
-            candidates = {norm: name for norm, name in self._by_state_norm.items()}
-            suggestion = _format_suggestions(key, candidates)
-            raise LocationNotFoundError(f"Unknown state {state!r}.{suggestion}")
-
-    def resolve_basin(self, basin: str) -> str:
-        self._ensure_loaded()
-        key = _normalize_basin_key(basin)
-        if key and key in self._by_basin_norm:
-            return self._by_basin_norm[key]
-        try:
-            basin_rec = get_basin_registry().resolve_basin(basin)
-            basin_key = _normalize_basin_key(basin_rec.basin)
-            return self._by_basin_norm.get(basin_key, basin_rec.basin)
-        except LocationNotFoundError:
-            candidates: dict[str, str] = dict(self._by_basin_norm)
-            for alias, target in _BASIN_ALIASES.items():
-                if target in self._by_basin_norm:
-                    candidates[alias] = self._by_basin_norm[target]
-            suggestion = _format_suggestions(key, candidates)
-            raise LocationNotFoundError(f"Unknown basin {basin!r}.{suggestion}")
-
     def get_by_station_code(self, station_code: str) -> FfsStationRecord | None:
         self._ensure_loaded()
         raw_text = str(station_code)
@@ -354,61 +311,15 @@ class FfsReservoirRegistry:
         basin: str | Iterable[str] | None = None,
         river: str | Iterable[str] | None = None,
     ) -> list[FfsStationRecord]:
-        self._ensure_loaded()
-        state_items = normalize_str_or_iterable(state, "state")
-        district_items = normalize_str_or_iterable(district, "district")
-        basin_items = normalize_str_or_iterable(basin, "basin")
-        river_items = normalize_str_or_iterable(river, "river")
-
-        resolved_states = (
-            {self._resolve_state_name(item) for item in state_items}
-            if state_items is not None
-            else None
+        return self._filter_records(
+            state=state,
+            district=district,
+            basin=basin,
+            extra_attr="river",
+            extra_values=river,
+            extra_param_name="river",
+            match_basin_by_key=True,
         )
-        resolved_basin_keys = (
-            {_normalize_basin_key(self.resolve_basin(item)) for item in basin_items}
-            if basin_items is not None
-            else None
-        )
-
-        district_targets: set[str] | None = None
-        if district_items is not None:
-            district_targets = set()
-            for item in district_items:
-                dist_norm = _normalize_text(item)
-                district_targets.add(dist_norm)
-                alias_target = DISTRICT_ALIASES.get(dist_norm)
-                if alias_target:
-                    district_targets.add(alias_target)
-
-        river_norms = (
-            {_normalize_text(item) for item in river_items}
-            if river_items is not None
-            else None
-        )
-
-        result: list[FfsStationRecord] = []
-        for record in self._records:
-            if resolved_states is not None and record.state not in resolved_states:
-                continue
-            if resolved_basin_keys is not None:
-                if (
-                    not record.basin
-                    or _normalize_basin_key(record.basin) not in resolved_basin_keys
-                ):
-                    continue
-            if district_targets is not None:
-                if not record.district:
-                    continue
-                rec_dist_norm = _normalize_text(record.district)
-                rec_dist_alias = DISTRICT_ALIASES.get(rec_dist_norm, rec_dist_norm)
-                if rec_dist_norm not in district_targets and rec_dist_alias not in district_targets:
-                    continue
-            if river_norms is not None:
-                if not record.river or _normalize_text(record.river) not in river_norms:
-                    continue
-            result.append(record)
-        return result
 
     def resolve_station(
         self,
@@ -438,83 +349,31 @@ class FfsReservoirRegistry:
         if res_id_match is not None and res_id_match.station_code.lower() in pool_codes:
             return res_id_match
 
-        norm_query = _normalize_text(cleaned)
-        if not norm_query:
-            raise LocationNotFoundError(f"Unknown FFS reservoir station {query!r}.")
-        stripped_query = _strip_reservoir_suffix(norm_query)
-
-        exact_matches = [
-            rec
-            for rec in pool
-            if norm_query in self._record_keys[rec.station_code.lower()]
-        ]
-        if len(exact_matches) == 1:
-            return exact_matches[0]
-        if len(exact_matches) > 1:
-            names = ", ".join(r.name for r in exact_matches)
-            raise AmbiguousLocationError(
-                f"FFS station {query!r} is ambiguous: {names}. Specify state or station_code."
-            )
-
-        if stripped_query:
-            stripped_matches = [
-                rec
-                for rec in pool
-                if any(
-                    k == stripped_query or _strip_reservoir_suffix(k) == stripped_query
-                    for k in self._record_keys[rec.station_code.lower()]
-                )
-            ]
-            if len(stripped_matches) == 1:
-                return stripped_matches[0]
-            if len(stripped_matches) > 1:
-                names = ", ".join(r.name for r in stripped_matches)
-                raise AmbiguousLocationError(
-                    f"FFS station {query!r} is ambiguous: {names}. Specify state or station_code."
-                )
-
-        search_key = stripped_query or norm_query
-
-        prefix_matches = [
-            rec
-            for rec in pool
-            if any(
-                k.startswith(search_key)
-                for k in self._record_keys[rec.station_code.lower()]
-            )
-        ]
-        if len(prefix_matches) == 1:
-            return prefix_matches[0]
-        if len(prefix_matches) > 1:
-            names = ", ".join(r.name for r in prefix_matches)
-            raise AmbiguousLocationError(
-                f"FFS station {query!r} is ambiguous: {names}. Specify state or station_code."
-            )
-
-        substr_matches = [
-            rec
-            for rec in pool
-            if any(
-                search_key in k
-                for k in self._record_keys[rec.station_code.lower()]
-            )
-        ]
-        if len(substr_matches) == 1:
-            return substr_matches[0]
-        if len(substr_matches) > 1:
-            names = ", ".join(r.name for r in substr_matches)
-            raise AmbiguousLocationError(
-                f"FFS station {query!r} is ambiguous: {names}. Specify state or station_code."
-            )
-
-        candidates: dict[str, str] = {}
-        for rec in pool:
-            for key in self._record_keys[rec.station_code.lower()]:
-                candidates.setdefault(key, rec.name)
-        suggestion = _format_suggestions(search_key, candidates)
-        raise LocationNotFoundError(
-            f"Unknown FFS reservoir station {query!r}.{suggestion}"
+        return self._resolve_by_name_tiers(
+            query,
+            pool,
+            cleaned=cleaned,
+            not_found_label="FFS reservoir station",
+            ambiguous_label="FFS station",
+            ambiguous_hint="Specify state or station_code.",
+            strip_candidate_keys=True,
         )
+
+    def _station_search_haystack(self, rec: FfsStationRecord) -> list[str]:
+        haystack = [
+            rec.station_code.lower(),
+            *self._record_keys[rec.station_code.lower()],
+            _normalize_text(rec.state),
+        ]
+        if rec.reservoir_id:
+            haystack.append(rec.reservoir_id.lower())
+        if rec.district:
+            haystack.append(_normalize_text(rec.district))
+        if rec.basin:
+            haystack.append(_normalize_text(rec.basin))
+        if rec.river:
+            haystack.append(_normalize_text(rec.river))
+        return haystack
 
     def stations_frame(
         self,
@@ -534,33 +393,7 @@ class FfsReservoirRegistry:
             basin=basin,
             river=river,
         )
-
-        if search is not None:
-            norm_search = _normalize_text(search)
-            raw_search = search.strip().lower()
-            if norm_search or raw_search:
-                filtered: list[FfsStationRecord] = []
-                for rec in records:
-                    haystack = [
-                        rec.station_code.lower(),
-                        *self._record_keys[rec.station_code.lower()],
-                        _normalize_text(rec.state),
-                    ]
-                    if rec.reservoir_id:
-                        haystack.append(rec.reservoir_id.lower())
-                    if rec.district:
-                        haystack.append(_normalize_text(rec.district))
-                    if rec.basin:
-                        haystack.append(_normalize_text(rec.basin))
-                    if rec.river:
-                        haystack.append(_normalize_text(rec.river))
-                    if any(
-                        (norm_search and norm_search in item)
-                        or (raw_search and raw_search in item)
-                        for item in haystack
-                    ):
-                        filtered.append(rec)
-                records = filtered
+        records = self._filter_records_by_search(records, search, self._station_search_haystack)
 
         if not records:
             empty = _empty_ffs_catalog_frame()
@@ -597,129 +430,13 @@ class FfsReservoirRegistry:
         basin: str | None = None,
         search: str | None = None,
     ) -> pd.DataFrame:
-        self._ensure_loaded()
-        normalized_level = level.strip().lower() if isinstance(level, str) else ""
-        if normalized_level not in {"state", "district", "basin", "river"}:
-            raise ValueError(
-                f"Invalid level {level!r}. Choose one of: state, district, basin, river."
-            )
-
-        records = self.list_stations(state=state, basin=basin)
-        norm_search = _normalize_text(search) if search is not None else ""
-        raw_search = search.strip().lower() if search is not None else ""
-
-        if normalized_level == "state":
-            state_counts = Counter(rec.state for rec in records)
-            state_alias = _normalize_state_key(search) if norm_search else ""
-            rows: list[dict[str, object]] = []
-            for state_name in sorted(state_counts):
-                state_norm = _normalize_text(state_name)
-                if norm_search or raw_search:
-                    if not (
-                        (norm_search and norm_search in state_norm)
-                        or (raw_search and raw_search in state_name.lower())
-                        or (state_alias and state_alias in state_norm)
-                    ):
-                        continue
-                rows.append({"state": state_name, "station_count": state_counts[state_name]})
-            if not rows:
-                return pd.DataFrame(
-                    {
-                        "state": pd.Series(dtype="object"),
-                        "station_count": pd.Series(dtype="int64"),
-                    }
-                )
-            df = pd.DataFrame(rows, columns=["state", "station_count"])
-            df["station_count"] = df["station_count"].astype("int64")
-            return df
-
-        if normalized_level == "district":
-            district_counts = Counter(
-                (rec.state, rec.district) for rec in records if rec.district
-            )
-            district_alias = DISTRICT_ALIASES.get(norm_search) if norm_search else None
-            state_alias = _normalize_state_key(search) if norm_search else ""
-            rows = []
-            for state_name, district_name in sorted(district_counts):
-                dist_norm = _normalize_text(district_name)
-                state_norm = _normalize_text(state_name)
-                if norm_search or raw_search:
-                    if not (
-                        (norm_search and (norm_search in dist_norm or norm_search in state_norm))
-                        or (
-                            raw_search
-                            and (raw_search in district_name.lower() or raw_search in state_name.lower())
-                        )
-                        or (district_alias is not None and district_alias in dist_norm)
-                        or (state_alias and state_alias in state_norm)
-                    ):
-                        continue
-                rows.append(
-                    {
-                        "state": state_name,
-                        "district": district_name,
-                        "station_count": district_counts[(state_name, district_name)],
-                    }
-                )
-            if not rows:
-                return pd.DataFrame(
-                    {
-                        "state": pd.Series(dtype="object"),
-                        "district": pd.Series(dtype="object"),
-                        "station_count": pd.Series(dtype="int64"),
-                    }
-                )
-            df = pd.DataFrame(rows, columns=["state", "district", "station_count"])
-            df["station_count"] = df["station_count"].astype("int64")
-            return df
-
-        if normalized_level == "basin":
-            basin_counts = Counter(rec.basin for rec in records if rec.basin)
-            basin_alias = _normalize_basin_key(search) if norm_search else ""
-            rows = []
-            for basin_name in sorted(basin_counts):
-                basin_norm = _normalize_text(basin_name)
-                basin_key = _normalize_basin_key(basin_name)
-                if norm_search or raw_search:
-                    if not (
-                        (norm_search and norm_search in basin_norm)
-                        or (raw_search and raw_search in basin_name.lower())
-                        or (basin_alias and basin_alias in basin_key)
-                    ):
-                        continue
-                rows.append({"basin": basin_name, "station_count": basin_counts[basin_name]})
-            if not rows:
-                return pd.DataFrame(
-                    {
-                        "basin": pd.Series(dtype="object"),
-                        "station_count": pd.Series(dtype="int64"),
-                    }
-                )
-            df = pd.DataFrame(rows, columns=["basin", "station_count"])
-            df["station_count"] = df["station_count"].astype("int64")
-            return df
-
-        river_counts = Counter(rec.river for rec in records if rec.river)
-        rows = []
-        for river_name in sorted(river_counts):
-            river_norm = _normalize_text(river_name)
-            if norm_search or raw_search:
-                if not (
-                    (norm_search and norm_search in river_norm)
-                    or (raw_search and raw_search in river_name.lower())
-                ):
-                    continue
-            rows.append({"river": river_name, "station_count": river_counts[river_name]})
-        if not rows:
-            return pd.DataFrame(
-                {
-                    "river": pd.Series(dtype="object"),
-                    "station_count": pd.Series(dtype="int64"),
-                }
-            )
-        df = pd.DataFrame(rows, columns=["river", "station_count"])
-        df["station_count"] = df["station_count"].astype("int64")
-        return df
+        return self._build_locations_frame(
+            level,
+            records_fn=lambda: self.list_stations(state=state, basin=basin),
+            valid_levels=("state", "district", "basin", "river"),
+            count_col="station_count",
+            search=search,
+        )
 
 
 _DEFAULT_FFS_REGISTRY: FfsReservoirRegistry | None = None
@@ -1205,56 +922,6 @@ def _check_cwc_without_ffs(
     )
 
 
-def _filter_ffs_records_spatial(
-    records: list[FfsStationRecord],
-    *,
-    near: tuple[float, float, float] | None,
-    bbox: tuple[float, float, float, float] | None,
-) -> tuple[list[FfsStationRecord], dict[str, float] | None]:
-    if near is None and bbox is None:
-        return records, None
-    if not records:
-        return [], ({} if near is not None else None)
-    coords_df = pd.DataFrame(
-        [
-            {
-                "ffs_station_code": rec.station_code,
-                "latitude": rec.latitude,
-                "longitude": rec.longitude,
-            }
-            for rec in records
-        ]
-    )
-    matched_df = filter_spatial(coords_df, near=near, bbox=bbox)
-    by_code = {rec.station_code: rec for rec in records}
-    filtered_records = [by_code[code] for code in matched_df["ffs_station_code"].tolist()]
-    distance_map: dict[str, float] | None = None
-    if near is not None:
-        distance_map = {
-            str(code): float(dist)
-            for code, dist in zip(
-                matched_df["ffs_station_code"].tolist(),
-                matched_df["distance_km"].tolist(),
-            )
-        }
-    return filtered_records, distance_map
-
-
-def _attach_ffs_distance(
-    df: pd.DataFrame,
-    distance_map: dict[str, float] | None,
-    base_columns: list[str],
-) -> pd.DataFrame:
-    if distance_map is None:
-        return df
-    out = df.copy()
-    if out.empty:
-        out["distance_km"] = pd.Series(dtype="float64")
-        return out[[*base_columns, "distance_km"]]
-    out["distance_km"] = out["ffs_station_code"].map(distance_map).astype("float64")
-    return out[[*base_columns, "distance_km"]]
-
-
 def _resolve_ffs_targets(
     registry: FfsReservoirRegistry,
     *,
@@ -1306,7 +973,7 @@ def _resolve_ffs_targets(
         for rv in rivers:
             rv_records = registry.list_stations(river=rv)
             if not rv_records:
-                suggestion = _format_suggestions(_normalize_text(rv), river_candidates)
+                suggestion = format_suggestions(_normalize_text(rv), river_candidates, cutoff=0.55)
                 raise LocationNotFoundError(f"Unknown river {rv!r}.{suggestion}")
             for rec in rv_records:
                 river_codes.add(rec.station_code.lower())
@@ -1314,8 +981,9 @@ def _resolve_ffs_targets(
 
     if station_codes is None and names is None:
         pool = [rec for rec in all_records if rec.station_code.lower() in allowed_codes]
-        filtered_pool, distance_map = _filter_ffs_records_spatial(
+        filtered_pool, distance_map = filter_records_spatial(
             pool,
+            key_fn=lambda rec: rec.station_code,
             near=near,
             bbox=bbox,
         )
@@ -1333,7 +1001,7 @@ def _resolve_ffs_targets(
         for code in station_codes:
             rec = registry.get_by_station_code(code)
             if rec is None:
-                suggestion = _format_suggestions(code.strip().lower(), code_candidates)
+                suggestion = format_suggestions(code.strip().lower(), code_candidates, cutoff=0.55)
                 raise LocationNotFoundError(
                     f"Unknown FFS station code {code!r}.{suggestion}"
                 )
@@ -1418,8 +1086,9 @@ def _resolve_ffs_targets(
                     seen_codes.add(code_key)
                     resolved.append(rec)
 
-    filtered_resolved, distance_map = _filter_ffs_records_spatial(
+    filtered_resolved, distance_map = filter_records_spatial(
         resolved,
+        key_fn=lambda rec: rec.station_code,
         near=near,
         bbox=bbox,
     )
@@ -1643,7 +1312,12 @@ def fetch_reservoir_operations(
         result = adapter.empty_raw_frame() if raw else adapter.empty_hydrology_frame()
 
     base_columns = RESERVOIR_OPERATIONS_RAW_COLUMNS if raw else RESERVOIR_OPERATIONS_COLUMNS
-    result = _attach_ffs_distance(result, distance_map, base_columns)
+    result = attach_record_distance(
+        result,
+        distance_map,
+        key_col="ffs_station_code",
+        base_columns=base_columns,
+    )
 
     if out_path is not None:
         export(result, out_path)

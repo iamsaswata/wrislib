@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import difflib
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -12,6 +11,7 @@ from ..exceptions import DataNotAvailableError, LocationNotFoundError
 from .datasets import get_dataset
 from .inputs import normalize_str_or_iterable
 from .locations import STATE_ALIASES, get_registry, normalize_name
+from .matching import format_suggestions
 
 AGENCY_COLUMNS: list[str] = ["agency", "state"]
 _DEFAULT_AGENCIES_DATA_PATH: Path = (
@@ -32,22 +32,6 @@ class AgencyRecord:
 def _normalize_state_key(state: str) -> str:
     norm = normalize_name(state)
     return _AGENCY_STATE_ALIASES.get(norm, norm)
-
-
-def _format_suggestions(
-    key: str,
-    candidates: dict[str, str],
-    limit: int = 3,
-) -> str:
-    matches = difflib.get_close_matches(key, list(candidates.keys()), n=limit, cutoff=0.6)
-    seen: list[str] = []
-    for match in matches:
-        display = candidates[match]
-        if display not in seen:
-            seen.append(display)
-    if not seen:
-        return ""
-    return f" Did you mean: {', '.join(seen)}?"
 
 
 def _empty_agencies_frame() -> pd.DataFrame:
@@ -120,7 +104,7 @@ class AgencyRegistry:
             for alias, target in _AGENCY_STATE_ALIASES.items():
                 if target in candidates:
                     candidates.setdefault(alias, candidates[target])
-            suggestion = _format_suggestions(key, candidates)
+            suggestion = format_suggestions(key, candidates)
             raise LocationNotFoundError(f"Unknown state {state!r}.{suggestion}")
 
     def supported_datasets(self) -> list[str]:

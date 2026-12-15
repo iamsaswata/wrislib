@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import difflib
 import json
 import re
 from dataclasses import dataclass
@@ -10,6 +9,7 @@ import pandas as pd
 
 from ..exceptions import AmbiguousLocationError, LocationNotFoundError
 from .locations import normalize_name
+from .matching import format_suggestions
 
 _DEFAULT_BASINS_DATA_PATH = Path(__file__).resolve().parent.parent / "data" / "basins.json"
 _TRAILING_BASIN_RE = re.compile(r"\s+basin$")
@@ -29,22 +29,6 @@ class BasinRecord:
 def _normalize_basin_key(text: str) -> str:
     norm = normalize_name(text)
     return _TRAILING_BASIN_RE.sub("", norm).strip()
-
-
-def _format_suggestions(
-    key: str,
-    candidates: dict[str, str],
-    limit: int = 3,
-) -> str:
-    matches = difflib.get_close_matches(key, list(candidates.keys()), n=limit, cutoff=0.55)
-    seen: list[str] = []
-    for match in matches:
-        display = candidates[match]
-        if display not in seen:
-            seen.append(display)
-    if not seen:
-        return ""
-    return f" Did you mean: {', '.join(seen)}?"
 
 
 def _record_matches_search(
@@ -145,7 +129,7 @@ class BasinRegistry:
             return self._by_key[raw_norm]
 
         candidates: dict[str, str] = {key: rec.basin for key, rec in self._by_key.items()}
-        suggestion = _format_suggestions(norm_key or raw_norm, candidates)
+        suggestion = format_suggestions(norm_key or raw_norm, candidates, cutoff=0.55)
         raise LocationNotFoundError(f"Unknown basin {query!r}.{suggestion}")
 
     def resolve_sub_basin(
@@ -207,7 +191,7 @@ class BasinRegistry:
             )
 
         candidates: dict[str, str] = {sub_norm: sub for _, sub, sub_norm in entries}
-        suggestion = _format_suggestions(norm_query, candidates)
+        suggestion = format_suggestions(norm_query, candidates, cutoff=0.55)
         if scoped_basin is not None:
             raise LocationNotFoundError(
                 f"Unknown sub-basin {query!r} in basin {scoped_basin.basin!r}.{suggestion}"

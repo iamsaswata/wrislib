@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import difflib
 import json
 import re
 import unicodedata
@@ -10,6 +9,7 @@ from pathlib import Path
 import pandas as pd
 
 from ..exceptions import AmbiguousLocationError, LocationNotFoundError
+from .matching import format_suggestions
 
 _PUNCTUATION_RE = re.compile(r"[.,\-/'()]")
 _WHITESPACE_RE = re.compile(r"\s+")
@@ -550,22 +550,6 @@ def _pick_primary_record(records: tuple[DistrictRecord, ...], raw_query: str) ->
     return records[0]
 
 
-def _format_suggestions(
-    key: str,
-    candidates: dict[str, str],
-    limit: int = 3,
-) -> str:
-    matches = difflib.get_close_matches(key, list(candidates.keys()), n=limit, cutoff=0.6)
-    seen: list[str] = []
-    for match in matches:
-        display = candidates[match]
-        if display not in seen:
-            seen.append(display)
-    if not seen:
-        return ""
-    return f" Did you mean: {', '.join(seen)}?"
-
-
 class LocationRegistry:
     def __init__(self, data_path: Path | str | None = None) -> None:
         self._data_path: Path = Path(data_path) if data_path is not None else _DEFAULT_DATA_PATH
@@ -675,7 +659,7 @@ class LocationRegistry:
             if target in self._states_by_norm:
                 candidates[alias] = self._states_by_norm[target].state
 
-        suggestion = _format_suggestions(key, candidates)
+        suggestion = format_suggestions(key, candidates)
         raise LocationNotFoundError(f"Unknown state {state!r}.{suggestion}")
 
     def _lookup_in_state(
@@ -720,7 +704,7 @@ class LocationRegistry:
             for alias, target in DISTRICT_ALIASES.items():
                 if (state_norm, target) in self._districts_by_state_and_norm:
                     candidates[alias] = self._districts_by_state_and_norm[(state_norm, target)][0].name
-            suggestion = _format_suggestions(key, candidates)
+            suggestion = format_suggestions(key, candidates)
             raise LocationNotFoundError(
                 f"Unknown district {district!r} in state {state_record.state!r}.{suggestion}"
             )
@@ -742,7 +726,7 @@ class LocationRegistry:
             for alias, target in DISTRICT_ALIASES.items():
                 if target in self._districts_by_norm:
                     candidates[alias] = self._districts_by_norm[target][0].name
-            suggestion = _format_suggestions(key, candidates)
+            suggestion = format_suggestions(key, candidates)
             raise LocationNotFoundError(f"Unknown district {district!r}.{suggestion}")
 
         by_state: dict[str, list[DistrictRecord]] = {}
