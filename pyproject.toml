@@ -75,3 +75,4 @@ wrislib = ["data/*.json", "data/sectigo-dv-r36.pem", "data/SECTIGO.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+norecursedirs = [".git", "build", "dist", "site", "*.egg", "scripts"]

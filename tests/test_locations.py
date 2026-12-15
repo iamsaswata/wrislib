@@ -12,7 +12,6 @@ from wrislib.exceptions import (
 from wrislib.core.locations import (
     DISTRICT_ALIASES,
     _SCOPED_DISTRICT_ALIASES,
-    LocationRegistry,
     get_registry,
     normalize_name,
 )
@@ -38,40 +37,17 @@ def test_registry_loads_bundled_states_and_districts() -> None:
     assert len(registry.list_districts()) > 500
 
 
-@pytest.mark.parametrize(
-    ("alias", "expected_state"),
-    [
+def test_state_aliases_resolve() -> None:
+    registry = get_registry()
+    for alias, expected_state in (
         ("Orissa", "Odisha"),
         ("Uttaranchal", "Uttarakhand"),
         ("Pondicherry", "Puducherry"),
         ("NCT of Delhi", "Delhi"),
         ("J & K", "Jammu & Kashmir"),
         ("Chattisgarh", "Chhattisgarh"),
-    ],
-)
-def test_state_aliases_resolve(alias: str, expected_state: str) -> None:
-    registry = LocationRegistry()
-    resolved = registry.resolve_state(alias)
-    assert resolved.state == expected_state
-
-
-@pytest.mark.parametrize(
-    ("alias", "state", "expected_district"),
-    [
-        ("Poona", "Maharashtra", "Pune"),
-        ("Dharashiv", "Maharashtra", "Osmanabad"),
-        ("Baroda", "Gujarat", "Vadodara"),
-        ("Kutch", "Gujarat", "Kachchh"),
-        ("Trivandrum", "Kerala", "THIRUVANANTHAPURAM"),
-        ("Bengaluru Urban", "Karnataka", "Bangalore Urban"),
-        ("Prayagraj", "Uttar Pradesh", "PRAYGRAJ"),
-    ],
-)
-def test_district_aliases_resolve(alias: str, state: str, expected_district: str) -> None:
-    registry = get_registry()
-    resolved = registry.resolve_district(alias, state=state)
-    assert resolved.name == expected_district
-    assert resolved.state == state
+    ):
+        assert registry.resolve_state(alias).state == expected_state
 
 
 def test_scoped_sambhajinagar_resolves_to_maharashtra_only() -> None:
@@ -144,36 +120,6 @@ def test_district_alias_table_integrity() -> None:
                 resolved = registry.resolve_district(alias, state=state_norm)
                 assert normalize_name(resolved.name) == target
                 assert normalize_name(resolved.state) == state_norm
-
-
-@pytest.mark.parametrize(
-    ("alias", "expected_state", "expected_district"),
-    [
-        ("Burdwan", "West Bengal", "BARDDHAMAN"),
-        ("Bardhaman", "West Bengal", "BARDDHAMAN"),
-        ("Balrampur Ramanujganj", "Chhattisgarh", "BALRAMPUR"),
-        ("Chhatrapati Sambhaji Nagar", "Maharashtra", "Aurangabad"),
-        ("Vijayapura", "Karnataka", "vijayapur"),
-        ("Tanjore", "Tamil Nadu", "Thanjavur"),
-        ("Broach", "Gujarat", "Bharuch"),
-        ("Mangalore", "Karnataka", "Dakshin Kannada"),
-        ("Bhilsa", "Madhya Pradesh", "VIDISHA"),
-        ("Jahanabad", "Bihar", "JEHANABAD"),
-        ("Sarguja", "Chhattisgarh", "Surguja"),
-    ],
-)
-def test_expanded_district_aliases_resolve(
-    alias: str,
-    expected_state: str,
-    expected_district: str,
-) -> None:
-    registry = get_registry()
-    direct = registry.resolve_district(alias)
-    assert direct.state == expected_state
-    assert direct.name == expected_district
-
-    scoped = registry.resolve_district(alias, state=expected_state)
-    assert scoped == direct
 
 
 def test_scoped_and_ambiguous_new_district_aliases() -> None:

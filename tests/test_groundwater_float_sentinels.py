@@ -6,19 +6,24 @@ from wrislib.adapters.engine import _apply_groundwater_read_filters
 from wrislib.adapters.groundwater import GroundwaterAdapter, repair_cached_sentinels
 
 
-@pytest.mark.parametrize("decimal", [-99.9, -99.99, -999.0, -999.999, -9999.0, 999.0, 9999.0])
-def test_station_sentinel_matches_only_exact_representations(decimal):
-    binary = float(np.float32(decimal))
-    values = [decimal, binary, np.nextafter(binary, -np.inf), np.nextafter(binary, np.inf)]
+def test_station_sentinel_matches_only_exact_representations():
+    decimals = [-99.9, -99.99, -999.0, -999.999, -9999.0, 999.0, 9999.0]
+    values = []
+    expected_na = []
+    for decimal in decimals:
+        binary = float(np.float32(decimal))
+        values.extend([decimal, binary, np.nextafter(binary, -np.inf), np.nextafter(binary, np.inf)])
+        expected_na.extend([True, True, False, False])
     records = [
-        {"dataTime": f"2024-01-0{i}", "dataValue": value, "datatypeCode": "GGZ"}
+        {"dataTime": f"2024-01-{i:02d}", "dataValue": value, "datatypeCode": "GGZ"}
         for i, value in enumerate(values, start=1)
     ]
     result = GroundwaterAdapter().normalize_station_records(records, "S")
     assert result.raw_value.tolist() == values
-    assert result.depth_m.isna().tolist() == [True, True, False, False]
-    assert result.qc_flag.iloc[:2].tolist() == ["SENTINEL_VALUE"] * 2
-    assert result.depth_m.iloc[2:].tolist() == list(map(abs, values[2:]))
+    assert result.depth_m.isna().tolist() == expected_na
+    is_sentinel = pd.Series(expected_na)
+    assert (result.loc[is_sentinel, "qc_flag"] == "SENTINEL_VALUE").all()
+    assert result.loc[~is_sentinel, "depth_m"].tolist() == [abs(v) for v, na in zip(values, expected_na) if not na]
 
 
 @pytest.mark.parametrize("normalize_sign", [True, False])

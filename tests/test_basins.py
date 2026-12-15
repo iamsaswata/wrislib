@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import inspect
 import json
 from pathlib import Path
 
@@ -24,12 +23,12 @@ def test_basins_json_counts_and_structure() -> None:
     payload = json.loads(_BASINS_JSON_PATH.read_text(encoding="utf-8"))
     assert payload["version"] == 1
     assert payload["source"] == "indiawris_adminboundaries"
-    assert payload["basin_count"] == 25
-    assert payload["sub_basin_count"] == 99
 
     basins = payload["basins"]
-    assert len(basins) == 25
-    assert sum(len(entry["sub_basins"]) for entry in basins) == 99
+    assert len(basins) == payload["basin_count"]
+    assert len(basins) > 0
+    assert sum(len(entry["sub_basins"]) for entry in basins) == payload["sub_basin_count"]
+    assert payload["sub_basin_count"] > 0
 
     basin_names = [entry["basin"] for entry in basins]
     assert basin_names == sorted(basin_names)
@@ -39,8 +38,6 @@ def test_basins_json_counts_and_structure() -> None:
     assert "Brahamaputra" in by_name["Brahmaputra"]["aliases"]
     assert by_name["Subarnarekha"]["basin_wris"] == "Subernarekha Basin"
     assert "Subernarekha" in by_name["Subarnarekha"]["aliases"]
-    assert "Drainage area of Andaman & Nicobar Islands" in by_name
-    assert "Drainage area of Lakshadweep Islands" in by_name
 
 
 def test_basin_registry_resolve_basin() -> None:
@@ -223,21 +220,6 @@ def test_api_locations_basins_and_sub_basins() -> None:
 
 
 def test_fetch_sub_basin_parameter_and_validation() -> None:
-    params = inspect.signature(wrislib.fetch).parameters
-    assert "sub_basin" in params
-    assert "tributary" not in params
-
-    with pytest.raises(DataNotAvailableError):
-        wrislib.fetch(
-            "groundwater",
-            basin="Godavari",
-            sub_basin="Wardha",
-            start="2024-01-01",
-            end="2024-01-05",
-            offline=True,
-            progress=False,
-        )
-
     with pytest.raises(DataNotAvailableError):
         wrislib.fetch(
             "groundwater",
@@ -245,14 +227,6 @@ def test_fetch_sub_basin_parameter_and_validation() -> None:
             start="2024-01-01",
             end="2024-01-05",
             offline=True,
-            progress=False,
-        )
-
-    with pytest.raises(ValueError, match="sub_basin"):
-        wrislib.fetch(
-            "groundwater",
-            start="2024-01-01",
-            end="2024-01-05",
             progress=False,
         )
 

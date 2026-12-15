@@ -36,15 +36,16 @@ def test_palakkad_station_and_district_agree_at_well_depth_limit():
     assert station(PROJECTED, normalize_sign=False).qc_flag.iloc[0] == "NEGATIVE_DEPTH"
 
 
-@pytest.mark.parametrize("depth", [
-    np.nextafter(PROJECTED, LIMIT),
-    np.nextafter(PROJECTED, np.inf),
-    float(np.nextafter(np.float32(LIMIT), np.float32(np.inf))),
-    12.601,
-])
-def test_actual_excess_keeps_flag(depth):
-    assert depth > LIMIT
-    assert station(depth).qc_flag.iloc[0] == "EXCEEDS_WELL_DEPTH"
+def test_actual_excess_keeps_flag():
+    depths = [
+        np.nextafter(PROJECTED, LIMIT),
+        np.nextafter(PROJECTED, np.inf),
+        float(np.nextafter(np.float32(LIMIT), np.float32(np.inf))),
+        12.601,
+    ]
+    for depth in depths:
+        assert depth > LIMIT
+        assert station(depth).qc_flag.iloc[0] == "EXCEEDS_WELL_DEPTH"
 
 
 @pytest.mark.parametrize("old,expected", [

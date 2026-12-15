@@ -17,8 +17,15 @@ if str(REPO_ROOT) not in sys.path:
 import wrislib
 
 
+_SAMPLE_TEXT_CACHE: dict[str, str] = {}
+
+
 def load_sample(filename: str) -> dict[str, Any]:
-    return json.loads((SAMPLES_DIR / filename).read_text(encoding="utf-8"))
+    text = _SAMPLE_TEXT_CACHE.get(filename)
+    if text is None:
+        text = (SAMPLES_DIR / filename).read_text(encoding="utf-8")
+        _SAMPLE_TEXT_CACHE[filename] = text
+    return json.loads(text)
 
 
 @pytest.fixture(autouse=True)
@@ -49,11 +56,11 @@ def isolate_offline_environment(
     wrislib.reset_config()
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def samples_dir() -> Path:
     return SAMPLES_DIR
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def sample_loader() -> Any:
     return load_sample

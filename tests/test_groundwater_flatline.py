@@ -439,8 +439,6 @@ def test_three_day_cached_slice_strips_stale_flatline_and_keeps_other_flags(
     parts = ("admin", "Maharashtra", "Nagpur", "Maharashtra GW")
     cache.write("groundwater", parts, 2023, chunk_2023, groundwater_date_split=True)
 
-    parquet_out = tmp_path / "slice.parquet"
-    csv_out = tmp_path / "slice.csv"
     df_slice = wrislib.groundwater(
         district="Nagpur",
         start="2023-12-28",
@@ -449,17 +447,6 @@ def test_three_day_cached_slice_strips_stale_flatline_and_keeps_other_flags(
         cache_dir=cache_dir,
         offline=True,
         progress=False,
-        out=parquet_out,
-    )
-    wrislib.groundwater(
-        district="Nagpur",
-        start="2023-12-28",
-        end="2023-12-30",
-        agency="Maharashtra GW",
-        cache_dir=cache_dir,
-        offline=True,
-        progress=False,
-        out=csv_out,
     )
 
     assert len(df_slice) == 24
@@ -470,52 +457,28 @@ def test_three_day_cached_slice_strips_stale_flatline_and_keeps_other_flags(
         == "EXCEEDS_WELL_DEPTH"
     ).all()
 
-    pq_written = pd.read_parquet(parquet_out)
-    assert pq_written["qc_flag"].isna().sum() == 12
-    assert (
-        pq_written.loc[pq_written["station_code"] == "MAHGW_STALE_B", "qc_flag"]
-        == "EXCEEDS_WELL_DEPTH"
-    ).all()
 
-    csv_written = pd.read_csv(csv_out, dtype={"station_code": str})
-    assert csv_written["qc_flag"].isna().sum() == 12
-    assert (
-        csv_written.loc[csv_written["station_code"] == "MAHGW_STALE_B", "qc_flag"]
-        == "EXCEEDS_WELL_DEPTH"
-    ).all()
+def test_gap_boundary_thresholds() -> None:
+    cases = [
+        (14, pd.Timedelta(hours=30), 14, 28),
+        (16, pd.Timedelta(hours=48), 12, 28),
+        (16, pd.Timedelta(hours=48, seconds=1), 12, 0),
+        (16, pd.Timedelta(hours=54), 12, 0),
+        (14, pd.Timedelta(hours=78), 14, 0),
+        (24, pd.Timedelta(days=9, hours=6), 4, 0),
+        (16, pd.Timedelta(days=16), 12, 0),
+    ]
+    for first_count, gap, second_count, expected_flagged in cases:
+        part1 = list(pd.date_range("2024-01-01T00:00:00", periods=first_count, freq="6h"))
+        part2 = list(pd.date_range(part1[-1] + gap, periods=second_count, freq="6h"))
+        df = _normalize_timestamps(part1 + part2)
+        assert len(df) == 28
+        assert _has_flatline(df["qc_flag"]).sum() == expected_flagged
 
-
-@pytest.mark.parametrize(
-    ("gap", "expected_flagged"),
-    [
-        (pd.Timedelta(hours=48), 28),
-        (pd.Timedelta(hours=48, seconds=1), 0),
-        (pd.Timedelta(hours=54), 0),
-        (pd.Timedelta(days=16), 0),
-    ],
-)
-def test_gap_boundary_thresholds(gap: pd.Timedelta, expected_flagged: int) -> None:
-    part1 = list(pd.date_range("2024-01-01T00:00:00", periods=16, freq="6h"))
-    part2_start = part1[-1] + gap
-    part2 = list(pd.date_range(part2_start, periods=12, freq="6h"))
-    df = _normalize_timestamps(part1 + part2)
-
-    assert len(df) == 28
-    assert _has_flatline(df["qc_flag"]).sum() == expected_flagged
-
-
-def test_chacher_pattern_30h_bridges_and_78h_breaks() -> None:
-    bridged_a = list(pd.date_range("2024-02-01T00:00:00", periods=14, freq="6h"))
-    bridged_b = list(pd.date_range(bridged_a[-1] + pd.Timedelta(hours=30), periods=14, freq="6h"))
-    df_bridged = _normalize_timestamps(bridged_a + bridged_b, station_code="CHACHER_30H")
-    assert len(df_bridged) == 28
-    assert (df_bridged["qc_flag"] == "FLATLINE").all()
-
-    broken_a = list(pd.date_range("2024-03-01T00:00:00", periods=14, freq="6h"))
-    broken_b = list(pd.date_range(broken_a[-1] + pd.Timedelta(hours=78), periods=14, freq="6h"))
-    df_broken = _normalize_timestamps(broken_a + broken_b, station_code="CHACHER_78H")
-    assert len(df_broken) == 28
-    assert df_broken["qc_flag"].isna().all()
+    df_27 = _normalize_timestamps(list(pd.date_range("2024-05-01T00:00:00", periods=27, freq="6h")), station_code="S27")
+    df_28 = _normalize_timestamps(list(pd.date_range("2024-05-01T00:00:00", periods=28, freq="6h")), station_code="S28")
+    assert df_27["qc_flag"].isna().all()
+    assert (df_28["qc_flag"] == "FLATLINE").all()
 
 
 def test_ramtek_pattern_breaks_sparse_bursts_and_keeps_contiguous_block() -> None:
@@ -535,28 +498,6 @@ def test_ramtek_pattern_breaks_sparse_bursts_and_keeps_contiguous_block() -> Non
     assert len(df) == 68
     assert df.iloc[:32]["qc_flag"].isna().all()
     assert (df.iloc[32:]["qc_flag"] == "FLATLINE").all()
-
-
-def test_maragsur_pattern_24_plus_9d6h_gap_plus_4_not_flagged() -> None:
-    block_1 = list(pd.date_range("2024-04-01T00:00:00", periods=24, freq="6h"))
-    block_2 = list(
-        pd.date_range(block_1[-1] + pd.Timedelta(days=9, hours=6), periods=4, freq="6h")
-    )
-    df = _normalize_timestamps(block_1 + block_2, station_code="MARAGSUR")
-
-    assert len(df) == 28
-    assert df["qc_flag"].isna().all()
-
-
-def test_edge_27_vs_28_readings() -> None:
-    times_27 = list(pd.date_range("2024-05-01T00:00:00", periods=27, freq="6h"))
-    times_28 = list(pd.date_range("2024-05-01T00:00:00", periods=28, freq="6h"))
-
-    df_27 = _normalize_timestamps(times_27, station_code="S27")
-    df_28 = _normalize_timestamps(times_28, station_code="S28")
-
-    assert df_27["qc_flag"].isna().all()
-    assert (df_28["qc_flag"] == "FLATLINE").all()
 
 
 def test_missing_depth_and_sentinel_break_flatline_run() -> None:

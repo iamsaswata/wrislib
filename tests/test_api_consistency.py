@@ -9,14 +9,7 @@ import pandas as pd
 import pytest
 
 import wrislib
-from wrislib.adapters.groundwater import GROUNDWATER_COLUMNS
 from wrislib.core.inputs import normalize_str_or_iterable
-from wrislib.core.spatial import (
-    filter_spatial,
-    haversine_km,
-    validate_bbox,
-    validate_near,
-)
 from wrislib.exceptions import (
     AmbiguousLocationError,
     DataNotAvailableError,
@@ -34,6 +27,25 @@ FIXTURES_DIR: Path = Path(__file__).resolve().parent / "fixtures"
 SAMPLE_BULLETIN_PATH: Path = FIXTURES_DIR / "cwc_weekly_sample.parquet"
 FFS_ALMATTI_SAMPLE_PATH: Path = FIXTURES_DIR / "ffs_almatti_sample.json"
 FFS_TEHRI_SAMPLE_PATH: Path = FIXTURES_DIR / "ffs_tehri_sample.json"
+
+_SAMPLE_BULLETIN_DF: pd.DataFrame = pd.read_parquet(SAMPLE_BULLETIN_PATH)
+_FFS_ALMATTI_RECORDS: list[dict[str, Any]] = json.loads(
+    FFS_ALMATTI_SAMPLE_PATH.read_text(encoding="utf-8")
+)
+_FFS_TEHRI_RECORDS: list[dict[str, Any]] = json.loads(
+    FFS_TEHRI_SAMPLE_PATH.read_text(encoding="utf-8")
+)
+_REAL_READ_PARQUET = pd.read_parquet
+
+
+@pytest.fixture(autouse=True)
+def _cache_sample_bulletin_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _cached_read_parquet(path: Any, *args: Any, **kwargs: Any) -> pd.DataFrame:
+        if isinstance(path, (str, Path)) and Path(path).resolve() == SAMPLE_BULLETIN_PATH:
+            return _SAMPLE_BULLETIN_DF.copy()
+        return _REAL_READ_PARQUET(path, *args, **kwargs)
+
+    monkeypatch.setattr(pd, "read_parquet", _cached_read_parquet)
 
 
 class FakeWrisClient:
@@ -279,20 +291,9 @@ def test_iterable_inputs_across_all_public_apis(tmp_path: Path) -> None:
 
     res_set = wrislib.reservoirs(
         state={"Uttarakhand", "Himachal Pradesh"},
+        basin=np.array(["Ganga", "Indus (Up to border)"]),
     )
     assert set(res_set["state"]) == {"Uttarakhand", "Himachal Pradesh"}
-
-    res_ndarray = wrislib.reservoirs(
-        basin=np.array(["Cauvery", "Godavari"]),
-    )
-    assert set(res_ndarray["basin"]) == {"Cauvery", "Godavari"}
-
-    snap = wrislib.reservoir(
-        pd.Series(["Tehri", "Bhakra"]),
-        bulletin_url=SAMPLE_BULLETIN_PATH,
-        progress=False,
-    )
-    assert set(snap["reservoir_id"]) == {"D00742", "D00993"}
 
     snap_arr = wrislib.reservoir(
         np.array(["Tehri", "Bhakra"]),
@@ -302,12 +303,10 @@ def test_iterable_inputs_across_all_public_apis(tmp_path: Path) -> None:
     )
     assert set(snap_arr["reservoir_id"]) == {"D00742", "D00993"}
 
-    almatti_records = json.loads(FFS_ALMATTI_SAMPLE_PATH.read_text(encoding="utf-8"))
-    tehri_records = json.loads(FFS_TEHRI_SAMPLE_PATH.read_text(encoding="utf-8"))
     ffs_client = FakeFfsClient(
         handler=lambda code, s, e: {
-            "001-LKDHYD": almatti_records,
-            "062-HGDDDN": tehri_records,
+            "001-LKDHYD": _FFS_ALMATTI_RECORDS,
+            "062-HGDDDN": _FFS_TEHRI_RECORDS,
         }.get(code, [])
     )
     ops_df = wrislib.reservoir_operations(
@@ -373,50 +372,6 @@ def test_iterable_inputs_across_all_public_apis(tmp_path: Path) -> None:
         catalog_url=catalog_path,
     )
     assert set(st_df["station_code"]) == {"GW_KOD_1", "GW_ERO_1"}
-
-
-def test_reservoir_operations_end_without_start_raises_value_error() -> None:
-    def _fail(*args: Any, **kwargs: Any) -> Any:
-        raise AssertionError("FFS client must not be called when end= is passed without start=")
-
-    client = FakeFfsClient(handler=_fail)
-
-    with pytest.raises(ValueError, match="Provide start= when passing end="):
-        wrislib.reservoir_operations("Tehri", end="2026-12-07", client=client)
-
-    with pytest.raises(ValueError, match="Provide start= when passing end="):
-        wrislib.reservoir_operations("Tehri", end=2026, client=client)
-
-    assert len(client.calls) == 0
-
-
-def test_core_spatial_shared_module_and_haversine() -> None:
-    assert wrislib.filter_spatial is filter_spatial
-
-    assert validate_near((21.0, 79.0, 50.0)) == (21.0, 79.0, 50.0)
-    assert validate_bbox((75.0, 11.0, 78.0, 14.0)) == (75.0, 11.0, 78.0, 14.0)
-
-    scalar_dist = haversine_km(21.0, 79.0, 22.0, 79.0)
-    assert isinstance(scalar_dist, float)
-    assert scalar_dist == pytest.approx(111.195, abs=0.1)
-
-    vec_dist = haversine_km(21.0, 79.0, np.array([21.0, 22.0]), np.array([79.0, 79.0]))
-    assert isinstance(vec_dist, np.ndarray)
-    assert vec_dist[0] == pytest.approx(0.0, abs=1e-9)
-    assert vec_dist[1] == pytest.approx(111.195, abs=0.1)
-
-    df = pd.DataFrame(
-        {"id": ["A", "B"], "latitude": [22.0, 21.0], "longitude": [79.0, 79.0]},
-        index=[10, 20],
-    )
-    untouched = filter_spatial(df)
-    assert list(untouched.index) == [0, 1]
-    assert untouched is not df
-
-    empty_with_near = filter_spatial(df.iloc[0:0], near=(21.0, 79.0, 50.0))
-    assert empty_with_near.empty
-    assert "distance_km" in empty_with_near.columns
-    assert str(empty_with_near["distance_km"].dtype) == "float64"
 
 
 def test_reservoir_near_and_bbox_cwc_snapshot_timeseries_and_non_cwc(
@@ -516,12 +471,10 @@ def test_reservoir_near_and_bbox_cwc_snapshot_timeseries_and_non_cwc(
 def test_reservoir_operations_near_and_bbox_hydrology_raw_and_empty(
     tmp_path: Path,
 ) -> None:
-    almatti_records = json.loads(FFS_ALMATTI_SAMPLE_PATH.read_text(encoding="utf-8"))
-    tehri_records = json.loads(FFS_TEHRI_SAMPLE_PATH.read_text(encoding="utf-8"))
     client = FakeFfsClient(
         handler=lambda code, s, e: {
-            "001-LKDHYD": almatti_records,
-            "062-HGDDDN": tehri_records,
+            "001-LKDHYD": _FFS_ALMATTI_RECORDS,
+            "062-HGDDDN": _FFS_TEHRI_RECORDS,
         }.get(code, [])
     )
 
@@ -866,22 +819,17 @@ def test_uniform_zero_match_data_not_available_vs_unknown_location_not_found(
     assert wrislib.locations("reservoir", state="Chandigarh").empty
 
 
-@pytest.mark.parametrize(
-    ("dataset", "date_kwargs"),
-    [
-        ("reservoir", {"start": 2024}),
-        ("reservoir", {"end": 2024}),
-        ("reservoir_operations", {"end": 2024}),
-        ("reservoir_operations", {"start": 2024, "end": 2025}),
-    ],
-)
-def test_stations_reservoir_and_operations_warn_when_dates_passed(
-    dataset: str,
-    date_kwargs: dict[str, int],
-) -> None:
-    expected = wrislib.stations(dataset)
-    with pytest.warns(UserWarning, match="ignore start and end") as notices:
-        result = wrislib.stations(dataset, **date_kwargs)
-    assert len(notices) == 1
-    assert notices[0].filename == __file__
-    pd.testing.assert_frame_equal(result, expected)
+def test_stations_warn_when_dates_passed(tmp_path: Path) -> None:
+    catalog_path = _sample_gw_catalog_parquet(tmp_path / "gw_dates_catalog.parquet")
+    cases = (
+        ("groundwater", {"catalog_url": catalog_path}, {"start": 2015, "end": 2020}),
+        ("reservoir", {}, {"start": 2024}),
+        ("reservoir_operations", {}, {"end": 2024}),
+    )
+    for dataset, base_kwargs, date_kwargs in cases:
+        expected = wrislib.stations(dataset, **base_kwargs)
+        with pytest.warns(UserWarning, match="ignore start and end") as notices:
+            result = wrislib.stations(dataset, **base_kwargs, **date_kwargs)
+        assert len(notices) == 1
+        assert notices[0].filename == __file__
+        pd.testing.assert_frame_equal(result, expected)

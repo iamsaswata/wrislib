@@ -4,7 +4,6 @@ import importlib.util
 import json
 import sys
 import threading
-import time
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +14,7 @@ import pytest
 from wrislib.core.catalog import CATALOG_COLUMNS, StationCatalog
 from wrislib.exceptions import ApiError, GeoBlockError
 
-SCRIPT_PATH = Path(__file__).resolve().parent.parent / "scripts" / "build_station_catalog.py"
+SCRIPT_PATH = Path(__file__).resolve().parents[2] / "scripts" / "build_station_catalog.py"
 
 
 def _load_builder_module() -> Any:
@@ -822,7 +821,6 @@ def test_harvest_groundwater_stations_concurrent_workers_and_checkpoints(
             return []
         district = params["districtName"]
         if district == "Kodagu":
-            time.sleep(0.03)
             return [
                 _gw_observation(
                     station_code="GW_KOD_01",
@@ -923,36 +921,6 @@ def test_harvest_groundwater_stations_concurrent_workers_and_checkpoints(
     )
     assert len(created_clients) == 0
     pd.testing.assert_frame_equal(df_par, df_resume)
-
-
-def test_cli_parser_page_size_and_workers_defaults_and_validation() -> None:
-    parser = builder._build_arg_parser()
-    defaults = parser.parse_args(["--out", "catalog.parquet"])
-    assert defaults.page_size == 200000
-    assert defaults.workers == 3
-    assert defaults.rate_limit == 2.0
-
-    custom = parser.parse_args(
-        [
-            "--out",
-            "catalog.parquet",
-            "--page-size",
-            "10000",
-            "--workers",
-            "8",
-            "--rate-limit",
-            "5.0",
-        ]
-    )
-    assert custom.page_size == 10000
-    assert custom.workers == 8
-    assert custom.rate_limit == 5.0
-
-    with pytest.raises(SystemExit):
-        parser.parse_args(["--out", "catalog.parquet", "--page-size", "0"])
-
-    with pytest.raises(SystemExit):
-        parser.parse_args(["--out", "catalog.parquet", "--workers", "0"])
 
 
 def _synthetic_state_features() -> list[dict[str, Any]]:

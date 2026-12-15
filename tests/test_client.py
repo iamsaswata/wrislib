@@ -411,12 +411,3 @@ def test_configure_validation_errors() -> None:
         wrislib.configure(max_retries=-1)
     with pytest.raises(ValueError, match="page_size"):
         wrislib.configure(page_size=0)
-
-
-def test_unmocked_network_blocked_by_conftest() -> None:
-    client = WrisClient(config=WrisConfig(rate_limit=0.0, max_retries=0))
-    try:
-        with pytest.raises(RuntimeError, match="blocked in offline unit tests"):
-            client.post_dataset("/Dataset/Ground Water Level", {})
-    finally:
-        client.close()

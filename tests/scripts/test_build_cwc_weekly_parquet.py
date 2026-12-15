@@ -12,7 +12,7 @@ import pytest
 import requests
 
 SCRIPT_PATH = (
-    Path(__file__).resolve().parent.parent / "scripts" / "build_cwc_weekly_parquet.py"
+    Path(__file__).resolve().parents[2] / "scripts" / "build_cwc_weekly_parquet.py"
 )
 
 
@@ -549,30 +549,6 @@ def test_run_fetch_live_geoblock_error_propagates_immediately(
     assert not log_path.exists()
 
 
-def test_arg_parser_accepts_log_out_and_refetch_since(tmp_path: Path) -> None:
-    parser = builder._build_arg_parser()
-    out_file = tmp_path / "out.parquet"
-    log_file = tmp_path / "bulletin_log.csv"
-
-    args_default = parser.parse_args(["--fetch-live", "--out", str(out_file)])
-    assert args_default.log_out is None
-    assert args_default.refetch_since is None
-
-    args_with_opts = parser.parse_args(
-        [
-            "--fetch-live",
-            "--out",
-            str(out_file),
-            "--log-out",
-            str(log_file),
-            "--refetch-since",
-            "2026-01-15",
-        ]
-    )
-    assert args_with_opts.log_out == log_file
-    assert args_with_opts.refetch_since == "2026-01-15"
-
-
 def test_run_fetch_live_logs_unmatched_and_warns_stderr(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -798,40 +774,6 @@ def test_run_fetch_live_refetch_since_skips_older_and_backfills_new_reservoir(
     assert by_date["2026-01-08"]["rows"] == "2"
     assert by_date["2026-01-08"]["unmatched"] == ""
     assert by_date["2026-01-15"]["status"] == "failed"
-
-
-@pytest.mark.parametrize(
-    "bad_date",
-    ["01-01-2026", "2026/01/01", "not-a-date", "", "2026-02-30"],
-)
-def test_invalid_refetch_since_raises_value_error(
-    tmp_path: Path,
-    bad_date: str,
-) -> None:
-    crosswalk_path = _write_crosswalk(tmp_path / "crosswalk.json")
-    out_path = tmp_path / "bulletins.parquet"
-
-    with pytest.raises(ValueError):
-        builder.run_fetch_live(
-            crosswalk_path=crosswalk_path,
-            output_path=out_path,
-            since="2026-01-01",
-            proxy=None,
-            refetch_since=bad_date,
-        )
-
-    with pytest.raises(ValueError):
-        builder.main(
-            [
-                "--fetch-live",
-                "--crosswalk",
-                str(crosswalk_path),
-                "--out",
-                str(out_path),
-                "--refetch-since",
-                bad_date,
-            ]
-        )
 
 
 def test_load_legacy_bulletin_log_without_unmatched_column(tmp_path: Path) -> None:

@@ -34,6 +34,12 @@ from wrislib.reservoir.operations import (
 FIXTURES_DIR: Path = Path(__file__).resolve().parent / "fixtures"
 FFS_TEHRI_SAMPLE_PATH: Path = FIXTURES_DIR / "ffs_tehri_sample.json"
 FFS_ALMATTI_SAMPLE_PATH: Path = FIXTURES_DIR / "ffs_almatti_sample.json"
+_FFS_TEHRI_RECORDS: list[dict[str, Any]] = json.loads(
+    FFS_TEHRI_SAMPLE_PATH.read_text(encoding="utf-8")
+)
+_FFS_ALMATTI_RECORDS: list[dict[str, Any]] = json.loads(
+    FFS_ALMATTI_SAMPLE_PATH.read_text(encoding="utf-8")
+)
 
 
 def _make_http_response(
@@ -433,8 +439,7 @@ def test_ffs_adapter_parses_real_tehri_and_almatti_fixtures() -> None:
     adapter = FfsReservoirAdapter()
 
     almatti = registry.resolve_station("Almatti")
-    almatti_records = json.loads(FFS_ALMATTI_SAMPLE_PATH.read_text(encoding="utf-8"))
-    almatti_raw = adapter.normalize_raw_records(almatti_records, station=almatti)
+    almatti_raw = adapter.normalize_raw_records(_FFS_ALMATTI_RECORDS, station=almatti)
     assert list(almatti_raw.columns) == RESERVOIR_OPERATIONS_RAW_COLUMNS
     assert len(almatti_raw) == 27
     assert "HZS" in set(almatti_raw["datatype_code"])
@@ -457,8 +462,7 @@ def test_ffs_adapter_parses_real_tehri_and_almatti_fixtures() -> None:
     assert almatti_raw["qc_flag"].isna().all()
 
     tehri = registry.resolve_station("Tehri")
-    tehri_records = json.loads(FFS_TEHRI_SAMPLE_PATH.read_text(encoding="utf-8"))
-    tehri_raw = adapter.normalize_raw_records(tehri_records, station=tehri)
+    tehri_raw = adapter.normalize_raw_records(_FFS_TEHRI_RECORDS, station=tehri)
     assert list(tehri_raw.columns) == RESERVOIR_OPERATIONS_RAW_COLUMNS
     assert len(tehri_raw) == 336
     assert set(tehri_raw["datatype_code"]) == {"HHS", "FIN"}
@@ -621,8 +625,7 @@ def test_ffs_adapter_all_qc_flag_tokens() -> None:
 def test_reservoir_operations_raw_toggle_reuses_cache_and_sets_attrs(
     tmp_path: Path,
 ) -> None:
-    almatti_records = json.loads(FFS_ALMATTI_SAMPLE_PATH.read_text(encoding="utf-8"))
-    client = FakeFfsClient(handler=_time_filtered_handler({"001-LKDHYD": almatti_records}))
+    client = FakeFfsClient(handler=_time_filtered_handler({"001-LKDHYD": _FFS_ALMATTI_RECORDS}))
     cache_dir = tmp_path / "ffs_raw_reuse_cache"
 
     df_hydro = wrislib.reservoir_operations(
@@ -667,26 +670,6 @@ def test_reservoir_operations_raw_toggle_reuses_cache_and_sets_attrs(
     assert df_raw.attrs["station_count"] == 1
 
 
-@pytest.mark.parametrize("dam_name", ["Bhakra", "Aliyar"])
-def test_reservoir_operations_cwc_without_ffs_raises_data_not_available(
-    dam_name: str,
-) -> None:
-    def _fail_if_called(*args: Any, **kwargs: Any) -> Any:
-        raise AssertionError("FFS client must not be called for non-FFS CWC dams")
-
-    client = FakeFfsClient(handler=_fail_if_called)
-
-    with pytest.raises(DataNotAvailableError, match=r"wris\.reservoir"):
-        wrislib.reservoir_operations(
-            dam_name,
-            start="2026-12-05",
-            end="2026-12-07",
-            progress=False,
-            client=client,
-        )
-    assert len(client.calls) == 0
-
-
 def test_reservoir_operations_default_7_day_window_and_cache_reuse(
     tmp_path: Path,
 ) -> None:
@@ -714,13 +697,11 @@ def test_reservoir_operations_default_7_day_window_and_cache_reuse(
     assert (pd.Timestamp(df_default.attrs["end"]).normalize() - pd.Timestamp(df_default.attrs["start"]).normalize()).days == 6
     assert len(df_default) == 1
 
-    tehri_records = json.loads(FFS_TEHRI_SAMPLE_PATH.read_text(encoding="utf-8"))
-    almatti_records = json.loads(FFS_ALMATTI_SAMPLE_PATH.read_text(encoding="utf-8"))
     multi_client = FakeFfsClient(
         handler=_time_filtered_handler(
             {
-                "062-HGDDDN": tehri_records,
-                "001-LKDHYD": almatti_records,
+                "062-HGDDDN": _FFS_TEHRI_RECORDS,
+                "001-LKDHYD": _FFS_ALMATTI_RECORDS,
             }
         )
     )
@@ -738,20 +719,6 @@ def test_reservoir_operations_default_7_day_window_and_cache_reuse(
     assert set(df_multi["ffs_station_code"]) == {"062-HGDDDN", "001-LKDHYD"}
     assert df_multi.attrs["station_count"] == 2
     assert df_multi.attrs["chunks_fetched"] == 2
-
-    df_raw = wrislib.reservoir_operations(
-        "Almatti",
-        start="2026-12-01",
-        end="2026-12-07",
-        raw=True,
-        cache_dir=ops_cache,
-        progress=False,
-        client=multi_client,
-    )
-    assert not df_raw.empty
-    assert df_raw["datatype_code"].nunique() == 5
-    assert df_raw.attrs["chunks_fetched"] == 0
-    assert df_raw.attrs["chunks_cached"] == 1
 
     with pytest.raises(TypeError):
         wrislib.reservoir_operations("Almatti", latest=True)

@@ -15,10 +15,15 @@ from wrislib.exceptions import ApiError, DataNotAvailableError
 PARTS = ("admin", "Maharashtra", "Nagpur", "CGWB")
 
 
-@pytest.fixture
-def rows(sample_loader):
+@pytest.fixture(scope="module")
+def base_rows(sample_loader):
     sample = sample_loader("gw_cgwb_json_2024_sample.json")["data"][0]
     return [dict(sample, stationCode=code) for code in ["A", "B", "C"]]
+
+
+@pytest.fixture
+def rows(base_rows):
+    return [dict(row) for row in base_rows]
 
 
 def normalized(rows):
@@ -32,12 +37,11 @@ def query(root, client, start=2024, end=2024, offline=False):
     )
 
 
-@pytest.mark.parametrize("period,start,end", [
-    (2024, 2024, 2024),
-    (2024, "2024-01-01", "2024-01-02"),
-    ("2024-01", "2024-01-01", "2024-01-02"),
+@pytest.mark.parametrize("period,start,end,old_count", [
+    (2024, 2024, 2024, 1),
+    (2024, "2024-01-01", "2024-01-02", 0),
+    ("2024-01", "2024-01-01", "2024-01-02", 0),
 ])
-@pytest.mark.parametrize("old_count", [0, 1])
 def test_refresh_once_and_reuse_even_without_manifest(tmp_path, rows, period, start, end, old_count):
     cache = ChunkCache(tmp_path)
     path = cache.write("groundwater", PARTS, period, normalized(rows[:old_count]))
@@ -66,6 +70,9 @@ def test_offline_legacy_aggregates_with_manifest_only_empty(tmp_path, rows):
         result = query(tmp_path, client, 2022, 2024, offline=True)
     assert len(caught) == 1 and len(result) == 3
     assert "2022" in str(caught[0].message) and "2024" in str(caught[0].message)
+    with pytest.warns(UserWarning, match="missing groundwater readings for Nagpur/CGWB 2024") as single:
+        query(tmp_path, client, 2024, 2024, offline=True)
+    assert "1 downloads" not in str(single[0].message)
     client.post_dataset.assert_not_called()
 
 
@@ -123,22 +130,16 @@ def test_refresh_explanation_once_per_query(tmp_path, rows, progress, capsys):
     cache.write("groundwater", PARTS, 2024, normalized(rows))
     client = Mock()
     client.post_dataset.return_value = rows
-    wrislib.groundwater(
-        district="Nagpur", start=2023, end=2024, cache_dir=tmp_path,
-        client=client, progress=progress,
-    )
+    with pytest.warns(UserWarning, match="may be incomplete"):
+        wrislib.groundwater(
+            district="Nagpur", start=2023, end=2024, cache_dir=tmp_path,
+            client=client, progress=progress,
+        )
     output = capsys.readouterr().err
     if progress:
         assert output.count("Refreshing older downloads") == 1
     else:
         assert not output
-
-
-def test_offline_single_warning_identifies_source(tmp_path, rows):
-    ChunkCache(tmp_path).write("groundwater", PARTS, 2024, normalized(rows))
-    with pytest.warns(UserWarning, match="missing groundwater readings for Nagpur/CGWB 2024") as caught:
-        query(tmp_path, Mock(), offline=True)
-    assert "1 downloads" not in str(caught[0].message)
 
 
 def test_incomplete_split_cannot_replace_or_create_cache(tmp_path, rows):

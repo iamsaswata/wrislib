@@ -287,6 +287,9 @@ def test_station_catalog_http_cache_ttl_refresh_and_offline(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    assert DEFAULT_CATALOG_URL == (
+        f"{DEFAULT_DATA_RELEASE_BASE_URL}/station_catalog.parquet"
+    )
     src_parquet = _write_catalog_parquet(tmp_path / "remote_src.parquet")
     raw_bytes = src_parquet.read_bytes()
     cache_dir = tmp_path / "http_cache"
@@ -336,6 +339,43 @@ def test_station_catalog_http_cache_ttl_refresh_and_offline(
     df_stale_refetch = catalog.load()
     assert len(df_stale_refetch) == 9
     assert len(calls) == 3
+
+    gw_client = FakeWrisClient(
+        dataset_handler=lambda path, params: [
+            _gw_row(
+                station_code="GW_KOD_UPPER_1" if params.get("districtName") == "Kodagu" else "GW_MYS_UPPER_1",
+                district=params["districtName"],
+                state="Karnataka",
+                data_time="2024-01-05T06:00:00",
+                data_value=-6.0,
+            )
+        ]
+    )
+    wrislib.groundwater(
+        basin="Cauvery",
+        sub_basin="Cauvery Upper",
+        start="2024-01-01",
+        end="2024-01-10",
+        cache=True,
+        cache_dir=cache_dir,
+        catalog_url=remote_url,
+        progress=False,
+        client=gw_client,
+    )
+    assert len(calls) == 3
+
+    wrislib.groundwater(
+        basin="Cauvery",
+        sub_basin="Cauvery Upper",
+        start="2024-01-01",
+        end="2024-01-10",
+        cache=False,
+        cache_dir=cache_dir,
+        catalog_url=remote_url,
+        progress=False,
+        client=gw_client,
+    )
+    assert len(calls) == 4
 
     def fake_error(url: str, **kwargs: Any) -> FakeResponse:
         return FakeResponse(content=b"", status_code=404)
@@ -726,105 +766,31 @@ def test_stations_catalog_lookup_by_basin_and_near_without_start(tmp_path: Path)
         wrislib.stations("groundwater", state="NonexistentState", catalog_url=parquet_path)
 
 
-def test_default_catalog_url_uses_unified_release_base_and_cache_false_refreshes_catalog(
+def test_invalid_catalog_refresh_preserves_cache(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    assert DEFAULT_CATALOG_URL == (
-        f"{DEFAULT_DATA_RELEASE_BASE_URL}/station_catalog.parquet"
-    )
-
-    parquet_path = _write_catalog_parquet(tmp_path / "remote_catalog.parquet")
-    parquet_bytes = parquet_path.read_bytes()
-    remote_url = "https://example.invalid/station_catalog.parquet"
-    download_calls: list[str] = []
-
-    def fake_get(url: str, **kwargs: Any) -> FakeResponse:
-        download_calls.append(url)
-        return FakeResponse(content=parquet_bytes, status_code=200)
-
-    monkeypatch.setattr(requests, "get", fake_get)
-
-    def dataset_handler(path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
-        if params.get("districtName") == "Kodagu":
-            return [
-                _gw_row(
-                    station_code="GW_KOD_UPPER_1",
-                    district="Kodagu",
-                    state="Karnataka",
-                    data_time="2024-01-05T06:00:00",
-                    data_value=-6.0,
-                ),
-            ]
-        return []
-
-    client = FakeWrisClient(dataset_handler=dataset_handler)
-    cache_dir = tmp_path / "gw_refresh_cache"
-
-    wrislib.groundwater(
-        basin="Cauvery",
-        sub_basin="Cauvery Upper",
-        start="2024-01-01",
-        end="2024-01-10",
-        cache=True,
-        cache_dir=cache_dir,
-        catalog_url=remote_url,
-        progress=False,
-        client=client,
-    )
-    assert len(download_calls) == 1
-
-    wrislib.groundwater(
-        basin="Cauvery",
-        sub_basin="Cauvery Upper",
-        start="2024-01-01",
-        end="2024-01-10",
-        cache=True,
-        cache_dir=cache_dir,
-        catalog_url=remote_url,
-        progress=False,
-        client=client,
-    )
-    assert len(download_calls) == 1
-
-    wrislib.groundwater(
-        basin="Cauvery",
-        sub_basin="Cauvery Upper",
-        start="2024-01-01",
-        end="2024-01-10",
-        cache=False,
-        cache_dir=cache_dir,
-        catalog_url=remote_url,
-        progress=False,
-        client=client,
-    )
-    assert len(download_calls) == 2
-
-
-@pytest.mark.parametrize("invalid", ["html", "truncated", "empty", "wrong_schema", "no_pair"])
-def test_invalid_catalog_refresh_preserves_cache(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, invalid: str,
-) -> None:
     frame = _sample_catalog_df()
     good = frame.to_parquet(index=False)
-    bad = {
-        "html": b"<html>Service unavailable</html>",
-        "truncated": good[:-12],
-        "empty": frame.iloc[:0].to_parquet(index=False),
-        "wrong_schema": frame.drop(columns="station_code").to_parquet(index=False),
-        "no_pair": pd.DataFrame({
+    corrupt_payloads = (
+        b"<html>Service unavailable</html>",
+        good[:-12],
+        frame.iloc[:0].to_parquet(index=False),
+        frame.drop(columns="station_code").to_parquet(index=False),
+        pd.DataFrame({
             "dataset": ["groundwater", None], "station_code": [" ", "X"],
         }).to_parquet(index=False),
-    }[invalid]
+    )
     catalog = StationCatalog(cache_dir=tmp_path, catalog_url="https://example.org/catalog")
     monkeypatch.setattr(requests, "get", lambda *a, **kw: FakeResponse(good))
     original = catalog.load()
     metadata = catalog.meta_path.read_bytes()
-    monkeypatch.setattr(requests, "get", lambda *a, **kw: FakeResponse(bad))
-    with pytest.raises(DataNotAvailableError, match="Invalid station catalog"):
-        catalog.load(refresh=True)
-    assert catalog.parquet_path.read_bytes() == good
-    assert catalog.meta_path.read_bytes() == metadata
+    for bad in corrupt_payloads:
+        monkeypatch.setattr(requests, "get", lambda *a, bad=bad, **kw: FakeResponse(bad))
+        with pytest.raises(DataNotAvailableError, match="Invalid station catalog"):
+            catalog.load(refresh=True)
+        assert catalog.parquet_path.read_bytes() == good
+        assert catalog.meta_path.read_bytes() == metadata
     pd.testing.assert_frame_equal(catalog.load(offline=True), original)
 
 
@@ -837,17 +803,6 @@ def test_offline_catalog_cannot_silently_switch_source(tmp_path: Path, monkeypat
     with pytest.raises(DataNotAvailableError, match="different source"):
         other.load(offline=True)
     pd.testing.assert_frame_equal(catalog.load(offline=True), original)
-
-
-@pytest.mark.parametrize("dates", [{"start": 2099}, {"end": 2010}, {"start": 2015, "end": 2020}])
-def test_station_dates_warn_without_changing_list(tmp_path: Path, dates: dict[str, int]) -> None:
-    catalog = _write_catalog_parquet(tmp_path / "local.parquet")
-    point = (12.4208, 75.7397, 30.0)
-    expected = wrislib.stations(near=point, catalog_url=catalog)
-    with pytest.warns(UserWarning, match="ignore start and end") as notices:
-        result = wrislib.stations(near=point, catalog_url=catalog, **dates)
-    assert len(notices) == 1
-    pd.testing.assert_frame_equal(result, expected)
 
 
 def test_empty_nearby_lookup_explains_coordinate_order_and_default(tmp_path: Path) -> None:

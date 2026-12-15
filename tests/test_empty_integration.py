@@ -12,9 +12,14 @@ from wrislib.adapters.groundwater import GroundwaterAdapter
 PARTS = ("admin", "Maharashtra", "Nagpur", "CGWB")
 
 
-@pytest.fixture
-def sample(sample_loader):
+@pytest.fixture(scope="module")
+def base_sample(sample_loader):
     return sample_loader("gw_cgwb_json_2024_sample.json")["data"][0]
+
+
+@pytest.fixture
+def sample(base_sample):
+    return dict(base_sample)
 
 
 def call(root, client, **kwargs):

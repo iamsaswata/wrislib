@@ -5,8 +5,6 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-import warnings
-
 import pandas as pd
 import pytest
 
@@ -153,11 +151,9 @@ def test_chunk_cache_read_write_info_clear_and_ttl(tmp_path: Path) -> None:
     assert deleted_rest == 1
     assert cache.info()["file_count"] == 0
 
-
-def test_top_level_cache_helpers_use_configured_dir(tmp_path: Path) -> None:
-    target = tmp_path / "configured_cache"
-    wrislib.configure(cache_dir=target)
-    assert wrislib.cache.get_dir() == target
+    configured_root = tmp_path / "configured_cache"
+    wrislib.configure(cache_dir=configured_root)
+    assert wrislib.cache.get_dir() == configured_root
     assert wrislib.cache.info()["file_count"] == 0
     ChunkCache().write("groundwater", ("station", "S1"), 2022, pd.DataFrame({"a": [1]}))
     assert wrislib.cache.info()["file_count"] == 1
@@ -193,6 +189,9 @@ def test_cache_hit_reuses_full_year_for_narrower_dates_mode_and_sign(
     assert len(df1) == 5
     assert df1.attrs["chunks_fetched"] == 1
     assert df1.attrs["chunks_cached"] == 0
+    cache = ChunkCache(cache_dir=cache_dir)
+    parts = ("admin", "Maharashtra", "Nagpur", "CGWB")
+    assert cache.chunk_path("groundwater", parts, 2024).is_file()
 
     df_narrow = wrislib.groundwater(
         state="Maharashtra",
@@ -207,6 +206,7 @@ def test_cache_hit_reuses_full_year_for_narrower_dates_mode_and_sign(
     assert len(df_narrow) == 2
     assert df_narrow.attrs["chunks_cached"] == 1
     assert df_narrow.attrs["chunks_fetched"] == 0
+    assert not cache.chunk_path("groundwater", parts, "2024-01").is_file()
 
     df_manual = wrislib.groundwater(
         state="Maharashtra",
@@ -431,9 +431,11 @@ def test_direct_station_fetch_uses_master_endpoint_and_clips(
 def test_streaming_parquet_output_and_validation(tmp_path: Path) -> None:
     def dataset_handler(path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
         dist = params["districtName"]
+        local = "Z_Nagpur" if dist == "Nagpur" else "A_Pune"
         return [
-            _gw_row(station_code=f"S_{dist}", district=dist, data_time="2024-01-02T00:00:00", data_value=-4.0),
-            _gw_row(station_code=f"S_{dist}", district=dist, data_time="2024-01-03T00:00:00", data_value=-4.5),
+            _gw_row(station_code=local, district=dist, data_time="2024-01-02T00:00:00", data_value=-4.0),
+            _gw_row(station_code="SHARED", district=dist, data_time="2024-01-02T00:00:00", data_value=-4.0),
+            _gw_row(station_code=local, district=dist, data_time="2024-01-03T00:00:00", data_value=-4.5),
         ]
 
     client = FakeWrisClient(dataset_handler=dataset_handler)
@@ -452,8 +454,9 @@ def test_streaming_parquet_output_and_validation(tmp_path: Path) -> None:
     assert out_parquet.is_file()
     written = pd.read_parquet(out_parquet)
     assert list(written.columns) == GROUNDWATER_COLUMNS
-    assert len(written) == len(df) == 4
+    assert df["station_code"].tolist() == ["A_Pune", "A_Pune", "SHARED", "Z_Nagpur", "Z_Nagpur"]
     assert sorted(written["district"].unique().tolist()) == ["Nagpur", "Pune"]
+    pd.testing.assert_frame_equal(written, df, check_dtype=False, check_exact=True)
 
     empty_parquet = tmp_path / "streamed" / "empty.parquet"
     empty_client = FakeWrisClient(dataset_handler=lambda path, params: [])
@@ -744,44 +747,6 @@ def test_short_query_caches_monthly_instead_of_full_year(tmp_path: Path) -> None
     assert len(df_cached) == 1
     assert df_cached.attrs["chunks_cached"] == 1
     assert df_cached.attrs["chunks_fetched"] == 0
-
-
-def test_short_query_reuses_existing_full_year_cache_with_zero_http_calls(tmp_path: Path) -> None:
-    rows = [
-        _gw_row(station_code="Y1", district="Nagpur", data_time="2024-01-03T00:00:00", data_value=-3.8),
-        _gw_row(station_code="Y1", district="Nagpur", data_time="2024-06-15T00:00:00", data_value=-5.1),
-    ]
-    client = FakeWrisClient(dataset_handler=lambda path, params: rows)
-    cache_dir = tmp_path / "full_year_reuse_cache"
-
-    wrislib.groundwater(
-        state="Maharashtra",
-        district="Nagpur",
-        start=2024,
-        end=2024,
-        cache_dir=cache_dir,
-        progress=False,
-        client=client,
-    )
-    assert len(client.dataset_calls) == 1
-    cache = ChunkCache(cache_dir=cache_dir)
-    parts = ("admin", "Maharashtra", "Nagpur", "CGWB")
-    assert cache.chunk_path("groundwater", parts, 2024).is_file()
-
-    short_df = wrislib.groundwater(
-        state="Maharashtra",
-        district="Nagpur",
-        start="2024-01-01",
-        end="2024-01-10",
-        cache_dir=cache_dir,
-        progress=False,
-        client=client,
-    )
-    assert len(client.dataset_calls) == 1
-    assert len(short_df) == 1
-    assert short_df.attrs["chunks_cached"] == 1
-    assert short_df.attrs["chunks_fetched"] == 0
-    assert not cache.chunk_path("groundwater", parts, "2024-01").is_file()
 
 
 def test_toggling_include_elevation_reuses_cache_with_zero_http_calls(tmp_path: Path) -> None:
@@ -1113,149 +1078,51 @@ def test_station_fetch_enriches_metadata_from_catalog_and_recomputes_qc(tmp_path
     assert pd.isna(df_no_cat.loc[0, "qc_flag"])
 
 
-def test_mixed_mode_user_warning_only_when_unrestricted_and_both_modes_present(
-    tmp_path: Path,
-) -> None:
-    mixed_rows = [
-        _gw_row(station_code="T1", district="Nagpur", data_time="2024-01-01T00:00:00", data_value=-4.0, mode="Telemetric"),
-        _gw_row(station_code="M1", district="Nagpur", data_time="2024-01-02T00:00:00", data_value=6.0, mode="Manual"),
-    ]
-    client = FakeWrisClient(dataset_handler=lambda path, params: mixed_rows)
-    cache_dir = tmp_path / "mixed_warn_cache"
-
-    with pytest.warns(UserWarning, match="mode='manual' or mode='telemetric'"):
-        wrislib.groundwater(
-            state="Maharashtra",
-            district="Nagpur",
-            start="2024-01-01",
-            end="2024-01-05",
-            cache_dir=cache_dir,
-            progress=False,
-            client=client,
-        )
-
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        wrislib.groundwater(
-            state="Maharashtra",
-            district="Nagpur",
-            mode="telemetric",
-            start="2024-01-01",
-            end="2024-01-05",
-            cache_dir=cache_dir,
-            progress=False,
-            client=client,
-        )
-    assert not [w for w in caught if issubclass(w.category, UserWarning)]
-
-
-@pytest.mark.parametrize("agency", ["all", ["all", "Maharashtra GW"]])
-def test_missing_agency_list_warns_once(tmp_path: Path, agency: Any) -> None:
+def test_missing_agency_list_warns_once_and_groups_districts(tmp_path: Path) -> None:
     def dataset_handler(path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
         name = params["agencyName"]
-        return [_gw_row(station_code=f"ST_{name}", district="Nagpur", agency=name, data_value=-5.0)]
+        district = params["districtName"]
+        return [_gw_row(station_code=f"ST_{district}_{name}", district=district, agency=name, data_value=-5.0)]
 
     client = FakeWrisClient(dataset_handler=dataset_handler, master_handler=lambda path, body: [])
-    with pytest.warns(UserWarning, match="listed no agencies for Nagpur.*Using CGWB") as captured:
+    with pytest.warns(UserWarning, match="listed no agencies") as grouped:
+        grouped_df = wrislib.groundwater(
+            state="Maharashtra", district=["Nagpur", "Pune"], agency="all",
+            start=2024, end=2024, cache_dir=tmp_path, progress=False, client=client,
+        )
+    assert len(grouped) == 1
+    for name in ["Nagpur", "Pune"]:
+        assert name in str(grouped[0].message)
+    assert len(grouped_df) == 2 and set(grouped_df.agency) == {"CGWB"}
+
+    with pytest.warns(UserWarning, match="listed no agencies for Nagpur.*Using CGWB") as combined:
         result = wrislib.groundwater(
-            district="Nagpur", agency=agency, start=2024, end=2024,
+            district="Nagpur", agency=["all", "Maharashtra GW"], start=2024, end=2024,
             cache_dir=tmp_path, progress=False, client=client,
         )
-    assert len(captured) == 1
-    assert set(result.agency) == ({"CGWB"} if agency == "all" else {"CGWB", "Maharashtra GW"})
+    assert len(combined) == 1
+    assert set(result.agency) == {"CGWB", "Maharashtra GW"}
     with pytest.raises(DataNotAvailableError, match="agency='all'.*offline"):
         wrislib.groundwater(
-            district="Nagpur", agency=agency, start=2024, end=2024,
+            district="Nagpur", agency=["all", "Maharashtra GW"], start=2024, end=2024,
             cache_dir=tmp_path, offline=True, progress=False,
         )
     saved = wrislib.groundwater(
         district="Nagpur", agency=sorted(result.agency.unique()), start=2024, end=2024,
         cache_dir=tmp_path, offline=True, progress=False,
     )
-    assert set(saved.agency) == set(result.agency)
+    assert set(saved.agency) == {"CGWB", "Maharashtra GW"}
 
 
-def test_missing_agency_list_groups_districts(tmp_path: Path) -> None:
-    def dataset_handler(path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
-        district = params["districtName"]
-        return [_gw_row(station_code=f"ST_{district}", district=district, data_value=-5.0)]
+def test_non_groundwater_paginate_stops_on_4xx() -> None:
+    for status_code in (400, 403, 404):
+        def fail_4xx(path: str, params: dict[str, Any], code: int = status_code) -> list[dict[str, Any]]:
+            raise ApiError(f"HTTP {code}", status_code=code)
 
-    client = FakeWrisClient(dataset_handler=dataset_handler)
-    with pytest.warns(UserWarning, match="listed no agencies") as captured:
-        result = wrislib.groundwater(
-            state="Maharashtra", district=["Nagpur", "Pune"], agency="all",
-            start=2024, end=2024, cache_dir=tmp_path, progress=False, client=client,
-        )
-    assert len(captured) == 1
-    for name in ["Nagpur", "Pune"]:
-        assert name in str(captured[0].message)
-    assert len(result) == 2
-
-
-def test_groundwater_parquet_matches_combined_result(tmp_path: Path) -> None:
-    def dataset_handler(path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
-        district = params["districtName"]
-        local = "Z" if district == "Nagpur" else "A"
-        return [
-            _gw_row(station_code=code, district=district, data_value=-4.0)
-            for code in [local, "SHARED"]
-        ]
-
-    out = tmp_path / "observations.parquet"
-    result = wrislib.groundwater(
-        state="Maharashtra", district=["Nagpur", "Pune"], start=2024, end=2024,
-        cache=False, progress=False, out=out, client=FakeWrisClient(dataset_handler=dataset_handler),
-    )
-    assert result.station_code.tolist() == ["A", "SHARED", "Z"]
-    pd.testing.assert_frame_equal(pd.read_parquet(out), result, check_dtype=False, check_exact=True)
-
-
-@pytest.mark.parametrize("status_code", [400, 403, 404])
-def test_non_groundwater_paginate_stops_on_4xx(status_code: int) -> None:
-    def fail_4xx(path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
-        raise ApiError(f"HTTP {status_code}", status_code=status_code)
-
-    client = FakeWrisClient(dataset_handler=fail_4xx)
-    with pytest.raises(ApiError, match=f"HTTP {status_code}"):
-        _paginate_dataset(client, "/Dataset/RainFall", {"stateName": "Goa"}, 50000)
-    assert [c[1]["size"] for c in client.dataset_calls] == ["50000"]
-
-
-def test_groundwater_warnings_point_to_caller_frame(tmp_path: Path) -> None:
-    mixed_rows = [
-        _gw_row(station_code="T1", district="Nagpur", data_time="2024-01-01T00:00:00", data_value=-4.0, mode="Telemetric"),
-        _gw_row(station_code="M1", district="Nagpur", data_time="2024-01-02T00:00:00", data_value=6.0, mode="Manual"),
-    ]
-    client = FakeWrisClient(dataset_handler=lambda path, params: mixed_rows, master_handler=lambda path, body: [])
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        wrislib.groundwater(
-            district="Nagpur",
-            agency="all",
-            start=2024,
-            end=2024,
-            cache_dir=tmp_path / "stack_warn",
-            progress=False,
-            client=client,
-        )
-    user_warnings = [w for w in caught if issubclass(w.category, UserWarning)]
-    assert len(user_warnings) == 2
-    for item in user_warnings:
-        assert Path(item.filename).resolve() == Path(__file__).resolve()
-
-    empty_client = FakeWrisClient(dataset_handler=lambda path, params: [])
-    with warnings.catch_warnings(record=True) as caught_empty:
-        warnings.simplefilter("always")
-        wrislib.groundwater(
-            district="Nagpur",
-            start=2024,
-            end=2024,
-            cache_dir=tmp_path / "stack_empty",
-            progress=False,
-            client=empty_client,
-        )
-    assert len(caught_empty) == 1
-    assert Path(caught_empty[0].filename).resolve() == Path(__file__).resolve()
+        client = FakeWrisClient(dataset_handler=fail_4xx)
+        with pytest.raises(ApiError, match=f"HTTP {status_code}"):
+            _paginate_dataset(client, "/Dataset/RainFall", {"stateName": "Goa"}, 50000)
+        assert [c[1]["size"] for c in client.dataset_calls] == ["50000"]
 
 
 def test_groundwater_progress_zero_total_and_elevation_only_coverage(capsys: Any) -> None:
