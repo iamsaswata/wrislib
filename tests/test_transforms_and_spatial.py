@@ -1098,3 +1098,233 @@ def test_to_wide_index_safety_reservoir_duplicate_custom_and_invalid_dates() -> 
             )
         pd.testing.assert_frame_equal(got_state, expected_state)
         assert got_state["Common Dam"].iloc[0] == pytest.approx(2.0)
+
+
+def test_export_geojson_geodataframe_edited_geometry_and_immutability(
+    tmp_path: Path,
+) -> None:
+    from shapely.geometry import Point
+
+    df = pd.DataFrame(
+        [
+            {
+                "station_code": "NGP1",
+                "district": "Nagpur",
+                "latitude": 20.6792,
+                "longitude": 79.1625,
+                "depth_m": 5.4,
+            },
+            {
+                "station_code": "NGP2",
+                "district": "Nagpur",
+                "latitude": 21.1458,
+                "longitude": 79.0882,
+                "depth_m": 7.1,
+            },
+        ]
+    )
+    gdf = wrislib.to_geodataframe(df)
+    gdf.loc[0, "geometry"] = Point(79.1725, 20.6792)
+
+    orig_lon = gdf.loc[0, "longitude"]
+    orig_lat = gdf.loc[0, "latitude"]
+    orig_crs = gdf.crs
+
+    out = wrislib.export(gdf, tmp_path / "edited.geojson")
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    assert payload["type"] == "FeatureCollection"
+    assert len(payload["features"]) == 2
+
+    f0 = payload["features"][0]
+    assert f0["geometry"]["type"] == "Point"
+    assert f0["geometry"]["coordinates"] == pytest.approx([79.1725, 20.6792])
+    assert f0["properties"]["longitude"] == pytest.approx(79.1725)
+    assert f0["properties"]["latitude"] == pytest.approx(20.6792)
+    assert "geometry" not in f0["properties"]
+
+    f1 = payload["features"][1]
+    assert f1["geometry"] == {"type": "Point", "coordinates": [79.0882, 21.1458]}
+    assert f1["properties"]["longitude"] == pytest.approx(79.0882)
+    assert f1["properties"]["latitude"] == pytest.approx(21.1458)
+
+    assert gdf.loc[0, "longitude"] == pytest.approx(orig_lon)
+    assert gdf.loc[0, "latitude"] == pytest.approx(orig_lat)
+    assert gdf.crs == orig_crs
+
+
+def test_export_geojson_geodataframe_projected_crs_and_missing_crs(
+    tmp_path: Path,
+) -> None:
+    import geopandas as gpd
+    from shapely.geometry import Point
+
+    base_df = pd.DataFrame(
+        [
+            {
+                "station_code": "NGP1",
+                "latitude": 20.6792,
+                "longitude": 79.1625,
+            }
+        ]
+    )
+    wgs_gdf = wrislib.to_geodataframe(base_df)
+
+    for epsg in ("EPSG:32644", "EPSG:3857"):
+        proj_gdf = wgs_gdf.to_crs(epsg)
+        proj_gdf.loc[0, "longitude"] = 0.0
+        proj_gdf.loc[0, "latitude"] = 0.0
+        before_geom = proj_gdf.geometry.iloc[0]
+
+        out = wrislib.export(proj_gdf, tmp_path / f"proj_{epsg.replace(':', '_')}.geojson")
+        payload = json.loads(out.read_text(encoding="utf-8"))
+        feat = payload["features"][0]
+        assert feat["geometry"]["type"] == "Point"
+        assert feat["geometry"]["coordinates"][0] == pytest.approx(79.1625, abs=1e-6)
+        assert feat["geometry"]["coordinates"][1] == pytest.approx(20.6792, abs=1e-6)
+        assert feat["properties"]["longitude"] == pytest.approx(79.1625, abs=1e-6)
+        assert feat["properties"]["latitude"] == pytest.approx(20.6792, abs=1e-6)
+
+        assert proj_gdf.crs.equals(epsg)
+        assert proj_gdf.geometry.iloc[0].equals(before_geom)
+        assert proj_gdf.loc[0, "longitude"] == pytest.approx(0.0)
+        assert proj_gdf.loc[0, "latitude"] == pytest.approx(0.0)
+
+    no_crs_gdf = gpd.GeoDataFrame(
+        {"station_code": ["ST1"]},
+        geometry=[Point(79.1625, 20.6792)],
+    )
+    assert no_crs_gdf.crs is None
+    with pytest.raises(ValueError, match="CRS"):
+        wrislib.export(no_crs_gdf, tmp_path / "no_crs.geojson")
+
+
+def test_export_geojson_geodataframe_null_empty_and_non_finite_geometries(
+    tmp_path: Path,
+) -> None:
+    import geopandas as gpd
+    from shapely import wkt
+    from shapely.geometry import Point
+
+    gdf = gpd.GeoDataFrame(
+        {
+            "station_code": ["VALID", "NULL_GEOM", "EMPTY_GEOM"],
+            "latitude": [21.1458, 20.0, 19.0],
+            "longitude": [79.0882, 78.0, 77.0],
+        },
+        geometry=[Point(79.0882, 21.1458), None, wkt.loads("POINT EMPTY")],
+        crs="EPSG:4326",
+    )
+
+    out = wrislib.export(gdf, tmp_path / "null_empty.geojson")
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    features = payload["features"]
+    assert len(features) == 3
+
+    assert features[0]["geometry"] == {"type": "Point", "coordinates": [79.0882, 21.1458]}
+    assert features[0]["properties"]["longitude"] == pytest.approx(79.0882)
+    assert features[0]["properties"]["latitude"] == pytest.approx(21.1458)
+
+    assert features[1]["geometry"] is None
+    assert features[1]["properties"]["longitude"] is None
+    assert features[1]["properties"]["latitude"] is None
+
+    assert features[2]["geometry"] is None
+    assert features[2]["properties"]["longitude"] is None
+    assert features[2]["properties"]["latitude"] is None
+
+    assert gdf.loc[1, "latitude"] == pytest.approx(20.0)
+    assert gdf.loc[2, "longitude"] == pytest.approx(77.0)
+
+    nan_gdf = gpd.GeoDataFrame(
+        {"station_code": ["BAD_NAN"]},
+        geometry=[Point(79.0, float("nan"))],
+        crs="EPSG:4326",
+    )
+    with pytest.raises(ValueError, match="non-finite"):
+        wrislib.export(nan_gdf, tmp_path / "nan.geojson")
+
+    inf_gdf = gpd.GeoDataFrame(
+        {"station_code": ["BAD_INF"]},
+        geometry=[Point(float("inf"), 21.0)],
+        crs="EPSG:4326",
+    )
+    with pytest.raises(ValueError, match="non-finite"):
+        wrislib.export(inf_gdf, tmp_path / "inf.geojson")
+
+
+def test_export_geojson_geodataframe_non_point_custom_geom_and_plain_dataframe(
+    tmp_path: Path,
+) -> None:
+    import geopandas as gpd
+    from shapely.geometry import LineString, Point, Polygon
+
+    unedited_gdf = wrislib.to_geodataframe(_sample_timeseries_df().iloc[:2].copy())
+    unedited_out = wrislib.export(unedited_gdf, tmp_path / "unedited.geojson")
+    unedited_payload = json.loads(unedited_out.read_text(encoding="utf-8"))
+    assert len(unedited_payload["features"]) == 2
+    assert unedited_payload["features"][0]["geometry"] == {
+        "type": "Point",
+        "coordinates": [79.0882, 21.1458],
+    }
+    assert unedited_payload["features"][0]["properties"]["longitude"] == pytest.approx(79.0882)
+    assert unedited_payload["features"][0]["properties"]["latitude"] == pytest.approx(21.1458)
+
+    poly = Polygon([(78.0, 20.0), (79.0, 20.0), (79.0, 21.0), (78.0, 21.0), (78.0, 20.0)])
+    line = LineString([(78.5, 20.2), (79.2, 20.8)])
+    shapes_gdf = gpd.GeoDataFrame(
+        {
+            "name": ["basin_a", "river_b"],
+            "shape": [poly, line],
+            "centroid_geom": gpd.GeoSeries(
+                [Point(78.5, 20.5), Point(78.85, 20.5)],
+                crs="EPSG:4326",
+            ),
+        },
+        geometry="shape",
+        crs="EPSG:4326",
+    )
+    shapes_out = wrislib.export(shapes_gdf, tmp_path / "shapes.geojson")
+    shapes_payload = json.loads(shapes_out.read_text(encoding="utf-8"))
+    assert len(shapes_payload["features"]) == 2
+    assert shapes_payload["features"][0]["geometry"]["type"] == "Polygon"
+    assert shapes_payload["features"][0]["geometry"]["coordinates"] == [
+        [[78.0, 20.0], [79.0, 20.0], [79.0, 21.0], [78.0, 21.0], [78.0, 20.0]]
+    ]
+    assert shapes_payload["features"][0]["properties"] == {"name": "basin_a"}
+    assert shapes_payload["features"][1]["geometry"]["type"] == "LineString"
+    assert shapes_payload["features"][1]["geometry"]["coordinates"] == [
+        [78.5, 20.2],
+        [79.2, 20.8],
+    ]
+    assert shapes_payload["features"][1]["properties"] == {"name": "river_b"}
+
+    poly_with_meta = gpd.GeoDataFrame(
+        {
+            "name": ["basin_meta"],
+            "latitude": [20.5],
+            "longitude": [78.5],
+        },
+        geometry=[poly],
+        crs="EPSG:4326",
+    )
+    poly_meta_out = wrislib.export(poly_with_meta, tmp_path / "poly_meta.geojson")
+    poly_meta_payload = json.loads(poly_meta_out.read_text(encoding="utf-8"))
+    assert poly_meta_payload["features"][0]["geometry"]["type"] == "Polygon"
+    assert poly_meta_payload["features"][0]["properties"]["latitude"] == pytest.approx(20.5)
+    assert poly_meta_payload["features"][0]["properties"]["longitude"] == pytest.approx(78.5)
+
+    plain_df = pd.DataFrame(
+        [
+            {"station_code": "P1", "latitude": 21.1458, "longitude": 79.0882},
+            {"station_code": "P2", "latitude": np.nan, "longitude": 79.0882},
+        ]
+    )
+    plain_out = wrislib.export(plain_df, tmp_path / "plain.geojson")
+    plain_payload = json.loads(plain_out.read_text(encoding="utf-8"))
+    assert plain_payload["features"][0]["geometry"] == {
+        "type": "Point",
+        "coordinates": [79.0882, 21.1458],
+    }
+    assert plain_payload["features"][1]["geometry"] is None
+    assert plain_payload["features"][1]["properties"]["latitude"] is None
+    assert plain_payload["features"][1]["properties"]["longitude"] == pytest.approx(79.0882)

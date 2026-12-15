@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime
 import json
 import math
+import sys
 import warnings
 from pathlib import Path
 from typing import Any
@@ -351,12 +352,134 @@ def _to_json_scalar(value: Any) -> Any:
     return value
 
 
+def _is_geodataframe(df: pd.DataFrame) -> bool:
+    if type(df) is pd.DataFrame:
+        return False
+    gpd_mod = sys.modules.get("geopandas")
+    if gpd_mod is None:
+        return False
+    return isinstance(df, gpd_mod.GeoDataFrame)
+
+
+def _sanitize_geojson_coords(coords: Any) -> Any:
+    if isinstance(coords, (list, tuple)):
+        return [_sanitize_geojson_coords(item) for item in coords]
+    if isinstance(coords, bool):
+        raise ValueError("GeoJSON geometry contains non-numeric coordinate value.")
+    if hasattr(coords, "item") and not isinstance(coords, (bytes, bytearray)):
+        coords = coords.item()
+    if isinstance(coords, (int, float)):
+        val = float(coords)
+        if not math.isfinite(val):
+            raise ValueError("GeoJSON geometry contains non-finite coordinates.")
+        return val
+    raise ValueError(f"GeoJSON geometry contains unsupported coordinate value: {coords!r}.")
+
+
+def _sanitize_geo_interface(iface: dict[str, Any]) -> dict[str, Any]:
+    geom_type = iface.get("type")
+    if geom_type == "GeometryCollection":
+        geometries = iface.get("geometries", ())
+        return {
+            "type": "GeometryCollection",
+            "geometries": [_sanitize_geo_interface(sub) for sub in geometries],
+        }
+    return {
+        "type": geom_type,
+        "coordinates": _sanitize_geojson_coords(iface["coordinates"]),
+    }
+
+
+def _serialize_geometry(geom: Any) -> dict[str, Any] | None:
+    if geom is None or geom is pd.NA:
+        return None
+    if isinstance(geom, float) and math.isnan(geom):
+        return None
+    if getattr(geom, "is_empty", False):
+        return None
+    iface = getattr(geom, "__geo_interface__", None)
+    if not isinstance(iface, dict):
+        raise ValueError(
+            f"Unsupported geometry object for GeoJSON export: {type(geom).__name__}."
+        )
+    return _sanitize_geo_interface(iface)
+
+
+def _write_geodataframe_geojson(
+    gdf: Any,
+    out_path: Path,
+    lat_col: str,
+    lon_col: str,
+) -> None:
+    gpd_mod = sys.modules["geopandas"]
+    geom_col = getattr(gdf, "_geometry_column_name", None)
+    if not isinstance(geom_col, str) or geom_col not in gdf.columns:
+        raise ValueError(
+            "GeoDataFrame has no active geometry column set; call gdf.set_geometry(...) first."
+        )
+
+    crs = gdf.crs
+    if crs is None:
+        raise ValueError(
+            "GeoDataFrame must have a CRS set before exporting to GeoJSON; call gdf.set_crs(...) first."
+        )
+
+    work = gdf if crs.equals("EPSG:4326") else gdf.to_crs("EPSG:4326")
+
+    columns = list(work.columns)
+    geom_idx = columns.index(geom_col)
+    geom_dtype = gpd_mod.array.GeometryDtype
+    prop_cols = [
+        (idx, col)
+        for idx, (col, dtype) in enumerate(zip(columns, work.dtypes))
+        if col != geom_col and not isinstance(dtype, geom_dtype)
+    ]
+    has_lat_prop = any(col == lat_col for _, col in prop_cols)
+    has_lon_prop = any(col == lon_col for _, col in prop_cols)
+
+    features: list[dict[str, Any]] = []
+    for row in work.itertuples(index=False, name=None):
+        geometry = _serialize_geometry(row[geom_idx])
+        properties = {col: _to_json_scalar(row[idx]) for idx, col in prop_cols}
+
+        if geometry is None:
+            if has_lon_prop:
+                properties[lon_col] = None
+            if has_lat_prop:
+                properties[lat_col] = None
+        elif geometry["type"] == "Point":
+            coords = geometry["coordinates"]
+            if has_lon_prop:
+                properties[lon_col] = float(coords[0])
+            if has_lat_prop:
+                properties[lat_col] = float(coords[1])
+
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": geometry,
+                "properties": properties,
+            }
+        )
+
+    payload = {
+        "type": "FeatureCollection",
+        "features": features,
+    }
+    with out_path.open("w", encoding="utf-8") as fh:
+        json.dump(payload, fh, indent=2, allow_nan=False)
+
+
 def _write_geojson(
     df: pd.DataFrame,
     out_path: Path,
     lat_col: str,
     lon_col: str,
 ) -> None:
+    if _is_geodataframe(df):
+        _write_geodataframe_geojson(df, out_path, lat_col=lat_col, lon_col=lon_col)
+        return
+
     if lat_col not in df.columns or lon_col not in df.columns:
         raise ValueError(f"GeoJSON export requires {lat_col!r} and {lon_col!r} columns.")
 

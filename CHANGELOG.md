@@ -21,6 +21,7 @@ All notable changes to `wrislib` are documented in this file.
 - **Recursive Split `page_size` Reset:** Reset the `page_size` fallback sequence on recursive groundwater date splits so narrowed sub-ranges resume at full page size rather than remaining pinned to a smaller size.
 - **Post-Deduplication Groundwater Parquet Alignment:** Aligned `out="*.parquet"` groundwater exports with the deduplicated, sorted `DataFrame` returned in Python, writing in batches.
 - **Catalog and Bulletin Corrupt-Download Guards:** Validated downloaded `StationCatalog` and `BulletinStore` Parquet payloads (non-empty and required schema columns) before overwriting cached files, retaining the prior copy on failure and rejecting source-URL mismatches under `offline=True`.
+- **GeoDataFrame Active Geometry & CRS in GeoJSON Export:** Updated `wris.export(..., ".geojson")` to serialize a `GeoDataFrame`'s active geometry column (including edited, custom-named, and non-Point geometries) transformed to `EPSG:4326`, rejecting missing CRS, excluding all geometry-dtype columns from properties, and syncing `latitude`/`longitude` properties with exported WGS84 points without mutating the input.
 
 ## [0.2.1] - 2026-12-11
 
