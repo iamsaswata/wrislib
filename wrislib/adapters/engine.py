@@ -33,6 +33,7 @@ from ..core.client import (
     build_proxy_dict as _build_proxy_dict,
 )
 from ..core.datasets import DatasetSpec, get_dataset
+from ..core.dates import IST, is_date_only_input, parse_timestamps
 from ..core.inputs import normalize_str_or_iterable
 from ..core.locations import DistrictRecord, LocationRegistry, StateRecord, get_registry
 from ..core.progress import ProgressBar
@@ -389,10 +390,10 @@ def _parse_date(
     if isinstance(value, pd.Timestamp):
         if pd.isna(value):
             raise ValueError("Date value cannot be NaT")
-        return value.tz_localize(None) if value.tzinfo is not None else value
+        return value.tz_convert(IST).tz_localize(None) if value.tzinfo is not None else value
     if isinstance(value, datetime):
         ts = pd.Timestamp(value)
-        return ts.tz_localize(None) if ts.tzinfo is not None else ts
+        return ts.tz_convert(IST).tz_localize(None) if ts.tzinfo is not None else ts
     if isinstance(value, date):
         return pd.Timestamp(year=value.year, month=value.month, day=value.day)
     if isinstance(value, str):
@@ -418,7 +419,7 @@ def _parse_date(
             raise ValueError(f"Invalid date value {value!r}") from exc
         if pd.isna(ts):
             raise ValueError(f"Invalid date value {value!r}")
-        return ts.tz_localize(None) if ts.tzinfo is not None else ts
+        return ts.tz_convert(IST).tz_localize(None) if ts.tzinfo is not None else ts
     raise TypeError(f"Unsupported date type: {type(value).__name__}")
 
 
@@ -428,7 +429,12 @@ def _resolve_date_bounds(
 ) -> tuple[pd.Timestamp, pd.Timestamp]:
     start_ts = _parse_date(start, is_end=False)
     end_ts = pd.Timestamp(ist_today()) if end is None else _parse_date(end, is_end=True)
-    if start_ts > end_ts:
+    effective_end = (
+        end_ts.normalize() + pd.Timedelta(days=1) - pd.Timedelta(nanoseconds=1)
+        if is_date_only_input(end)
+        else end_ts
+    )
+    if start_ts > effective_end:
         raise ValueError(
             f"start date ({start_ts.date()}) must be on or before end date ({end_ts.date()})"
         )
@@ -446,7 +452,12 @@ def _date_chunks(
     offline: bool,
     refresh: bool = False,
 ) -> list[tuple[int | str, pd.Timestamp, pd.Timestamp]]:
-    if start > end:
+    effective_end = (
+        end + pd.Timedelta(days=1) - pd.Timedelta(nanoseconds=1)
+        if end == end.normalize()
+        else end
+    )
+    if start > effective_end:
         raise ValueError(
             f"start date ({start.date()}) must be on or before end date ({end.date()})"
         )
@@ -460,7 +471,7 @@ def _date_chunks(
             chunks.append((year, req_start, req_end))
             continue
         req_months = list(range(req_start.month, req_end.month + 1))
-        is_short = (req_end - req_start).days <= 62
+        is_short = (req_end.normalize() - req_start.normalize()).days <= 62
         admin = dataset == "groundwater" and parts[:1] == ("admin",)
         use_months = False
         if is_short:
@@ -519,7 +530,7 @@ def _groundwater_day(row: dict[str, Any]) -> str:
     value = row.get("dataTime")
     if isinstance(value, str) and len(value) >= 10 and value[4] == "-" and value[7] == "-":
         return value[:10]
-    timestamp = pd.to_datetime(value, errors="coerce")
+    timestamp = parse_timestamps([value]).iloc[0]
     return "" if pd.isna(timestamp) else timestamp.date().isoformat()
 
 
@@ -815,7 +826,7 @@ class _StreamingParquetSink:
                 if col not in work.columns:
                     work[col] = None
                 if pa.types.is_timestamp(field.type):
-                    work[col] = pd.to_datetime(work[col], errors="coerce").astype("datetime64[ns]")
+                    work[col] = parse_timestamps(work[col])
                 elif pa.types.is_floating(field.type):
                     work[col] = pd.to_numeric(work[col], errors="coerce").astype("float64")
                 elif pa.types.is_string(field.type):
@@ -882,7 +893,7 @@ def _apply_groundwater_read_filters(
     for col in GROUNDWATER_COLUMNS:
         if col not in work.columns:
             work[col] = None
-    work["datetime"] = pd.to_datetime(work["datetime"], errors="coerce")
+    work["datetime"] = parse_timestamps(work["datetime"])
     work = repair_cached_modes(work)
     normalized_mode = _gw_validate_mode(mode)
     work = _gw_filter_rows(work, mode=normalized_mode, include_elevation=include_elevation)
@@ -921,7 +932,7 @@ def _apply_chunk_filters(
         )
     work = df.copy()
     if "datetime" in work.columns:
-        work["datetime"] = pd.to_datetime(work["datetime"], errors="coerce")
+        work["datetime"] = parse_timestamps(work["datetime"])
         work = clip_date_range(work, "datetime", start, end)
     return work.reset_index(drop=True)
 
@@ -1113,9 +1124,9 @@ def stations_from_dataframe(
 
     stats_input = df[subset].copy()
     if "datetime" in df.columns:
-        stats_input["_ts"] = pd.to_datetime(df["datetime"], errors="coerce").astype("datetime64[ns]")
+        stats_input["_ts"] = parse_timestamps(df["datetime"])
     elif "date" in df.columns:
-        stats_input["_ts"] = pd.to_datetime(df["date"], errors="coerce").astype("datetime64[ns]")
+        stats_input["_ts"] = parse_timestamps(df["date"])
     else:
         stats_input["_ts"] = pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns]")
 
@@ -1138,8 +1149,8 @@ def stations_from_dataframe(
     )
     unique_df = unique_df.merge(stats, on=subset, how="left", sort=False)
     unique_df["n_obs"] = unique_df["n_obs"].astype("int64")
-    unique_df["first_date"] = pd.to_datetime(unique_df["first_date"], errors="coerce").astype("datetime64[ns]")
-    unique_df["last_date"] = pd.to_datetime(unique_df["last_date"], errors="coerce").astype("datetime64[ns]")
+    unique_df["first_date"] = parse_timestamps(unique_df["first_date"])
+    unique_df["last_date"] = parse_timestamps(unique_df["last_date"])
     unique_df["n_flagged"] = unique_df["n_flagged"].astype("int64")
 
     unique_df = unique_df.sort_values(
@@ -1934,7 +1945,7 @@ def fetch(
             stream_chunks=stream_chunks,
             out_path=out_path,
         )
-    except Exception:
+    except BaseException:
         if parquet_sink is not None:
             parquet_sink.abort()
         raise

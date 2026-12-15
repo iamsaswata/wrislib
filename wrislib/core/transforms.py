@@ -10,6 +10,8 @@ from typing import Any
 
 import pandas as pd
 
+from .dates import parse_timestamps
+
 SEASON_BY_MONTH: dict[int, str] = {
     1: "winter",
     2: "winter",
@@ -135,7 +137,7 @@ def to_wide(
             selected_cols.append(col)
 
     work = df[selected_cols].copy().reset_index(drop=True)
-    work[resolved_index_col] = pd.to_datetime(work[resolved_index_col], errors="coerce")
+    work[resolved_index_col] = parse_timestamps(work[resolved_index_col])
     work = work.dropna(subset=[resolved_index_col]).reset_index(drop=True)
 
     if work.empty:
@@ -244,7 +246,7 @@ def seasonal_summary(
         return pd.DataFrame(columns=[*meta_cols, "year", "season", "value", "count"])
 
     work = df[[*meta_cols, resolved_datetime_col, value_col]].copy()
-    work[resolved_datetime_col] = pd.to_datetime(work[resolved_datetime_col], errors="coerce")
+    work[resolved_datetime_col] = parse_timestamps(work[resolved_datetime_col])
     work = work.dropna(subset=[resolved_datetime_col])
 
     if work.empty:
@@ -256,7 +258,7 @@ def seasonal_summary(
     work["season"] = work[resolved_datetime_col].dt.month.map(SEASON_BY_MONTH)
 
     group_cols = [*meta_cols, "year", "season"]
-    grouped = work.groupby(group_cols, dropna=False, sort=False)[value_col]
+    grouped = work.groupby(group_cols, dropna=False, sort=False, observed=True)[value_col]
     tidy = grouped.agg(value=agg, count="count").reset_index()
 
     tidy["_season_rank"] = tidy["season"].map(_SEASON_RANK)

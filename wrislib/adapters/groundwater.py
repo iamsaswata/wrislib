@@ -6,6 +6,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from ..core.dates import parse_timestamps
 from ..core.spatial import (
     INDIA_LAT_BOUNDS,
     INDIA_LON_BOUNDS,
@@ -404,7 +405,7 @@ def _compute_flatline_mask(df: pd.DataFrame) -> pd.Series:
             "agency": agency_col.to_numpy(),
             "station_code": tele_rows["station_code"].fillna("").astype(str).to_numpy(),
             "datatype_code": _normalized_code(tele_rows).to_numpy(),
-            "datetime": pd.to_datetime(tele_rows["datetime"], errors="coerce").to_numpy(),
+            "datetime": parse_timestamps(tele_rows["datetime"]).to_numpy(),
             "depth_m": pd.to_numeric(tele_rows["depth_m"], errors="coerce").to_numpy(dtype="float64"),
         },
         index=pos,
@@ -621,7 +622,7 @@ class GroundwaterAdapter(BaseAdapter):
             df[col] = pd.to_numeric(df[col], errors="coerce").astype("float64")
         df["well_depth_m"] = df["well_depth_m"].mask(df["well_depth_m"] <= 0.0, np.nan)
 
-        df["datetime"] = pd.to_datetime(df["datetime"], errors="coerce")
+        df["datetime"] = parse_timestamps(df["datetime"])
         df["mode"] = resolve_groundwater_mode(df)
         df["depth_m"] = _compute_depth(df, normalize_sign=normalize_sign)
         df = _filter_groundwater_rows(

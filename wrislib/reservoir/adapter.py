@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from ..adapters.base import clip_date_range
+from ..core.dates import parse_timestamps
 from .registry import (
     ReservoirRecord,
     ReservoirRegistry,
@@ -141,25 +142,23 @@ def _parse_dates_series(series: pd.Series) -> pd.Series:
     if series.empty:
         return pd.Series(dtype="datetime64[ns]")
     if pd.api.types.is_datetime64_any_dtype(series):
-        dt = pd.to_datetime(series, errors="coerce")
-        if getattr(dt.dt, "tz", None) is not None:
-            dt = dt.dt.tz_localize(None)
-        return dt.dt.normalize()
+        return parse_timestamps(series).dt.normalize()
 
     as_str = series.astype("object")
     sample = next((v for v in as_str if isinstance(v, str) and v.strip()), None)
     if isinstance(sample, str) and _DOT_DATE_RE.match(sample.strip()):
         dt = pd.to_datetime(as_str, format="%d.%m.%Y", errors="coerce")
+        missing = dt.isna() & series.notna()
+        if missing.any():
+            dt = dt.fillna(parse_timestamps(series.loc[missing]))
     else:
-        dt = pd.to_datetime(series, errors="coerce")
+        dt = parse_timestamps(series)
         missing = dt.isna() & series.notna()
         if missing.any():
             fallback = pd.to_datetime(
                 series.loc[missing], format="%d.%m.%Y", errors="coerce"
             )
             dt = dt.fillna(fallback)
-    if getattr(dt.dt, "tz", None) is not None:
-        dt = dt.dt.tz_localize(None)
     return dt.dt.normalize()
 
 

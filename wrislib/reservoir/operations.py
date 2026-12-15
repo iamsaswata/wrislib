@@ -30,6 +30,7 @@ from ..core.client import (
     BaseHttpClient,
     ClientScope,
 )
+from ..core.dates import IST, is_date_only_input as _is_date_only_input, parse_timestamps
 from ..core.inputs import normalize_str_or_iterable
 from ..core.locations import get_registry
 from ..core.matching import format_suggestions
@@ -470,7 +471,7 @@ def _ffs_and(specs: Sequence[dict[str, Any]]) -> dict[str, Any]:
 def _format_ffs_timestamp(value: pd.Timestamp) -> str:
     ts = pd.Timestamp(value)
     if ts.tzinfo is not None:
-        ts = ts.tz_localize(None)
+        ts = ts.tz_convert(IST).tz_localize(None)
     return ts.strftime("%Y-%m-%dT%H:%M:%S")
 
 
@@ -595,16 +596,11 @@ def _parse_datetime_series(
     index: pd.Index | None = None,
 ) -> pd.Series:
     series = (
-        values.copy()
+        values
         if isinstance(values, pd.Series)
         else pd.Series(list(values), index=index, dtype="object")
     )
-    parsed = pd.to_datetime(series, errors="coerce")
-    if parsed.dtype == "object":
-        parsed = pd.to_datetime(parsed, errors="coerce", utc=True).dt.tz_localize(None)
-    elif isinstance(parsed.dtype, pd.DatetimeTZDtype):
-        parsed = parsed.dt.tz_localize(None)
-    return parsed.astype("datetime64[ns]")
+    return parse_timestamps(series)
 
 
 def _raw_qc_flag(value: float, datatype_code: str, station: FfsStationRecord) -> str | None:
@@ -834,16 +830,6 @@ class FfsReservoirAdapter:
             kind="mergesort",
         ).reset_index(drop=True)
         return pivoted[RESERVOIR_OPERATIONS_COLUMNS]
-
-
-def _is_date_only_input(value: str | int | date | datetime | pd.Timestamp) -> bool:
-    if isinstance(value, int) and not isinstance(value, bool):
-        return True
-    if isinstance(value, date) and not isinstance(value, datetime):
-        return True
-    if isinstance(value, str):
-        return ":" not in value
-    return False
 
 
 def _resolve_operations_bounds(

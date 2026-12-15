@@ -27,6 +27,7 @@ from ..core.cache import (
     warn_offline_incomplete_periods,
 )
 from ..core.client import RETRY_DELAYS, WrisClient
+from ..core.dates import parse_timestamps
 from ..core.inputs import normalize_str_or_iterable
 from ..core.locations import get_registry
 from ..core.progress import ProgressBar
@@ -144,10 +145,7 @@ def _ensure_reservoir_schema(df: pd.DataFrame) -> pd.DataFrame:
                 work[col] = pd.Series(float("nan"), index=work.index, dtype="float64")
             else:
                 work[col] = pd.Series([None] * len(work), index=work.index, dtype="object")
-    work["date"] = pd.to_datetime(work["date"], errors="coerce")
-    if getattr(work["date"].dt, "tz", None) is not None:
-        work["date"] = work["date"].dt.tz_localize(None)
-    work["date"] = work["date"].dt.normalize()
+    work["date"] = parse_timestamps(work["date"]).dt.normalize()
     for col in _FLOAT_COLUMNS:
         work[col] = pd.to_numeric(work[col], errors="coerce").astype("float64")
     return work[RESERVOIR_COLUMNS]
@@ -246,12 +244,9 @@ def _extract_bulletin_max_date(raw_bulletin: pd.DataFrame) -> pd.Timestamp | Non
         return None
     for col in ("date", "bulletin_date", "latest_date"):
         if col in raw_bulletin.columns:
-            parsed = pd.to_datetime(raw_bulletin[col], errors="coerce").dropna()
+            parsed = parse_timestamps(raw_bulletin[col]).dropna()
             if not parsed.empty:
-                max_dt = parsed.max()
-                if getattr(max_dt, "tzinfo", None) is not None:
-                    max_dt = max_dt.tz_localize(None)
-                return max_dt.normalize()
+                return parsed.max().normalize()
     return None
 
 
@@ -573,7 +568,7 @@ def _overlay_other_scope_months(
         return base_df, False
     overlay_months = {m_num for m_num, _ in overlays}
     if not base_df.empty and "date" in base_df.columns:
-        dt_series = pd.to_datetime(base_df["date"], errors="coerce")
+        dt_series = parse_timestamps(base_df["date"])
         in_overlay = (dt_series.dt.year == year) & dt_series.dt.month.isin(overlay_months)
         kept = base_df.loc[~in_overlay]
     else:
@@ -798,7 +793,7 @@ def _read_cwc_all_reconciled(
                         and not dam_annual_df.empty
                         and "date" in dam_annual_df.columns
                     ):
-                        dt_series = pd.to_datetime(dam_annual_df["date"], errors="coerce")
+                        dt_series = parse_timestamps(dam_annual_df["date"])
                         drop_m = (dt_series.dt.year == year) & dt_series.dt.month.isin(
                             excluded_months
                         )
@@ -853,7 +848,7 @@ def _read_cwc_all_reconciled(
                     drop_mask |= base_df["reservoir_id"].isin(full_ids)
 
             if month_dam_replacements and "date" in base_df.columns:
-                dt_series = pd.to_datetime(base_df["date"], errors="coerce")
+                dt_series = parse_timestamps(base_df["date"])
                 in_year = dt_series.dt.year == year
                 for dam_slug, months_to_replace in month_dam_replacements.items():
                     dam_canon_ids = slug_to_ids.get(dam_slug)

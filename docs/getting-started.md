@@ -187,7 +187,7 @@ krishna[cols].head(5)
 
 </div>
 
-For groundwater, `mode="manual"` selects seasonal manual well readings; pass `mode="telemetric"` for 6-hourly automatic readings (see [Groundwater](datasets/groundwater.md)).
+For groundwater, `mode="manual"` selects seasonal manual well readings; pass `mode="telemetric"` for 6-hourly automatic readings (see [Groundwater](datasets/groundwater.md)). District `wris.groundwater()` queries default to `agency="CGWB"` (pass `agency="all"` to include state boards), whereas `wris.stations("groundwater", ...)` lists state agencies too.
 
 ### 3. Filter, Reshape, Export
 
@@ -215,7 +215,7 @@ cols = [
     "station_code", "station_name", "district",
     "2018_winter", "2018_pre_monsoon", "2018_monsoon",
 ]
-seasonal[cols].head(5)
+seasonal.reindex(columns=cols).head(5)
 ```
 
 <div class="io-output">
@@ -289,7 +289,7 @@ seasonal[cols].head(5)
 
 </div>
 
-`wris.export()` writes CSV, Parquet, JSON, or GeoJSON and preserves dates on wide tables. Downloads are cached locally so repeat queries return without re-downloading.
+Using `.reindex(columns=cols)` keeps the preview working when a query returns no readings or covers only a subset of seasons, leaving absent seasonal columns as `NaN`. `wris.export()` writes CSV, Parquet, JSON, or GeoJSON and preserves dates on wide tables. Downloads are cached locally so repeat queries return without re-downloading.
 
 ## Proxy Access
 

@@ -17,10 +17,10 @@ import pyarrow.parquet as pq
 
 from ..config import resolve_cache_dir
 from ..exceptions import DataNotAvailableError
+from .dates import IST, parse_timestamps
 from .store import atomic_write_text as _atomic_write_text
 from .store import validate_cache_flags
 
-IST: timezone = timezone(timedelta(hours=5, minutes=30))
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
 _PERIOD_YEAR_RE = re.compile(r"^(\d{4})$")
 _PERIOD_MONTH_RE = re.compile(r"^(\d{4})-(\d{2})$")
@@ -95,10 +95,8 @@ def _normalize_key_column(
     numeric_as_float: bool = False,
 ) -> list[Any]:
     if _is_date_or_datetime_series(series, col_name):
-        dt_series = pd.to_datetime(series, errors="coerce")
+        dt_series = parse_timestamps(series)
         if dt_series.notna().sum() == series.notna().sum():
-            if dt_series.dt.tz is not None:
-                dt_series = dt_series.dt.tz_convert("UTC").dt.tz_localize(None)
             return [None if pd.isna(val) else val.isoformat() for val in dt_series]
     if numeric_as_float:
         if pd.api.types.is_bool_dtype(series):
@@ -112,7 +110,7 @@ def _normalize_key_column(
         elif isinstance(val, (datetime, date, pd.Timestamp)):
             ts = pd.Timestamp(val)
             if ts.tzinfo is not None:
-                ts = ts.tz_convert("UTC").tz_localize(None)
+                ts = ts.tz_convert(IST).tz_localize(None)
             values.append(ts.isoformat())
         elif numeric_as_float and isinstance(val, bool):
             values.append(("b", val))
@@ -215,7 +213,7 @@ def _atomic_write_parquet(
         metadata[_WRITTEN_AT_KEY] = ts.isoformat().encode("utf-8")
         pq.write_table(table.replace_schema_metadata(metadata), tmp_path)
         os.replace(tmp_path, target)
-    except Exception:
+    except BaseException:
         if tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
         raise
@@ -608,7 +606,7 @@ class ChunkCache:
             assert annual_df is not None
             if annual_df.empty or date_col not in annual_df.columns:
                 return annual_df.iloc[:0].copy()
-            dt_series = pd.to_datetime(annual_df[date_col], errors="coerce")
+            dt_series = parse_timestamps(annual_df[date_col])
             mask = (dt_series.dt.year == year) & (dt_series.dt.month == month)
             return annual_df.loc[mask].reset_index(drop=True)
 
@@ -647,7 +645,7 @@ class ChunkCache:
         else:
             overlay_months = {m_num for m_num, _ in overlays}
             if not annual_df.empty and date_col in annual_df.columns:
-                dt_series = pd.to_datetime(annual_df[date_col], errors="coerce")
+                dt_series = parse_timestamps(annual_df[date_col])
                 in_overlay = (dt_series.dt.year == year) & dt_series.dt.month.isin(overlay_months)
                 base_df = annual_df.loc[~in_overlay]
             else:
@@ -1134,12 +1132,12 @@ def _reconcile_protected_units(
         gid: str | None,
     ) -> None:
         prev_dt = (
-            pd.to_datetime(prev_sub[date_col], errors="coerce")
+            parse_timestamps(prev_sub[date_col])
             if not prev_sub.empty
             else pd.Series(dtype="datetime64[ns]")
         )
         fresh_dt = (
-            pd.to_datetime(fresh_sub[date_col], errors="coerce")
+            parse_timestamps(fresh_sub[date_col])
             if not fresh_sub.empty
             else pd.Series(dtype="datetime64[ns]")
         )
@@ -1247,7 +1245,7 @@ def _reconcile_protected_units(
         and date_col in retried_df.columns
         and pd.api.types.is_datetime64_any_dtype(retried_df[date_col])
     ):
-        merged[date_col] = pd.to_datetime(merged[date_col], errors="coerce")
+        merged[date_col] = parse_timestamps(merged[date_col])
     if retry_keys and set(retry_keys).issubset(merged.columns):
         merged = merged.drop_duplicates(subset=retry_keys, keep="last")
     merged = merged.reset_index(drop=True)

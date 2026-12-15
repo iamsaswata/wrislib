@@ -5,13 +5,17 @@ from typing import Any
 
 import pandas as pd
 
+from ..core.dates import IST, parse_timestamps
+
 
 def _coerce_timestamp(value: Any, target_tz: Any) -> pd.Timestamp:
     ts = pd.Timestamp(value)
     if target_tz is None and ts.tzinfo is not None:
-        return ts.tz_localize(None)
+        return ts.tz_convert(IST).tz_localize(None)
     if target_tz is not None and ts.tzinfo is None:
         return ts.tz_localize(target_tz)
+    if target_tz is not None and ts.tzinfo is not None:
+        return ts.tz_convert(target_tz)
     return ts
 
 
@@ -91,13 +95,13 @@ class GenericDatasetAdapter(BaseAdapter):
         df = pd.DataFrame.from_records(records)
 
         if "datetime" in df.columns:
-            df["datetime"] = pd.to_datetime(df["datetime"], errors="coerce")
+            df["datetime"] = parse_timestamps(df["datetime"])
         elif "dataTime" in df.columns:
             df = df.rename(columns={"dataTime": "datetime"})
-            df["datetime"] = pd.to_datetime(df["datetime"], errors="coerce")
+            df["datetime"] = parse_timestamps(df["datetime"])
         elif "date" in df.columns:
             df = df.rename(columns={"date": "datetime"})
-            df["datetime"] = pd.to_datetime(df["datetime"], errors="coerce")
+            df["datetime"] = parse_timestamps(df["datetime"])
 
         if "datetime" in df.columns:
             df = clip_date_range(df, "datetime", start, end)

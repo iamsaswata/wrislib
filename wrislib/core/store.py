@@ -42,7 +42,7 @@ def atomic_write_bytes(path: Path, payload: bytes) -> None:
     try:
         tmp_path.write_bytes(payload)
         os.replace(tmp_path, path)
-    except Exception:
+    except BaseException:
         if tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
         raise
@@ -54,7 +54,7 @@ def atomic_write_text(path: Path, text: str) -> None:
     try:
         tmp_path.write_text(text, encoding="utf-8")
         os.replace(tmp_path, path)
-    except Exception:
+    except BaseException:
         if tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
         raise
