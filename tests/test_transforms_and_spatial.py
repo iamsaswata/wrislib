@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -888,3 +889,212 @@ def test_stations_from_dataframe_universal_completeness_stats() -> None:
     assert str(empty_st["first_date"].dtype) == "datetime64[ns]"
     assert str(empty_st["last_date"].dtype) == "datetime64[ns]"
     assert str(empty_st["n_flagged"].dtype) == "int64"
+
+
+def test_to_wide_index_safety_groundwater_duplicate_custom_and_invalid_dates() -> None:
+    gw_a = pd.DataFrame(
+        [
+            {
+                "station_code": "ST1",
+                "datetime": "2024-01-01 00:00:00",
+                "datatype_code": "GGZ",
+                "depth_m": 6.0,
+            },
+            {
+                "station_code": "ST1",
+                "datetime": "not-a-date",
+                "datatype_code": "HGZ",
+                "depth_m": 99.0,
+            },
+            {
+                "station_code": "ST2",
+                "datetime": "2024-02-10 00:00:00",
+                "datatype_code": "GGZ",
+                "depth_m": 10.0,
+            },
+        ]
+    )
+    gw_b = pd.DataFrame(
+        [
+            {
+                "station_code": "ST1",
+                "datetime": "2024-01-01 12:00:00",
+                "datatype_code": "GGZ",
+                "depth_m": 8.0,
+            },
+            {
+                "station_code": "ST1",
+                "datetime": pd.NaT,
+                "datatype_code": "GGD",
+                "depth_m": 50.0,
+            },
+            {
+                "station_code": "ST2",
+                "datetime": "2024-01-01 00:00:00",
+                "datatype_code": "GGZ",
+                "depth_m": 12.0,
+            },
+        ]
+    )
+
+    dup_idx_df = pd.concat([gw_a, gw_b])
+    clean_df = pd.concat([gw_a, gw_b], ignore_index=True)
+
+    custom_str_df = clean_df.copy()
+    custom_str_df.index = pd.Index(
+        [f"row_{idx}" for idx in range(len(clean_df) - 1, -1, -1)]
+    )
+
+    reversed_int_df = clean_df.copy()
+    reversed_int_df.index = pd.Index([100 - idx * 7 for idx in range(len(clean_df))])
+
+    for freq in (None, "D", "ME"):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            expected = wrislib.to_wide(clean_df, value_col="depth_m", freq=freq)
+            got_dup = wrislib.to_wide(dup_idx_df, value_col="depth_m", freq=freq)
+            got_str = wrislib.to_wide(custom_str_df, value_col="depth_m", freq=freq)
+            got_rev = wrislib.to_wide(reversed_int_df, value_col="depth_m", freq=freq)
+
+        assert caught == []
+        pd.testing.assert_frame_equal(got_dup, expected)
+        pd.testing.assert_frame_equal(got_str, expected)
+        pd.testing.assert_frame_equal(got_rev, expected)
+
+    col_a = pd.DataFrame(
+        [
+            {
+                "station_code": "WB1",
+                "datetime": "2024-01-01 00:00:00",
+                "datatype_code": "GGD",
+                "depth_m": 12.0,
+            },
+            {
+                "station_code": "WB1",
+                "datetime": "bad-date",
+                "datatype_code": "XYZ",
+                "depth_m": 100.0,
+            },
+        ]
+    )
+    col_b = pd.DataFrame(
+        [
+            {
+                "station_code": "WB1",
+                "datetime": "2024-01-01 00:00:00",
+                "datatype_code": "GGS",
+                "depth_m": 4.0,
+            },
+        ]
+    )
+    dup_collision = pd.concat([col_a, col_b])
+    clean_collision = pd.concat([col_a, col_b], ignore_index=True)
+
+    for freq in (None, "D"):
+        with pytest.warns(UserWarning, match="datatype_code"):
+            expected_col = wrislib.to_wide(clean_collision, value_col="depth_m", freq=freq)
+        with pytest.warns(UserWarning, match="datatype_code"):
+            got_col = wrislib.to_wide(dup_collision, value_col="depth_m", freq=freq)
+        pd.testing.assert_frame_equal(got_col, expected_col)
+        assert got_col.loc[pd.Timestamp("2024-01-01"), "WB1"] == pytest.approx(8.0)
+
+
+def test_to_wide_index_safety_reservoir_duplicate_custom_and_invalid_dates() -> None:
+    res_a = pd.DataFrame(
+        [
+            {
+                "reservoir_name": "Tehri",
+                "state": "Uttarakhand",
+                "date": "2024-07-01",
+                "storage_bcm": 2.0,
+            },
+            {
+                "reservoir_name": "Tehri",
+                "state": "Karnataka",
+                "date": "invalid-date",
+                "storage_bcm": 9.9,
+            },
+        ]
+    )
+    res_b = pd.DataFrame(
+        [
+            {
+                "reservoir_name": "Tehri",
+                "state": "Uttarakhand",
+                "date": "2024-07-01",
+                "storage_bcm": 4.0,
+            },
+            {
+                "reservoir_name": "Almatti",
+                "state": "Karnataka",
+                "date": "2024-08-05",
+                "storage_bcm": 1.5,
+            },
+            {
+                "reservoir_name": "Almatti",
+                "state": "Maharashtra",
+                "date": pd.NaT,
+                "storage_bcm": 7.7,
+            },
+        ]
+    )
+
+    dup_res = pd.concat([res_a, res_b])
+    clean_res = pd.concat([res_a, res_b], ignore_index=True)
+
+    custom_res = clean_res.copy()
+    custom_res.index = pd.Index(
+        [f"dam_{idx}" for idx in range(len(clean_res) - 1, -1, -1)]
+    )
+
+    for freq in (None, "D", "ME"):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            expected = wrislib.to_wide(clean_res, value_col="storage_bcm", freq=freq)
+            got_dup = wrislib.to_wide(dup_res, value_col="storage_bcm", freq=freq)
+            got_custom = wrislib.to_wide(custom_res, value_col="storage_bcm", freq=freq)
+
+        assert caught == []
+        pd.testing.assert_frame_equal(got_dup, expected)
+        pd.testing.assert_frame_equal(got_custom, expected)
+
+    dup_state_a = pd.DataFrame(
+        [
+            {
+                "reservoir_name": "Common Dam",
+                "state": "Maharashtra",
+                "date": "2024-07-01",
+                "storage_bcm": 1.0,
+            },
+            {
+                "reservoir_name": "Common Dam",
+                "state": "Gujarat",
+                "date": "bad-date",
+                "storage_bcm": 50.0,
+            },
+        ]
+    )
+    dup_state_b = pd.DataFrame(
+        [
+            {
+                "reservoir_name": "Common Dam",
+                "state": "Karnataka",
+                "date": "2024-07-01",
+                "storage_bcm": 3.0,
+            },
+        ]
+    )
+    dup_state_df = pd.concat([dup_state_a, dup_state_b])
+    clean_state_df = pd.concat([dup_state_a, dup_state_b], ignore_index=True)
+
+    for freq in (None, "D", "ME"):
+        with pytest.warns(UserWarning, match="multiple states"):
+            expected_state = wrislib.to_wide(
+                clean_state_df, value_col="storage_bcm", freq=freq
+            )
+        with pytest.warns(UserWarning, match="multiple states"):
+            got_state = wrislib.to_wide(
+                dup_state_df, value_col="storage_bcm", freq=freq
+            )
+        pd.testing.assert_frame_equal(got_state, expected_state)
+        assert got_state["Common Dam"].iloc[0] == pytest.approx(2.0)

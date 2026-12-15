@@ -122,60 +122,82 @@ def to_wide(
     if df.empty:
         return pd.DataFrame(index=pd.DatetimeIndex([], name=resolved_index_col))
 
-    work = df[[resolved_index_col, resolved_columns_col, value_col]].copy()
+    selected_cols: list[str] = []
+    for col in (
+        resolved_index_col,
+        resolved_columns_col,
+        value_col,
+        "datatype_code",
+        "state",
+    ):
+        if col in df.columns and col not in selected_cols:
+            selected_cols.append(col)
+
+    work = df[selected_cols].copy().reset_index(drop=True)
     work[resolved_index_col] = pd.to_datetime(work[resolved_index_col], errors="coerce")
-    work = work.dropna(subset=[resolved_index_col])
+    work = work.dropna(subset=[resolved_index_col]).reset_index(drop=True)
 
     if work.empty:
         return pd.DataFrame(index=pd.DatetimeIndex([], name=resolved_index_col))
 
-    if "datatype_code" in df.columns:
-        dt_codes = df.loc[work.index, "datatype_code"].dropna().astype(str).str.strip()
-        dt_codes = dt_codes[dt_codes != ""]
-        if not dt_codes.empty:
-            if freq is not None:
-                group_key: Any = work.loc[dt_codes.index, resolved_columns_col]
-            else:
-                group_key = [
-                    work.loc[dt_codes.index, resolved_columns_col],
-                    work.loc[dt_codes.index, resolved_index_col],
-                ]
-            counts = dt_codes.groupby(group_key, observed=True).nunique()
-            if (counts > 1).any():
-                colliding_keys = counts[counts > 1].index
+    if "datatype_code" in work.columns:
+        dt_valid = work["datatype_code"].notna()
+        if dt_valid.any():
+            dt_subset = work.loc[dt_valid]
+            dt_codes = dt_subset["datatype_code"].astype(str).str.strip()
+            non_empty = dt_codes != ""
+            dt_codes = dt_codes.loc[non_empty]
+            dt_rows = dt_subset.loc[non_empty]
+            if not dt_codes.empty:
                 if freq is not None:
-                    colliding_mask = work.loc[dt_codes.index, resolved_columns_col].isin(colliding_keys)
+                    group_key: Any = dt_rows[resolved_columns_col]
                 else:
-                    pairs = pd.MultiIndex.from_arrays(
-                        [
-                            work.loc[dt_codes.index, resolved_columns_col],
-                            work.loc[dt_codes.index, resolved_index_col],
-                        ]
+                    group_key = [
+                        dt_rows[resolved_columns_col],
+                        dt_rows[resolved_index_col],
+                    ]
+                counts = dt_codes.groupby(group_key, observed=True).nunique()
+                if (counts > 1).any():
+                    colliding_keys = counts[counts > 1].index
+                    if freq is not None:
+                        colliding_mask = dt_rows[resolved_columns_col].isin(colliding_keys)
+                    else:
+                        pairs = pd.MultiIndex.from_arrays(
+                            [
+                                dt_rows[resolved_columns_col],
+                                dt_rows[resolved_index_col],
+                            ]
+                        )
+                        colliding_mask = pairs.isin(colliding_keys)
+                    colliding_codes = sorted(dt_codes.loc[colliding_mask].unique().tolist())
+                    warnings.warn(
+                        f"Multiple datatype_code values ({', '.join(colliding_codes)}) collide per "
+                        f"{resolved_columns_col}; to_wide() is aggregating them with agg={agg!r}.",
+                        UserWarning,
+                        stacklevel=2,
                     )
-                    colliding_mask = pairs.isin(colliding_keys)
-                colliding_codes = sorted(dt_codes.loc[colliding_mask].unique().tolist())
-                warnings.warn(
-                    f"Multiple datatype_code values ({', '.join(colliding_codes)}) collide per "
-                    f"{resolved_columns_col}; to_wide() is aggregating them with agg={agg!r}.",
-                    UserWarning,
-                    stacklevel=2,
-                )
 
-    if resolved_columns_col == "reservoir_name" and "state" in df.columns:
-        states = df.loc[work.index, "state"].dropna().astype(str).str.strip()
-        states = states[states != ""]
-        if not states.empty:
-            names = work.loc[states.index, "reservoir_name"]
-            state_counts = states.groupby(names, observed=True).nunique()
-            colliding_names = sorted(state_counts[state_counts > 1].index.astype(str).tolist())
-            if colliding_names:
-                preview = ", ".join(colliding_names[:5])
-                warnings.warn(
-                    f"Duplicate reservoir_name across multiple states ({preview}); "
-                    f"to_wide() is aggregating them with agg={agg!r}.",
-                    UserWarning,
-                    stacklevel=2,
+    if resolved_columns_col == "reservoir_name" and "state" in work.columns:
+        state_valid = work["state"].notna()
+        if state_valid.any():
+            state_subset = work.loc[state_valid]
+            states = state_subset["state"].astype(str).str.strip()
+            non_empty = states != ""
+            states = states.loc[non_empty]
+            names = state_subset.loc[non_empty, "reservoir_name"]
+            if not states.empty:
+                state_counts = states.groupby(names, observed=True).nunique()
+                colliding_names = sorted(
+                    state_counts[state_counts > 1].index.astype(str).tolist()
                 )
+                if colliding_names:
+                    preview = ", ".join(colliding_names[:5])
+                    warnings.warn(
+                        f"Duplicate reservoir_name across multiple states ({preview}); "
+                        f"to_wide() is aggregating them with agg={agg!r}.",
+                        UserWarning,
+                        stacklevel=2,
+                    )
 
     if freq is not None:
         resampled = (
