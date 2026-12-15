@@ -808,7 +808,7 @@ Missing-data placeholders become `NaN` in `depth_m` (preserving `raw_value`), `(
 | <span class="flag-pill flag-warn">NEGATIVE_DEPTH</span> | `depth_m < 0` (manual artesian readings even with `normalize_sign=True`, or telemetric readings when `normalize_sign=False`) | Flag only |
 | <span class="flag-pill flag-warn">EXCEEDS_WELL_DEPTH</span> | `abs(depth_m) > well_depth_m + 0.5 m` (where `well_depth_m > 0`, tolerant of float32 boundary rounding) | Flag only |
 | <span class="flag-pill flag-err">EXTREME_DEPTH</span> | `abs(depth_m) > 500 m` | Flag only |
-| <span class="flag-pill flag-warn">FLATLINE</span> | 28 or more consecutive identical telemetric readings (~7 days at 6-hourly) | Flag only |
+| <span class="flag-pill flag-warn">FLATLINE</span> | 28 or more consecutive identical telemetric depth readings within the requested period when intervals do not exceed 48 hours — a quality-screening flag for repeated values rather than proof of instrument failure | Flag only |
 
 - **Keep `INVALID_COORDS` for non-spatial statistics:** Rows flagged solely with `INVALID_COORDS` still carry valid `depth_m` readings; keep them for district time-series averages and exclude them only when mapping or running coordinate-based spatial filters.
 - **Inspect placeholder well depths:** Several state groundwater boards store `well_depth_m = 1.0` m as a metadata placeholder on deeper piezometers, triggering `EXCEEDS_WELL_DEPTH` on otherwise valid readings; check `well_depth_m` before discarding flagged rows.

@@ -39,6 +39,7 @@ from .base import BaseAdapter, clip_date_range
 from .groundwater import (
     GROUNDWATER_COLUMNS,
     GroundwaterAdapter,
+    recompute_flatline_flags,
     repair_cached_modes,
     repair_cached_sentinels,
     repair_cached_well_depth_flags,
@@ -1737,6 +1738,8 @@ def fetch(
             adapter,
             extra_columns=catalog_extra_columns,
         )
+        if isinstance(adapter, GroundwaterAdapter) and not result.empty:
+            result = recompute_flatline_flags(result)
         if (
             isinstance(adapter, GroundwaterAdapter)
             and requested_mode == "all"

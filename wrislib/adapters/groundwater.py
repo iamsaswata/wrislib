@@ -101,6 +101,7 @@ _DEDUP_KEYS: list[str] = ["station_code", "datetime", "agency", "datatype_code"]
 _SORT_KEYS: list[str] = ["station_code", "datetime"]
 _VALID_MODES: frozenset[str] = frozenset({"all", "manual", "telemetric"})
 _FLATLINE_MIN_RUN: int = 28
+_FLATLINE_MAX_GAP: pd.Timedelta = pd.Timedelta(hours=48)
 _WELL_DEPTH_TOLERANCE_M: float = 0.5
 _EXTREME_DEPTH_LIMIT_M: float = 500.0
 
@@ -391,32 +392,92 @@ def _compute_flatline_mask(df: pd.DataFrame) -> pd.Series:
     if not is_tele.any():
         return flatline
 
+    pos = np.flatnonzero(is_tele.to_numpy(dtype=bool, copy=False))
+    tele_rows = df.iloc[pos]
+    if "agency" in tele_rows.columns:
+        agency_col = tele_rows["agency"].fillna("").astype(str)
+    else:
+        agency_col = pd.Series("", index=tele_rows.index, dtype="object")
+
     tele = pd.DataFrame(
         {
-            "station_code": df.loc[is_tele, "station_code"].fillna("").astype(str),
-            "datatype_code": _normalized_code(df.loc[is_tele]),
-            "datetime": df.loc[is_tele, "datetime"],
-            "depth_m": df.loc[is_tele, "depth_m"],
+            "agency": agency_col.to_numpy(),
+            "station_code": tele_rows["station_code"].fillna("").astype(str).to_numpy(),
+            "datatype_code": _normalized_code(tele_rows).to_numpy(),
+            "datetime": pd.to_datetime(tele_rows["datetime"], errors="coerce").to_numpy(),
+            "depth_m": pd.to_numeric(tele_rows["depth_m"], errors="coerce").to_numpy(dtype="float64"),
         },
-        index=df.index[is_tele],
+        index=pos,
     )
     tele = tele.sort_values(
-        ["station_code", "datatype_code", "datetime"],
+        ["agency", "station_code", "datatype_code", "datetime"],
         kind="mergesort",
     )
+    agencies = tele["agency"]
     stations = tele["station_code"]
     codes = tele["datatype_code"]
+    times = tele["datetime"]
+    prev_times = times.shift()
     depths = tele["depth_m"]
     run_breaks = (
-        (stations != stations.shift())
+        (agencies != agencies.shift())
+        | (stations != stations.shift())
         | (codes != codes.shift())
+        | times.isna()
+        | prev_times.isna()
+        | ((times - prev_times) > _FLATLINE_MAX_GAP)
         | (depths != depths.shift())
     )
     run_ids = run_breaks.cumsum()
     run_sizes = depths.groupby(run_ids).transform("size")
-    tele_flat = depths.notna() & (run_sizes >= _FLATLINE_MIN_RUN)
-    flatline.loc[tele.index] = tele_flat
-    return flatline
+    tele_flat = depths.notna() & times.notna() & (run_sizes >= _FLATLINE_MIN_RUN)
+    result = np.zeros(len(df), dtype=bool)
+    result[tele.index.to_numpy()] = tele_flat.to_numpy(dtype=bool)
+    return pd.Series(result, index=df.index, dtype="bool")
+
+
+def _strip_flatline_flag(value: Any) -> list[str]:
+    if value is None or pd.isna(value):
+        return []
+    text = str(value).strip()
+    if not text:
+        return []
+    return [
+        token.strip()
+        for token in text.split(",")
+        if token.strip() and token.strip() != "FLATLINE"
+    ]
+
+
+def recompute_flatline_flags(frame: pd.DataFrame) -> pd.DataFrame:
+    if frame.empty:
+        return frame
+    non_depth_mask = _is_non_depth_mask(frame)
+    sentinel_mask = _is_sentinel_value_mask(frame)
+    flatline_mask = ~non_depth_mask & ~sentinel_mask & _compute_flatline_mask(frame)
+
+    existing = (
+        frame["qc_flag"].tolist()
+        if "qc_flag" in frame.columns
+        else [None] * len(frame)
+    )
+    updated: list[str | None] = []
+    for raw_flag, is_flatline in zip(existing, flatline_mask.tolist()):
+        if raw_flag is None:
+            updated.append("FLATLINE" if is_flatline else None)
+            continue
+        tokens = _strip_flatline_flag(raw_flag)
+        if (
+            is_flatline
+            and "NON_DEPTH_DATATYPE" not in tokens
+            and "SENTINEL_VALUE" not in tokens
+        ):
+            tokens.append("FLATLINE")
+        updated.append(",".join(tokens) if tokens else None)
+
+    work = frame.copy()
+    work["qc_flag"] = pd.Series(updated, index=work.index, dtype="object")
+    return work
 
 
 def _rounded_well_depth_limit(depth: pd.Series, well_depth: pd.Series) -> pd.Series:
