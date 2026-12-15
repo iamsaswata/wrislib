@@ -1597,3 +1597,145 @@ def test_cache_false_and_refresh_true_across_all_five_public_apis(
         cache_dir=seeded,
         catalog_url="https://example.test/cat.parquet",
     )["station_code"].tolist() == ["W2"]
+
+
+def test_partial_monthly_cache_fallback_preserves_other_months_and_deduplicates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = datetime(2025, 1, 2, 12, 0, tzinfo=timezone.utc)
+    _set_clock(monkeypatch, lambda: now)
+
+    parts = ("admin", "Maharashtra", "Nagpur", "CGWB")
+    cache_dir = tmp_path / "partial_fallback"
+    cache = ChunkCache(cache_dir)
+    upstream = [
+        _gw_row("2024-07-01", 5.0),
+        _gw_row("2024-07-20", 7.0),
+        _gw_row("2024-08-01", 8.0),
+    ]
+    client = _FakeWrisClient(dataset_handler=lambda _p, params: _filter_gw(upstream, params))
+    common = dict(
+        district="Nagpur",
+        state="Maharashtra",
+        agency="CGWB",
+        cache_dir=cache_dir,
+        client=client,
+        progress=False,
+    )
+
+    jul = wrislib.groundwater(start="2024-07-01", end="2024-07-31", **common)
+    assert jul["depth_m"].tolist() == [5.0, 7.0]
+    assert cache.chunk_path("groundwater", parts, "2024-07").is_file()
+    assert not cache.chunk_path("groundwater", parts, 2024).exists()
+
+    now = datetime(2025, 1, 3, 12, 0, tzinfo=timezone.utc)
+    upstream[:] = [
+        _gw_row("2024-07-01", 6.0),
+        _gw_row("2024-08-01", 8.0),
+        _gw_row("2024-11-01", 9.0),
+    ]
+    client.dataset_calls.clear()
+
+    with pytest.warns(UserWarning, match=r"2024-07.*refresh=True"):
+        fall = wrislib.groundwater(start="2024-08-01", end="2024-12-31", **common)
+    assert len(client.dataset_calls) == 2
+    assert fall["depth_m"].tolist() == [8.0, 9.0]
+    assert cache.chunk_path("groundwater", parts, "2024-07").is_file()
+    assert not cache.chunk_path("groundwater", parts, 2024).exists()
+
+    client.dataset_calls.clear()
+    with pytest.warns(UserWarning, match=r"2024-07.*refresh=True"):
+        full = wrislib.groundwater(start=2024, end=2024, **common)
+    assert len(client.dataset_calls) == 2
+    assert full["depth_m"].tolist() == [5.0, 7.0, 8.0, 9.0]
+    assert full["datetime"].nunique() == 4
+    assert cache.chunk_path("groundwater", parts, "2024-07").is_file()
+    assert not cache.chunk_path("groundwater", parts, 2024).exists()
+
+    assert wrislib.groundwater(
+        start="2024-07-01", end="2024-07-31", offline=True, **common
+    )["depth_m"].tolist() == [5.0, 7.0]
+
+
+def test_subyear_month_rollover_refreshes_within_24h_and_offline_warning_is_window_scoped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = datetime(2024, 7, 31, 14, 0, tzinfo=timezone.utc)
+    _set_clock(monkeypatch, lambda: now)
+
+    parts = ("admin", "Maharashtra", "Nagpur", "CGWB")
+    cache_dir = tmp_path / "jul_rollover"
+    cache = ChunkCache(cache_dir)
+    upstream = [_gw_row("2024-07-01", 5.0)]
+    client = _FakeWrisClient(dataset_handler=lambda _p, params: _filter_gw(upstream, params))
+    common = dict(
+        district="Nagpur",
+        state="Maharashtra",
+        agency="CGWB",
+        cache_dir=cache_dir,
+        client=client,
+        progress=False,
+    )
+
+    df_jul31 = wrislib.groundwater(start=2024, end="2024-07-31", **common)
+    assert df_jul31["depth_m"].tolist() == [5.0]
+    assert cache.chunk_path("groundwater", parts, 2024).is_file()
+
+    now = datetime(2024, 8, 1, 5, 0, tzinfo=timezone.utc)
+    upstream.append(_gw_row("2024-07-31", 6.5))
+
+    client.dataset_calls.clear()
+    with pytest.warns(UserWarning, match="before the period ended"):
+        off_jul = wrislib.groundwater(
+            start="2024-07-01", end="2024-07-31", offline=True, **common
+        )
+    assert off_jul["depth_m"].tolist() == [5.0]
+    assert client.dataset_calls == []
+
+    client.dataset_calls.clear()
+    on_jul = wrislib.groundwater(start="2024-07-01", end="2024-07-31", **common)
+    assert on_jul["depth_m"].tolist() == [5.0, 6.5]
+    assert len(client.dataset_calls) == 1
+
+    now = datetime(2024, 12, 10, 12, 0, tzinfo=timezone.utc)
+    dir_dec = tmp_path / "dec_complete_jul"
+    client_dec = _FakeWrisClient(
+        dataset_handler=lambda _p, params: _filter_gw([_gw_row("2024-07-01", 5.0)], params)
+    )
+    common_dec = dict(
+        district="Nagpur",
+        state="Maharashtra",
+        agency="CGWB",
+        cache_dir=dir_dec,
+        client=client_dec,
+        progress=False,
+    )
+    wrislib.groundwater(start=2024, end="2024-12-10", **common_dec)
+
+    now = datetime(2025, 1, 10, 12, 0, tzinfo=timezone.utc)
+    client_dec.dataset_calls.clear()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        jul_jan_off = wrislib.groundwater(
+            start="2024-07-01", end="2024-07-31", offline=True, **common_dec
+        )
+    assert jul_jan_off["depth_m"].tolist() == [5.0]
+    assert client_dec.dataset_calls == []
+    assert not [w for w in caught if issubclass(w.category, UserWarning)]
+
+
+def test_offline_station_discovery_requires_start_for_non_groundwater(
+    tmp_path: Path,
+) -> None:
+    client = _FakeWrisClient()
+    for dataset in ("rainfall", "river_level"):
+        client.master_calls.clear()
+        with pytest.raises(DataNotAvailableError, match="start="):
+            wrislib.stations(
+                dataset,
+                district="Nagpur",
+                offline=True,
+                client=client,
+                cache_dir=tmp_path / dataset,
+            )
+        assert client.master_calls == []

@@ -12,12 +12,14 @@ import pytest
 import requests
 
 import wrislib
+import wrislib.core.cache as cache_mod
 from wrislib.config import (
     DEFAULT_DATA_RELEASE_BASE_URL,
     WrisConfig,
     resolve_bulletin_url,
     resolve_catalog_url,
 )
+from wrislib.core.cache import ChunkCache
 from wrislib.core.client import RETRY_DELAYS, WrisClient
 from wrislib.core.datasets import DATASETS, get_dataset
 from wrislib.exceptions import (
@@ -639,7 +641,8 @@ def test_bulletin_store_http_download_caches_atomically_and_honors_offline(
 
     store.load(refresh=True, session=fake_session)
     assert len(calls) == 2
-    store.load(offline=True, refresh=True, session=fake_session)
+    with pytest.raises(ValueError, match="refresh=True.*offline=True"):
+        store.load(offline=True, refresh=True, session=fake_session)
     assert len(calls) == 2
 
     stale_ts = (datetime.now(timezone.utc) - timedelta(hours=48)).isoformat()
@@ -1627,3 +1630,342 @@ def test_offline_bulletin_cannot_silently_switch_source(
         other.load(offline=True)
 
     pd.testing.assert_frame_equal(store.load(offline=True), original)
+
+
+def test_cwc_nationwide_refresh_protects_cached_per_dam_without_dropping_other_dams(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = datetime(2025, 6, 1, 10, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(cache_mod, "utc_now", lambda: now)
+
+    cache_dir = tmp_path / "cwc_cross_protect"
+    cache = ChunkCache(cache_dir)
+    tehri_rows = [
+        _wris_reservoir_row(
+            reservoir_name="Tehri Reservoir",
+            date_str="2023-02-05",
+            level=800.0,
+            storage=1.200,
+        ),
+        _wris_reservoir_row(
+            reservoir_name="Tehri Reservoir",
+            date_str="2023-02-10",
+            level=801.0,
+            storage=1.250,
+        ),
+    ]
+    bhakra_row = _wris_reservoir_row(
+        reservoir_name="Gobind Sagar-Bhakra Reservoir",
+        date_str="2023-02-05",
+        level=490.0,
+        storage=4.000,
+        state="Himachal Pradesh",
+        district="Bilaspur",
+        basin="Indus Basin",
+    )
+
+    upstream: list[dict[str, Any]] = list(tehri_rows)
+    client = FakeReservoirClient(handler=_date_filtered_wris_handler(upstream))
+
+    initial = wrislib.reservoir(
+        "Tehri",
+        start=2023,
+        end=2023,
+        freq="daily",
+        source="wris",
+        cache_dir=cache_dir,
+        progress=False,
+        client=client,
+    )
+    assert len(initial) == 2
+    dam_path = cache.chunk_path("reservoir", ("wris_cwc", "D00742"), 2023)
+    all_path = cache.chunk_path("reservoir", ("wris_cwc", "all"), 2023)
+    assert dam_path.is_file()
+    assert not all_path.exists()
+    dam_bytes_before = dam_path.read_bytes()
+
+    now = datetime(2025, 6, 1, 11, 0, tzinfo=timezone.utc)
+    upstream[:] = [tehri_rows[0], bhakra_row]
+    client.raw_calls.clear()
+
+    with pytest.warns(UserWarning, match=r"omitted 1 .*refresh=True"):
+        auto_all = wrislib.reservoir(
+            start=2023,
+            end=2023,
+            freq="daily",
+            source="wris",
+            cache_dir=cache_dir,
+            progress=False,
+            client=client,
+        )
+
+    assert len(client.raw_calls) == 2
+    assert not all_path.exists()
+    assert dam_path.read_bytes() == dam_bytes_before
+    auto_keys = {
+        (row["reservoir_id"], row["date"].strftime("%Y-%m-%d"))
+        for _, row in auto_all.iterrows()
+    }
+    assert len(auto_all) == 3
+    assert auto_keys == {
+        ("D00742", "2023-02-05"),
+        ("D00742", "2023-02-10"),
+        ("D00993", "2023-02-05"),
+    }
+
+    client.raw_calls.clear()
+    per_dam_after_auto = wrislib.reservoir(
+        "Tehri",
+        start=2023,
+        end=2023,
+        freq="daily",
+        source="wris",
+        cache_dir=cache_dir,
+        progress=False,
+        client=client,
+    )
+    assert len(client.raw_calls) == 0
+    assert per_dam_after_auto["date"].dt.strftime("%Y-%m-%d").tolist() == [
+        "2023-02-05",
+        "2023-02-10",
+    ]
+
+    now = datetime(2025, 6, 1, 12, 0, tzinfo=timezone.utc)
+    client.raw_calls.clear()
+    with pytest.warns(UserWarning, match=r"1 previously cached"):
+        explicit_all = wrislib.reservoir(
+            start=2023,
+            end=2023,
+            freq="daily",
+            source="wris",
+            refresh=True,
+            cache_dir=cache_dir,
+            progress=False,
+            client=client,
+        )
+
+    assert len(client.raw_calls) == 2
+    assert all_path.is_file()
+    explicit_keys = {
+        (row["reservoir_id"], row["date"].strftime("%Y-%m-%d"))
+        for _, row in explicit_all.iterrows()
+    }
+    assert len(explicit_all) == 2
+    assert explicit_keys == {
+        ("D00742", "2023-02-05"),
+        ("D00993", "2023-02-05"),
+    }
+
+    client.raw_calls.clear()
+    for offline_flag in (False, True):
+        per_dam_after_explicit = wrislib.reservoir(
+            "Tehri",
+            start=2023,
+            end=2023,
+            freq="daily",
+            source="wris",
+            offline=offline_flag,
+            cache_dir=cache_dir,
+            progress=False,
+            client=client,
+        )
+        assert per_dam_after_explicit["date"].dt.strftime("%Y-%m-%d").tolist() == [
+            "2023-02-05",
+        ]
+    assert len(client.raw_calls) == 0
+
+
+def test_cwc_nationwide_read_reconciles_newer_per_dam_annual_and_monthly_updates(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = datetime(2025, 6, 1, 10, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(cache_mod, "utc_now", lambda: now)
+
+    cache_dir = tmp_path / "cwc_all_reconcile"
+    tehri_d1 = _wris_reservoir_row(
+        reservoir_name="Tehri Reservoir",
+        date_str="2023-02-05",
+        level=800.0,
+        storage=1.200,
+    )
+    tehri_d2 = _wris_reservoir_row(
+        reservoir_name="Tehri Reservoir",
+        date_str="2023-02-10",
+        level=802.0,
+        storage=1.300,
+    )
+    tehri_mar = _wris_reservoir_row(
+        reservoir_name="Tehri Reservoir",
+        date_str="2023-03-05",
+        level=805.0,
+        storage=1.400,
+    )
+    bhakra_d1 = _wris_reservoir_row(
+        reservoir_name="Gobind Sagar-Bhakra Reservoir",
+        date_str="2023-02-05",
+        level=490.0,
+        storage=4.000,
+        state="Himachal Pradesh",
+        district="Bilaspur",
+        basin="Indus Basin",
+    )
+
+    upstream: list[dict[str, Any]] = [tehri_d1, bhakra_d1]
+    client = FakeReservoirClient(handler=_date_filtered_wris_handler(upstream))
+
+    first_all = wrislib.reservoir(
+        start=2023,
+        end=2023,
+        freq="daily",
+        source="wris",
+        cache_dir=cache_dir,
+        progress=False,
+        client=client,
+    )
+    assert len(first_all) == 2
+
+    now = datetime(2025, 6, 1, 11, 0, tzinfo=timezone.utc)
+    upstream[:] = [tehri_d1, tehri_d2]
+    wrislib.reservoir(
+        "Tehri",
+        start=2023,
+        end=2023,
+        freq="daily",
+        source="wris",
+        refresh=True,
+        cache_dir=cache_dir,
+        progress=False,
+        client=client,
+    )
+
+    client.raw_calls.clear()
+    for offline_flag in (False, True):
+        reconciled_all = wrislib.reservoir(
+            start=2023,
+            end=2023,
+            freq="daily",
+            source="wris",
+            offline=offline_flag,
+            cache_dir=cache_dir,
+            progress=False,
+            client=client,
+        )
+        keys = {
+            (row["reservoir_id"], row["date"].strftime("%Y-%m-%d"))
+            for _, row in reconciled_all.iterrows()
+        }
+        assert len(reconciled_all) == 3
+        assert keys == {
+            ("D00742", "2023-02-05"),
+            ("D00742", "2023-02-10"),
+            ("D00993", "2023-02-05"),
+        }
+    assert len(client.raw_calls) == 0
+
+    now = datetime(2025, 6, 1, 12, 0, tzinfo=timezone.utc)
+    upstream[:] = [tehri_mar]
+    wrislib.reservoir(
+        "Tehri",
+        start="2023-03-01",
+        end="2023-03-31",
+        freq="daily",
+        source="wris",
+        refresh=True,
+        cache_dir=cache_dir,
+        progress=False,
+        client=client,
+    )
+
+    client.raw_calls.clear()
+    for offline_flag in (False, True):
+        with_monthly_overlay = wrislib.reservoir(
+            start=2023,
+            end=2023,
+            freq="daily",
+            source="wris",
+            offline=offline_flag,
+            cache_dir=cache_dir,
+            progress=False,
+            client=client,
+        )
+        keys = {
+            (row["reservoir_id"], row["date"].strftime("%Y-%m-%d"))
+            for _, row in with_monthly_overlay.iterrows()
+        }
+        assert len(with_monthly_overlay) == 4
+        assert keys == {
+            ("D00742", "2023-02-05"),
+            ("D00742", "2023-02-10"),
+            ("D00742", "2023-03-05"),
+            ("D00993", "2023-02-05"),
+        }
+    assert len(client.raw_calls) == 0
+
+
+def test_cwc_empty_nationwide_refresh_preserves_per_dam_cache(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = datetime(2025, 6, 1, 10, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(cache_mod, "utc_now", lambda: now)
+
+    cache_dir = tmp_path / "cwc_empty_all"
+    cache = ChunkCache(cache_dir)
+    tehri_rows = [
+        _wris_reservoir_row(
+            reservoir_name="Tehri Reservoir",
+            date_str="2023-02-05",
+            level=800.0,
+            storage=1.200,
+        ),
+    ]
+    upstream: list[dict[str, Any]] = list(tehri_rows)
+    client = FakeReservoirClient(handler=_date_filtered_wris_handler(upstream))
+
+    wrislib.reservoir(
+        "Tehri",
+        start=2023,
+        end=2023,
+        freq="daily",
+        source="wris",
+        cache_dir=cache_dir,
+        progress=False,
+        client=client,
+    )
+    dam_path = cache.chunk_path("reservoir", ("wris_cwc", "D00742"), 2023)
+    all_path = cache.chunk_path("reservoir", ("wris_cwc", "all"), 2023)
+    assert dam_path.is_file()
+    dam_bytes_before = dam_path.read_bytes()
+
+    now = datetime(2025, 6, 1, 11, 0, tzinfo=timezone.utc)
+    upstream[:] = []
+    for refresh_flag in (False, True):
+        with pytest.raises(DataNotAvailableError, match="original cache is unchanged"):
+            wrislib.reservoir(
+                start=2023,
+                end=2023,
+                freq="daily",
+                source="wris",
+                refresh=refresh_flag,
+                cache_dir=cache_dir,
+                progress=False,
+                client=client,
+            )
+        assert not all_path.exists()
+        assert dam_path.read_bytes() == dam_bytes_before
+
+    preserved = wrislib.reservoir(
+        "Tehri",
+        start=2023,
+        end=2023,
+        freq="daily",
+        source="wris",
+        offline=True,
+        cache_dir=cache_dir,
+        progress=False,
+        client=client,
+    )
+    assert len(preserved) == 1
+    assert preserved["storage_bcm"].iloc[0] == pytest.approx(1.200)

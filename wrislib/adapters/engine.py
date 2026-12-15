@@ -491,9 +491,7 @@ def _date_chunks(
                     if offline:
                         use_months = False
                     else:
-                        covers_all = cache.has(
-                            dataset, parts, year, allow_stale=False
-                        ) or all(
+                        covers_all = all(
                             cache.annual_covers_month_freshly(dataset, parts, year, m)
                             for m in req_months
                         )
@@ -1351,7 +1349,7 @@ def fetch(
                                         spec.name, cache_parts, period
                                     )
                                     if chunk_cache.is_incomplete_period(
-                                        spec.name, cache_parts, backing
+                                        spec.name, cache_parts, backing, window_end=req_end
                                     ):
                                         incomplete_periods.append(f"{code} {period}")
                                 chunks_cached += 1
@@ -1409,6 +1407,8 @@ def fetch(
                                         retry_delay=RETRY_DELAYS[0],
                                         label=f"{code} {period}",
                                         warning_stacklevel=_USER_WARNING_STACKLEVEL,
+                                        window_start=req_start,
+                                        window_end=req_end,
                                     )
                                 else:
                                     raw_chunk, _ = _fetch_station_once()
@@ -1672,7 +1672,7 @@ def fetch(
                                     cached_df if cached_df is not None else adapter.empty_frame()
                                 )
                                 if offline and chunk_cache.is_incomplete_period(
-                                    spec.name, cache_parts, backing_period
+                                    spec.name, cache_parts, backing_period, window_end=req_end
                                 ):
                                     incomplete_periods.append(label)
                                 chunks_cached += 1
@@ -1771,6 +1771,8 @@ def fetch(
                                         retry_delay=RETRY_DELAYS[0],
                                         label=label,
                                         warning_stacklevel=_USER_WARNING_STACKLEVEL,
+                                        window_start=req_start,
+                                        window_end=req_end,
                                     )
                                     if provisional and chunk_cache.has(
                                         spec.name, cache_parts, period, allow_stale=True
@@ -1919,7 +1921,7 @@ def fetch(
                                         spec.name, cache_parts, period
                                     )
                                     if chunk_cache.is_incomplete_period(
-                                        spec.name, cache_parts, backing
+                                        spec.name, cache_parts, backing, window_end=req_end
                                     ):
                                         incomplete_periods.append(
                                             f"{basin_val}/{sub_basin_val}/{agency_name} {period}"
@@ -1978,6 +1980,8 @@ def fetch(
                                         retry_delay=RETRY_DELAYS[0],
                                         label=f"{basin_val}/{sub_basin_val}/{agency_name} {period}",
                                         warning_stacklevel=_USER_WARNING_STACKLEVEL,
+                                        window_start=req_start,
+                                        window_end=req_end,
                                     )
                                 else:
                                     raw_chunk, _ = _fetch_basin_once()
@@ -2182,6 +2186,11 @@ def discover_stations(
         )
     if state_items is None and district_items is None:
         raise ValueError("Provide state=... or district=... to discover stations.")
+    if offline:
+        raise DataNotAvailableError(
+            f"Offline station discovery for dataset={spec.name!r} requires start=... "
+            "to derive stations from cached observations."
+        )
 
     loc_registry = registry if registry is not None else get_registry()
     targets = _resolve_admin_targets(spec, loc_registry, state_items, district_items)

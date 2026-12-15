@@ -23,6 +23,7 @@ from ..config import (
 )
 from ..exceptions import AmbiguousLocationError, DataNotAvailableError, LocationNotFoundError
 from .basins import BasinRecord, get_basin_registry
+from .cache import validate_cache_flags
 from .datasets import get_dataset
 from .inputs import normalize_str_or_iterable
 from .locations import DISTRICT_ALIASES, STATE_ALIASES, get_registry, normalize_name
@@ -323,8 +324,7 @@ class StationCatalog:
         proxies: dict[str, str] | None = None,
         session: Any | None = None,
     ) -> pd.DataFrame:
-        if not cache and offline:
-            raise ValueError("Cannot combine cache=False with offline=True.")
+        validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
         url = self.catalog_url
         local_path = _resolve_local_path(url)
         if local_path is not None:

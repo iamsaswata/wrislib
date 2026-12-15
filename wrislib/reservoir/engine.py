@@ -22,6 +22,7 @@ from ..config import get_config, resolve_proxy
 from ..core.basins import get_basin_registry
 from ..core.cache import (
     ChunkCache,
+    check_observation_loss,
     commit_refreshed_chunk,
     validate_cache_flags,
     warn_offline_incomplete_periods,
@@ -555,6 +556,41 @@ def _effective_reservoir_ts(
     return chunk_cache.written_at("reservoir", parts, backing)
 
 
+def _parse_reservoir_period(period: int | str) -> tuple[int, int | None]:
+    if isinstance(period, int):
+        return period, None
+    parts = period.strip().split("-")
+    year = int(parts[0])
+    month = int(parts[1]) if len(parts) > 1 else None
+    return year, month
+
+
+def _list_cached_cwc_dam_ids(chunk_cache: ChunkCache) -> list[str]:
+    cwc_dir = chunk_cache.cache_dir / "reservoir" / "wris_cwc"
+    if not cwc_dir.is_dir():
+        return []
+    return sorted(
+        entry.name
+        for entry in cwc_dir.iterdir()
+        if entry.is_dir() and entry.name != "all"
+    )
+
+
+def _has_scope_cache_for_period(
+    chunk_cache: ChunkCache,
+    parts: tuple[str, ...],
+    period: int | str,
+) -> bool:
+    year, month = _parse_reservoir_period(period)
+    if month is not None:
+        return chunk_cache.has(
+            "reservoir", parts, period, allow_stale=True
+        ) or chunk_cache.has("reservoir", parts, year, allow_stale=True)
+    return chunk_cache.has("reservoir", parts, year, allow_stale=True) or bool(
+        chunk_cache.list_monthly_periods("reservoir", parts, year)
+    )
+
+
 def _overlay_other_scope_months(
     chunk_cache: ChunkCache,
     base_df: pd.DataFrame,
@@ -565,6 +601,7 @@ def _overlay_other_scope_months(
     reservoir_id: str,
     adapter: ReservoirAdapter,
     offline: bool,
+    req_end: pd.Timestamp | None = None,
 ) -> tuple[pd.DataFrame, bool]:
     all_parts = ("wris_cwc", "all")
     overlays: list[tuple[int, pd.DataFrame]] = []
@@ -581,7 +618,9 @@ def _overlay_other_scope_months(
             other_df = _filter_dam_rows(other_df, reservoir_id, adapter)
         month_num = int(m_period.split("-")[1])
         overlays.append((month_num, other_df))
-        if offline and chunk_cache.is_incomplete_period("reservoir", other_parts, m_period):
+        if offline and chunk_cache.is_incomplete_period(
+            "reservoir", other_parts, m_period, window_end=req_end
+        ):
             any_incomplete = True
     if not overlays:
         return base_df, False
@@ -612,6 +651,7 @@ def _read_cwc_per_dam_cached(
     req_end: pd.Timestamp,
     offline: bool,
     adapter: ReservoirAdapter,
+    include_partial_months: bool = False,
 ) -> tuple[pd.DataFrame | None, bool]:
     dam_hit = chunk_cache.has_for_window(
         "reservoir", dam_parts, period, req_start, req_end, allow_stale=offline
@@ -620,6 +660,27 @@ def _read_cwc_per_dam_cached(
         "reservoir", all_parts, period, req_start, req_end, allow_stale=offline
     )
     if not dam_hit and not all_hit:
+        if include_partial_months and isinstance(period, int):
+            dam_months = chunk_cache.list_monthly_periods("reservoir", dam_parts, period)
+            all_months = chunk_cache.list_monthly_periods("reservoir", all_parts, period)
+            if not dam_months and not all_months:
+                return None, False
+            reconciled = chunk_cache.read_reconciled_period(
+                "reservoir", dam_parts, period, "date"
+            )
+            chunk_df = reconciled if reconciled is not None else adapter.empty_frame()
+            chunk_df, _ = _overlay_other_scope_months(
+                chunk_cache,
+                chunk_df,
+                base_parts=dam_parts,
+                other_parts=all_parts,
+                year=period,
+                reservoir_id=reservoir_id,
+                adapter=adapter,
+                offline=False,
+                req_end=req_end,
+            )
+            return chunk_df, False
         return None, False
     if dam_hit and all_hit:
         dam_ts = _effective_reservoir_ts(chunk_cache, dam_parts, period)
@@ -644,7 +705,9 @@ def _read_cwc_per_dam_cached(
         chunk_df = reconciled if reconciled is not None else adapter.empty_frame()
 
     backing = chunk_cache.effective_chunk_period("reservoir", chosen_parts, period)
-    is_incomplete = offline and chunk_cache.is_incomplete_period("reservoir", chosen_parts, backing)
+    is_incomplete = offline and chunk_cache.is_incomplete_period(
+        "reservoir", chosen_parts, backing, window_end=req_end
+    )
 
     if isinstance(period, int):
         chunk_df, overlay_incomplete = _overlay_other_scope_months(
@@ -656,9 +719,332 @@ def _read_cwc_per_dam_cached(
             reservoir_id=reservoir_id,
             adapter=adapter,
             offline=offline,
+            req_end=req_end,
         )
         is_incomplete = is_incomplete or overlay_incomplete
     return chunk_df, is_incomplete
+
+
+def _read_cwc_all_reconciled(
+    chunk_cache: ChunkCache,
+    *,
+    all_parts: tuple[str, ...],
+    period: int | str,
+    req_end: pd.Timestamp | None,
+    offline: bool,
+    adapter: ReservoirAdapter,
+    target_ids: set[str] | None = None,
+    cached_dam_ids: list[str] | None = None,
+) -> tuple[pd.DataFrame | None, bool]:
+    base_df = chunk_cache.read_reconciled_period("reservoir", all_parts, period, "date")
+    is_incomplete = False
+    if offline and base_df is not None:
+        backing = chunk_cache.effective_chunk_period("reservoir", all_parts, period)
+        if chunk_cache.is_incomplete_period(
+            "reservoir", all_parts, backing, window_end=req_end
+        ):
+            is_incomplete = True
+
+    dam_ids = (
+        cached_dam_ids
+        if cached_dam_ids is not None
+        else _list_cached_cwc_dam_ids(chunk_cache)
+    )
+    if not dam_ids:
+        return base_df, is_incomplete
+
+    if target_ids is not None:
+        target_slugs = {_slug_part(tid) for tid in target_ids}
+        candidate_dam_ids = [dam_id for dam_id in dam_ids if dam_id in target_slugs]
+        if not candidate_dam_ids:
+            return base_df, is_incomplete
+    else:
+        candidate_dam_ids = dam_ids
+
+    year, month = _parse_reservoir_period(period)
+    full_dam_replacements: set[str] = set()
+    month_dam_replacements: dict[str, set[int]] = {}
+    overlay_frames: list[pd.DataFrame] = []
+    any_dam_found = False
+
+    if month is not None:
+        all_ts = _effective_reservoir_ts(chunk_cache, all_parts, period)
+        for dam_id in candidate_dam_ids:
+            dam_parts = ("wris_cwc", dam_id)
+            if not (
+                chunk_cache.has("reservoir", dam_parts, period, allow_stale=True)
+                or chunk_cache.has("reservoir", dam_parts, year, allow_stale=True)
+            ):
+                continue
+            dam_backing = chunk_cache.effective_chunk_period("reservoir", dam_parts, period)
+            dam_ts = chunk_cache.written_at("reservoir", dam_parts, dam_backing)
+            if dam_ts is None or (all_ts is not None and dam_ts <= all_ts):
+                continue
+            dam_df = chunk_cache.read_reconciled_period("reservoir", dam_parts, period, "date")
+            if dam_df is None:
+                continue
+            any_dam_found = True
+            full_dam_replacements.add(dam_id)
+            if not dam_df.empty:
+                overlay_frames.append(dam_df)
+            if offline and chunk_cache.is_incomplete_period(
+                "reservoir", dam_parts, dam_backing, window_end=req_end
+            ):
+                is_incomplete = True
+    else:
+        all_annual_ts = chunk_cache.written_at("reservoir", all_parts, year)
+        all_newer_months: dict[int, datetime] = {}
+        for m_period in chunk_cache.list_monthly_periods("reservoir", all_parts, year):
+            m_ts = chunk_cache.written_at("reservoir", all_parts, m_period)
+            if m_ts is not None and (all_annual_ts is None or m_ts > all_annual_ts):
+                all_newer_months[int(m_period.split("-")[1])] = m_ts
+
+        for dam_id in candidate_dam_ids:
+            dam_parts = ("wris_cwc", dam_id)
+            has_dam_annual = chunk_cache.has("reservoir", dam_parts, year, allow_stale=True)
+            dam_monthly_periods = chunk_cache.list_monthly_periods("reservoir", dam_parts, year)
+            if not has_dam_annual and not dam_monthly_periods:
+                continue
+
+            dam_annual_ts = (
+                chunk_cache.written_at("reservoir", dam_parts, year) if has_dam_annual else None
+            )
+            use_dam_annual = dam_annual_ts is not None and (
+                all_annual_ts is None or dam_annual_ts > all_annual_ts
+            )
+            protected_all_months: set[int] = (
+                {m_num for m_num, m_ts in all_newer_months.items() if m_ts >= dam_annual_ts}
+                if use_dam_annual and dam_annual_ts is not None
+                else set()
+            )
+            if len(protected_all_months) == 12:
+                use_dam_annual = False
+
+            winning_dam_months: list[tuple[int, str]] = []
+            for m_period in dam_monthly_periods:
+                m_num = int(m_period.split("-")[1])
+                dam_m_ts = chunk_cache.written_at("reservoir", dam_parts, m_period)
+                if dam_m_ts is None:
+                    continue
+                all_m_ts = all_newer_months.get(m_num, all_annual_ts)
+                if all_m_ts is not None and dam_m_ts <= all_m_ts:
+                    continue
+                if use_dam_annual and dam_annual_ts is not None and dam_m_ts <= dam_annual_ts:
+                    continue
+                winning_dam_months.append((m_num, m_period))
+
+            if not use_dam_annual and not winning_dam_months:
+                continue
+
+            winning_month_nums = {m_num for m_num, _ in winning_dam_months}
+            dam_replaced_full = False
+            dam_replaced_months: set[int] = set()
+            dam_read_any = False
+
+            if use_dam_annual:
+                dam_annual_df = chunk_cache.read("reservoir", dam_parts, year)
+                if dam_annual_df is not None:
+                    dam_read_any = True
+                    excluded_months = protected_all_months | winning_month_nums
+                    if (
+                        excluded_months
+                        and not dam_annual_df.empty
+                        and "date" in dam_annual_df.columns
+                    ):
+                        dt_series = pd.to_datetime(dam_annual_df["date"], errors="coerce")
+                        drop_m = (dt_series.dt.year == year) & dt_series.dt.month.isin(
+                            excluded_months
+                        )
+                        dam_annual_df = dam_annual_df.loc[~drop_m]
+                    if not dam_annual_df.empty:
+                        overlay_frames.append(dam_annual_df)
+                    if not protected_all_months:
+                        dam_replaced_full = True
+                    else:
+                        dam_replaced_months |= set(range(1, 13)) - protected_all_months
+                    if offline and chunk_cache.is_incomplete_period(
+                        "reservoir", dam_parts, year, window_end=req_end
+                    ):
+                        is_incomplete = True
+
+            for m_num, m_period in winning_dam_months:
+                dam_m_df = chunk_cache.read("reservoir", dam_parts, m_period)
+                if dam_m_df is not None:
+                    dam_read_any = True
+                    if not dam_m_df.empty:
+                        overlay_frames.append(dam_m_df)
+                    dam_replaced_months.add(m_num)
+                    if offline and chunk_cache.is_incomplete_period(
+                        "reservoir", dam_parts, m_period, window_end=req_end
+                    ):
+                        is_incomplete = True
+
+            if dam_read_any:
+                any_dam_found = True
+                if dam_replaced_full:
+                    full_dam_replacements.add(dam_id)
+                elif dam_replaced_months:
+                    month_dam_replacements.setdefault(dam_id, set()).update(dam_replaced_months)
+
+    if not any_dam_found:
+        return base_df, is_incomplete
+
+    kept_frames: list[pd.DataFrame] = []
+    if base_df is not None and not base_df.empty:
+        if "reservoir_id" in base_df.columns:
+            slug_to_ids: dict[str, set[str]] = {}
+            for rid in base_df["reservoir_id"].dropna().unique().tolist():
+                rid_str = str(rid)
+                slug_to_ids.setdefault(_slug_part(rid_str), set()).add(rid_str)
+
+            drop_mask = pd.Series(False, index=base_df.index)
+            if full_dam_replacements:
+                full_ids: set[str] = set()
+                for dam_slug in full_dam_replacements:
+                    full_ids.update(slug_to_ids.get(dam_slug, ()))
+                if full_ids:
+                    drop_mask |= base_df["reservoir_id"].isin(full_ids)
+
+            if month_dam_replacements and "date" in base_df.columns:
+                dt_series = pd.to_datetime(base_df["date"], errors="coerce")
+                in_year = dt_series.dt.year == year
+                for dam_slug, months_to_replace in month_dam_replacements.items():
+                    dam_canon_ids = slug_to_ids.get(dam_slug)
+                    if dam_canon_ids:
+                        drop_mask |= (
+                            base_df["reservoir_id"].isin(dam_canon_ids)
+                            & in_year
+                            & dt_series.dt.month.isin(months_to_replace)
+                        )
+
+            kept_base = base_df.loc[~drop_mask]
+        else:
+            kept_base = base_df
+        if not kept_base.empty:
+            kept_frames.append(kept_base)
+
+    non_empty = [*kept_frames, *(frame for frame in overlay_frames if not frame.empty)]
+    if not non_empty:
+        return adapter.empty_frame(), is_incomplete
+    if len(non_empty) == 1:
+        combined = non_empty[0].copy()
+    else:
+        combined = pd.concat(non_empty, ignore_index=True)
+
+    if all(col in combined.columns for col in _RESERVOIR_DEDUP_KEYS):
+        combined = combined.drop_duplicates(subset=_RESERVOIR_DEDUP_KEYS, keep="last")
+    return combined.reset_index(drop=True), is_incomplete
+
+
+def _merge_protected_cwc_all_refresh(
+    prev_df: pd.DataFrame,
+    fresh_df: pd.DataFrame,
+    *,
+    has_all_full: bool,
+    period: int | str,
+    chunk_cache: ChunkCache,
+) -> pd.DataFrame:
+    if fresh_df.empty:
+        return prev_df
+    if prev_df.empty:
+        return fresh_df
+    if "reservoir_id" not in prev_df.columns or "reservoir_id" not in fresh_df.columns:
+        return prev_df
+
+    if has_all_full:
+        prev_ids = {str(rid) for rid in prev_df["reservoir_id"].dropna().tolist()}
+        extra_fresh = fresh_df.loc[~fresh_df["reservoir_id"].isin(prev_ids)]
+        if extra_fresh.empty:
+            return prev_df
+        combined = pd.concat([prev_df, extra_fresh], ignore_index=True)
+    else:
+        protected_full_ids: set[str] = set()
+        protected_dam_months: dict[str, set[int]] = {}
+        kept_prev_parts: list[pd.DataFrame] = []
+        is_annual = isinstance(period, int)
+        for rid, prev_group in prev_df.groupby("reservoir_id", dropna=True):
+            rid_str = str(rid)
+            fresh_group = fresh_df.loc[fresh_df["reservoir_id"] == rid_str]
+            missing_dam, _ = check_observation_loss(
+                prev_group, fresh_group, list(_RESERVOIR_DEDUP_KEYS)
+            )
+            if missing_dam == 0:
+                continue
+            dam_has_annual = is_annual and chunk_cache.has(
+                "reservoir", ("wris_cwc", rid_str), period, allow_stale=True
+            )
+            if not is_annual or dam_has_annual or "date" not in prev_group.columns:
+                protected_full_ids.add(rid_str)
+                kept_prev_parts.append(prev_group)
+            else:
+                dt_prev = pd.to_datetime(prev_group["date"], errors="coerce")
+                months = {
+                    int(m)
+                    for m in dt_prev.loc[dt_prev.dt.year == period]
+                    .dt.month.dropna()
+                    .unique()
+                    .tolist()
+                }
+                if months:
+                    protected_dam_months[rid_str] = months
+                    kept_prev_parts.append(prev_group)
+                else:
+                    protected_full_ids.add(rid_str)
+                    kept_prev_parts.append(prev_group)
+
+        if not kept_prev_parts:
+            return prev_df
+
+        drop_fresh = pd.Series(False, index=fresh_df.index)
+        if protected_full_ids:
+            drop_fresh |= fresh_df["reservoir_id"].isin(protected_full_ids)
+        if protected_dam_months and is_annual and "date" in fresh_df.columns:
+            dt_fresh = pd.to_datetime(fresh_df["date"], errors="coerce")
+            in_year = dt_fresh.dt.year == period
+            for rid_str, months in protected_dam_months.items():
+                drop_fresh |= (
+                    (fresh_df["reservoir_id"] == rid_str)
+                    & in_year
+                    & dt_fresh.dt.month.isin(months)
+                )
+        kept_fresh = fresh_df.loc[~drop_fresh]
+        parts_list = [frame for frame in (*kept_prev_parts, kept_fresh) if not frame.empty]
+        if not parts_list:
+            return prev_df
+        combined = (
+            parts_list[0].copy()
+            if len(parts_list) == 1
+            else pd.concat(parts_list, ignore_index=True)
+        )
+
+    if all(col in combined.columns for col in _RESERVOIR_DEDUP_KEYS):
+        combined = combined.drop_duplicates(subset=_RESERVOIR_DEDUP_KEYS, keep="first")
+    return combined.reset_index(drop=True)
+
+
+def _merge_protected_dam_monthly_refresh(
+    prev_df: pd.DataFrame,
+    fresh_df: pd.DataFrame,
+    year: int,
+) -> pd.DataFrame:
+    if fresh_df.empty or prev_df.empty or "date" not in prev_df.columns or "date" not in fresh_df.columns:
+        return prev_df
+    dt_prev = pd.to_datetime(prev_df["date"], errors="coerce")
+    protected_months = {
+        int(m)
+        for m in dt_prev.loc[dt_prev.dt.year == year].dt.month.dropna().unique().tolist()
+    }
+    if not protected_months:
+        return prev_df
+    dt_fresh = pd.to_datetime(fresh_df["date"], errors="coerce")
+    in_protected = (dt_fresh.dt.year == year) & dt_fresh.dt.month.isin(protected_months)
+    extra_fresh = fresh_df.loc[~in_protected]
+    if extra_fresh.empty:
+        return prev_df
+    combined = pd.concat([prev_df, extra_fresh], ignore_index=True)
+    if all(col in combined.columns for col in _RESERVOIR_DEDUP_KEYS):
+        combined = combined.drop_duplicates(subset=_RESERVOIR_DEDUP_KEYS, keep="first")
+    return combined.reset_index(drop=True)
 
 
 def _fetch_cwc_wris_chunks(
@@ -797,36 +1183,95 @@ def _fetch_cwc_wris_chunks(
                             )
 
                         if chunk_cache is not None:
-                            prev_df, _ = _read_cwc_per_dam_cached(
-                                chunk_cache,
-                                reservoir_id=rec.reservoir_id,
-                                dam_parts=cache_parts,
-                                all_parts=all_parts,
-                                period=period,
-                                req_start=req_start,
-                                req_end=req_end,
-                                offline=True,
-                                adapter=adapter,
-                            )
-                            chunk_df, _ = commit_refreshed_chunk(
-                                chunk_cache,
-                                "reservoir",
-                                cache_parts,
-                                period,
-                                date_col="date",
-                                key_cols=list(_RESERVOIR_DEDUP_KEYS),
-                                fetch_once=_fetch_dam_once,
-                                write_fn=lambda df, _p, cp=cache_parts, per=period: chunk_cache.write(
-                                    "reservoir", cp, per, df
-                                ),
-                                refresh=refresh,
-                                previous_df=prev_df,
-                                use_provided_previous=True,
-                                sleep_fn=getattr(client_scope.get(), "_sleep", None),
-                                retry_delay=RETRY_DELAYS[0],
-                                label=f"{rec.reservoir_id} {period}",
-                                warning_stacklevel=3,
-                            )
+                            if not _has_scope_cache_for_period(chunk_cache, all_parts, period):
+                                chunk_df, _ = commit_refreshed_chunk(
+                                    chunk_cache,
+                                    "reservoir",
+                                    cache_parts,
+                                    period,
+                                    date_col="date",
+                                    key_cols=list(_RESERVOIR_DEDUP_KEYS),
+                                    fetch_once=_fetch_dam_once,
+                                    write_fn=lambda df, _p, cp=cache_parts, per=period: chunk_cache.write(
+                                        "reservoir", cp, per, df
+                                    ),
+                                    refresh=refresh,
+                                    sleep_fn=getattr(client_scope.get(), "_sleep", None),
+                                    retry_delay=RETRY_DELAYS[0],
+                                    label=f"{rec.reservoir_id} {period}",
+                                    warning_stacklevel=3,
+                                    window_start=req_start,
+                                    window_end=req_end,
+                                )
+                            else:
+                                prev_df, _ = _read_cwc_per_dam_cached(
+                                    chunk_cache,
+                                    reservoir_id=rec.reservoir_id,
+                                    dam_parts=cache_parts,
+                                    all_parts=all_parts,
+                                    period=period,
+                                    req_start=req_start,
+                                    req_end=req_end,
+                                    offline=True,
+                                    adapter=adapter,
+                                    include_partial_months=True,
+                                )
+                                last_dam_fetched: list[pd.DataFrame] = []
+                                dam_written = [False]
+
+                                def _tracked_dam_fetch(
+                                    fn: Any = _fetch_dam_once,
+                                    holder: list[pd.DataFrame] = last_dam_fetched,
+                                ) -> tuple[pd.DataFrame, bool]:
+                                    fetched, is_prov = fn()
+                                    holder[:] = [fetched]
+                                    return fetched, is_prov
+
+                                def _tracked_dam_write(
+                                    df: pd.DataFrame,
+                                    _p: bool,
+                                    cp: tuple[str, ...] = cache_parts,
+                                    per: int | str = period,
+                                    flag: list[bool] = dam_written,
+                                ) -> None:
+                                    chunk_cache.write("reservoir", cp, per, df)
+                                    flag[0] = True
+
+                                chunk_df, _ = commit_refreshed_chunk(
+                                    chunk_cache,
+                                    "reservoir",
+                                    cache_parts,
+                                    period,
+                                    date_col="date",
+                                    key_cols=list(_RESERVOIR_DEDUP_KEYS),
+                                    fetch_once=_tracked_dam_fetch,
+                                    write_fn=_tracked_dam_write,
+                                    refresh=refresh,
+                                    previous_df=prev_df,
+                                    use_provided_previous=True,
+                                    sleep_fn=getattr(client_scope.get(), "_sleep", None),
+                                    retry_delay=RETRY_DELAYS[0],
+                                    label=f"{rec.reservoir_id} {period}",
+                                    warning_stacklevel=3,
+                                    window_start=req_start,
+                                    window_end=req_end,
+                                )
+                                if (
+                                    not dam_written[0]
+                                    and last_dam_fetched
+                                    and isinstance(period, int)
+                                    and not chunk_cache.has(
+                                        "reservoir", cache_parts, period, allow_stale=True
+                                    )
+                                    and not chunk_cache.has(
+                                        "reservoir", all_parts, period, allow_stale=True
+                                    )
+                                ):
+                                    chunk_df = _merge_protected_dam_monthly_refresh(
+                                        chunk_df,
+                                        last_dam_fetched[0],
+                                        period,
+                                    )
                         else:
                             chunk_df, _ = _fetch_dam_once()
                         chunks_fetched += 1
@@ -861,6 +1306,7 @@ def _fetch_cwc_wris_chunks(
     chunks_total = len(target_chunks)
     completed = 0
     total_rows = 0
+    cached_dam_ids = _list_cached_cwc_dam_ids(chunk_cache) if chunk_cache is not None else []
     with ProgressBar(total=chunks_total, label="reservoir", enabled=show_progress) as bar:
         for period, c_start, c_end in target_chunks:
             req_start = max(start_ts, c_start)
@@ -877,14 +1323,19 @@ def _fetch_cwc_wris_chunks(
                     allow_stale=offline,
                 )
             ):
-                cached_df = chunk_cache.read_reconciled_period(
-                    "reservoir", all_parts, period, "date"
+                cached_df, is_incomplete = _read_cwc_all_reconciled(
+                    chunk_cache,
+                    all_parts=all_parts,
+                    period=period,
+                    req_end=req_end,
+                    offline=offline,
+                    adapter=adapter,
+                    target_ids=None if is_pan_india else target_ids,
+                    cached_dam_ids=cached_dam_ids,
                 )
                 chunk_df = cached_df if cached_df is not None else adapter.empty_frame()
-                if offline:
-                    backing = chunk_cache.effective_chunk_period("reservoir", all_parts, period)
-                    if chunk_cache.is_incomplete_period("reservoir", all_parts, backing):
-                        incomplete_periods.append(f"CWC/all {period}")
+                if is_incomplete:
+                    incomplete_periods.append(f"CWC/all {period}")
                 chunks_cached += 1
             else:
                 if offline:
@@ -915,23 +1366,101 @@ def _fetch_cwc_wris_chunks(
                     )
 
                 if chunk_cache is not None:
-                    chunk_df, _ = commit_refreshed_chunk(
-                        chunk_cache,
-                        "reservoir",
-                        all_parts,
-                        period,
-                        date_col="date",
-                        key_cols=list(_RESERVOIR_DEDUP_KEYS),
-                        fetch_once=_fetch_all_once,
-                        write_fn=lambda df, _p, per=period: chunk_cache.write(
-                            "reservoir", all_parts, per, df
-                        ),
-                        refresh=refresh,
-                        sleep_fn=getattr(client_scope.get(), "_sleep", None),
-                        retry_delay=RETRY_DELAYS[0],
-                        label=f"CWC/all {period}",
-                        warning_stacklevel=3,
+                    has_per_dam_for_period = any(
+                        _has_scope_cache_for_period(chunk_cache, ("wris_cwc", dam_id), period)
+                        for dam_id in cached_dam_ids
                     )
+                    if not has_per_dam_for_period:
+                        chunk_df, _ = commit_refreshed_chunk(
+                            chunk_cache,
+                            "reservoir",
+                            all_parts,
+                            period,
+                            date_col="date",
+                            key_cols=list(_RESERVOIR_DEDUP_KEYS),
+                            fetch_once=_fetch_all_once,
+                            write_fn=lambda df, _p, per=period: chunk_cache.write(
+                                "reservoir", all_parts, per, df
+                            ),
+                            refresh=refresh,
+                            sleep_fn=getattr(client_scope.get(), "_sleep", None),
+                            retry_delay=RETRY_DELAYS[0],
+                            label=f"CWC/all {period}",
+                            warning_stacklevel=3,
+                            window_start=req_start,
+                            window_end=req_end,
+                        )
+                    else:
+                        prev_df, _ = _read_cwc_all_reconciled(
+                            chunk_cache,
+                            all_parts=all_parts,
+                            period=period,
+                            req_end=req_end,
+                            offline=False,
+                            adapter=adapter,
+                            target_ids=None,
+                            cached_dam_ids=cached_dam_ids,
+                        )
+                        last_all_fetched: list[pd.DataFrame] = []
+                        all_written = [False]
+
+                        def _tracked_all_fetch(
+                            fn: Any = _fetch_all_once,
+                            holder: list[pd.DataFrame] = last_all_fetched,
+                        ) -> tuple[pd.DataFrame, bool]:
+                            fetched, is_prov = fn()
+                            holder[:] = [fetched]
+                            return fetched, is_prov
+
+                        def _tracked_all_write(
+                            df: pd.DataFrame,
+                            _p: bool,
+                            per: int | str = period,
+                            flag: list[bool] = all_written,
+                        ) -> None:
+                            chunk_cache.write("reservoir", all_parts, per, df)
+                            flag[0] = True
+
+                        chunk_df, _ = commit_refreshed_chunk(
+                            chunk_cache,
+                            "reservoir",
+                            all_parts,
+                            period,
+                            date_col="date",
+                            key_cols=list(_RESERVOIR_DEDUP_KEYS),
+                            fetch_once=_tracked_all_fetch,
+                            write_fn=_tracked_all_write,
+                            refresh=refresh,
+                            previous_df=prev_df,
+                            use_provided_previous=True,
+                            sleep_fn=getattr(client_scope.get(), "_sleep", None),
+                            retry_delay=RETRY_DELAYS[0],
+                            label=f"CWC/all {period}",
+                            warning_stacklevel=3,
+                            window_start=req_start,
+                            window_end=req_end,
+                        )
+                        if not all_written[0] and last_all_fetched:
+                            p_year, p_month = _parse_reservoir_period(period)
+                            has_all_full = (
+                                chunk_cache.has("reservoir", all_parts, p_year, allow_stale=True)
+                                if p_month is None
+                                else (
+                                    chunk_cache.has(
+                                        "reservoir", all_parts, period, allow_stale=True
+                                    )
+                                    or chunk_cache.has(
+                                        "reservoir", all_parts, p_year, allow_stale=True
+                                    )
+                                )
+                            )
+                            chunk_df = _merge_protected_cwc_all_refresh(
+                                chunk_df,
+                                last_all_fetched[0],
+                                has_all_full=has_all_full,
+                                period=period,
+                                chunk_cache=chunk_cache,
+                            )
                 else:
                     chunk_df, _ = _fetch_all_once()
                 chunks_fetched += 1
@@ -1057,7 +1586,9 @@ def _fetch_non_cwc_wris(
                         backing = chunk_cache.effective_chunk_period(
                             "reservoir", cache_parts, period
                         )
-                        if chunk_cache.is_incomplete_period("reservoir", cache_parts, backing):
+                        if chunk_cache.is_incomplete_period(
+                            "reservoir", cache_parts, backing, window_end=req_end
+                        ):
                             incomplete_periods.append(f"{agency} {period}")
                     chunks_cached += 1
                 else:
@@ -1110,6 +1641,8 @@ def _fetch_non_cwc_wris(
                             retry_delay=RETRY_DELAYS[0],
                             label=f"{agency} {period}",
                             warning_stacklevel=3,
+                            window_start=req_start,
+                            window_end=req_end,
                         )
                     else:
                         chunk_df, _ = _fetch_agency_once()

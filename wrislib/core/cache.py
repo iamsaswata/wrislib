@@ -314,7 +314,11 @@ class ChunkCache:
         return ts.astimezone(IST) >= period_end_exclusive_ist(period)
 
     def is_incomplete_period(
-        self, dataset: str, parts: tuple[str, ...], period: int | str
+        self,
+        dataset: str,
+        parts: tuple[str, ...],
+        period: int | str,
+        window_end: pd.Timestamp | None = None,
     ) -> bool:
         path = self.chunk_path(dataset, parts, period)
         key = self._key_for(path)
@@ -332,10 +336,13 @@ class ChunkCache:
             and self.groundwater_admin_provisional(parts, period)
         ):
             return False
-        if self._is_current_period(period):
+        check_period: int | str = period
+        if isinstance(period, int) and window_end is not None and window_end.year == period:
+            check_period = f"{period:04d}-{window_end.month:02d}"
+        if self._is_current_period(check_period):
             return False
         ts = self._written_at_for_key(key, manifest=manifest)
-        return ts is None or ts.astimezone(IST) < period_end_exclusive_ist(period)
+        return ts is None or ts.astimezone(IST) < period_end_exclusive_ist(check_period)
 
     def has(
         self,
@@ -370,16 +377,9 @@ class ChunkCache:
             return False
         if self._is_provisional_chunk(dataset, parts, year):
             return False
-        if self.has(dataset, parts, year, allow_stale=False, ttl_hours=ttl_hours):
-            return True
+        annual_key = self._key_for(self.chunk_path(dataset, parts, year))
         month_label = f"{int(year):04d}-{int(month):02d}"
-        if self._is_current_period(month_label):
-            return False
-        annual_ts = self.written_at(dataset, parts, year)
-        return (
-            annual_ts is not None
-            and annual_ts.astimezone(IST) >= period_end_exclusive_ist(month_label)
-        )
+        return self.is_fresh(annual_key, month_label, ttl_hours=ttl_hours)
 
     def has_for_window(
         self,
@@ -394,6 +394,12 @@ class ChunkCache:
     ) -> bool:
         _, year, month = _parse_period(period)
         if self.has(dataset, parts, period, allow_stale=allow_stale, ttl_hours=ttl_hours):
+            if month is None and not allow_stale and req_end.year == year:
+                end_month_label = f"{year:04d}-{req_end.month:02d}"
+                if not self._is_current_period(end_month_label):
+                    annual_key = self._key_for(self.chunk_path(dataset, parts, year))
+                    if not self.is_fresh(annual_key, end_month_label, ttl_hours=ttl_hours):
+                        return False
             return True
         if month is not None:
             if allow_stale:
@@ -1028,6 +1034,38 @@ def _resolve_loss_key_cols(
     return common if common else None
 
 
+def _merge_partial_monthly_fallback(
+    retried_df: pd.DataFrame,
+    affected_frames: list[pd.DataFrame],
+    affected_months: set[int],
+    year: int,
+    date_col: str,
+    key_cols: list[str],
+) -> pd.DataFrame:
+    if not retried_df.empty and date_col in retried_df.columns:
+        dt_series = pd.to_datetime(retried_df[date_col], errors="coerce")
+        in_affected = (dt_series.dt.year == year) & dt_series.dt.month.isin(affected_months)
+        fresh_part = retried_df.loc[~in_affected]
+    else:
+        fresh_part = retried_df
+    parts_list = [frame for frame in (fresh_part, *affected_frames) if not frame.empty]
+    if not parts_list:
+        return retried_df.iloc[:0].copy()
+    if len(parts_list) == 1:
+        merged = parts_list[0].copy()
+    else:
+        merged = pd.concat(parts_list, ignore_index=True)
+    if (
+        date_col in merged.columns
+        and date_col in retried_df.columns
+        and pd.api.types.is_datetime64_any_dtype(retried_df[date_col])
+    ):
+        merged[date_col] = pd.to_datetime(merged[date_col], errors="coerce")
+    if key_cols and set(key_cols).issubset(merged.columns):
+        merged = merged.drop_duplicates(subset=key_cols, keep="last")
+    return merged.reset_index(drop=True)
+
+
 def commit_refreshed_chunk(
     cache: ChunkCache,
     dataset: str,
@@ -1047,6 +1085,8 @@ def commit_refreshed_chunk(
     retry_delay: float = 1.0,
     label: str | None = None,
     warning_stacklevel: int = 3,
+    window_start: pd.Timestamp | None = None,
+    window_end: pd.Timestamp | None = None,
 ) -> tuple[pd.DataFrame, bool]:
     prev_df = (
         previous_df
@@ -1122,13 +1162,94 @@ def commit_refreshed_chunk(
         write_fn(retried_df, retried_provisional)
         return retried_df, retried_provisional
 
-    if strict_loss_error and not refresh:
+    annual_exists = isinstance(period, int) and cache.has(
+        dataset, parts, period, allow_stale=True
+    )
+    annual_provisional_empty = (
+        annual_exists
+        and cache._is_provisional_chunk(dataset, parts, period)
+        and cache._is_empty_chunk(dataset, parts, period)
+    )
+    partial_monthly_only = (
+        isinstance(period, int)
+        and not use_provided_previous
+        and (not annual_exists or annual_provisional_empty)
+    )
+
+    if strict_loss_error and not refresh and not partial_monthly_only:
         raise DataNotAvailableError(
             f"Groundwater refresh for {chunk_label} omitted {missing:,} previously cached observation keys. "
             "The original cache is unchanged. Retry later, use offline=True for the old data, "
             "or inspect the new response with cache=False or a different cache_dir."
         )
     if not refresh:
+        if partial_monthly_only:
+            assert isinstance(period, int)
+            affected_months: set[int] = set()
+            affected_labels: list[str] = []
+            affected_frames: list[pd.DataFrame] = []
+            for m_period in cache.list_monthly_periods(dataset, parts, period):
+                if cache._is_provisional_chunk(dataset, parts, m_period):
+                    continue
+                m_df = cache.read(dataset, parts, m_period)
+                if m_df is None or m_df.empty:
+                    continue
+                m_keys = _resolve_loss_key_cols(m_df, retried_df, key_cols)
+                if m_keys is None:
+                    continue
+                m_missing, _ = check_observation_loss(m_df, retried_df, m_keys)
+                if m_missing > 0:
+                    _, _, m_num = _parse_period(m_period)
+                    assert m_num is not None
+                    affected_months.add(m_num)
+                    affected_labels.append(m_period)
+                    affected_frames.append(m_df)
+            if affected_months:
+                merged_df = _merge_partial_monthly_fallback(
+                    retried_df,
+                    affected_frames,
+                    affected_months,
+                    period,
+                    date_col,
+                    retry_keys,
+                )
+                months_text = ", ".join(affected_labels[:3])
+                extra = (
+                    f" and {len(affected_labels) - 3} more"
+                    if len(affected_labels) > 3
+                    else ""
+                )
+                overlaps_window = True
+                if window_start is not None and window_end is not None:
+                    if window_end.year < period or window_start.year > period:
+                        overlaps_window = False
+                    else:
+                        win_start_month = window_start.month if window_start.year == period else 1
+                        win_end_month = window_end.month if window_end.year == period else 12
+                        overlaps_window = bool(
+                            affected_months & set(range(win_start_month, win_end_month + 1))
+                        )
+                if overlaps_window:
+                    warnings.warn(
+                        f"Automatic cache refresh for {chunk_label} omitted {missing:,} previously cached "
+                        f"observation(s) in {months_text}{extra} ({added:,} new upstream observation(s) seen) "
+                        "even after retrying. Keeping those cached monthly file(s) unchanged on disk and "
+                        "returning fresh upstream data for other months. Pass refresh=True to accept the "
+                        "upstream replacement, or cache=False to inspect the upstream response directly.",
+                        UserWarning,
+                        stacklevel=warning_stacklevel,
+                    )
+                else:
+                    warnings.warn(
+                        f"Automatic cache refresh for {chunk_label} did not save the annual cache because "
+                        f"cached {months_text}{extra} omitted {missing:,} previously cached observation(s) "
+                        "even after retrying. Returning fresh upstream data for the requested window and "
+                        "keeping cached monthly file(s) unchanged on disk. Pass refresh=True to accept the "
+                        "upstream replacement.",
+                        UserWarning,
+                        stacklevel=warning_stacklevel,
+                    )
+                return merged_df, retried_provisional
         warnings.warn(
             f"Automatic cache refresh for {chunk_label} omitted {missing:,} previously cached "
             f"observation(s) ({added:,} new upstream observation(s) seen) even after retrying. "

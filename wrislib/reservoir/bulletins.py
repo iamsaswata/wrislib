@@ -19,6 +19,7 @@ from ..config import (
     resolve_bulletin_url,
     resolve_cache_dir,
 )
+from ..core.cache import validate_cache_flags
 from ..core.tls import resolve_verify_ssl
 from ..exceptions import DataNotAvailableError
 
@@ -234,8 +235,7 @@ class BulletinStore:
         proxies: dict[str, str] | None = None,
         session: Any | None = None,
     ) -> pd.DataFrame:
-        if not cache and offline:
-            raise ValueError("Cannot combine cache=False with offline=True.")
+        validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
         url = self.bulletin_url
         local_path = _resolve_local_path(url)
         if local_path is not None:

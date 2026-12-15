@@ -409,3 +409,87 @@ def test_station_catalog_and_bulletin_store_cache_false_no_disk_io(
     assert list(b_refreshed["storage_bcm"]) == [2.2]
     assert len(bul_calls) == 4
     assert list(pd.read_parquet(store.parquet_path)["storage_bcm"]) == [2.2]
+
+
+def test_station_catalog_and_bulletin_store_reject_invalid_cache_flags(
+    tmp_path: Path,
+) -> None:
+    catalog = StationCatalog(
+        cache_dir=tmp_path / "cat",
+        catalog_url="https://example.test/cat.parquet",
+    )
+    bulletins = BulletinStore(
+        cache_dir=tmp_path / "bul",
+        bulletin_url="https://example.test/bul.parquet",
+    )
+    invalid_combos = [
+        {"cache": False, "refresh": True},
+        {"offline": True, "refresh": True},
+        {"cache": False, "offline": True},
+    ]
+    for store in (catalog, bulletins):
+        for flags in invalid_combos:
+            with pytest.raises(ValueError):
+                store.load(**flags)
+
+
+def test_annual_covers_month_has_for_window_and_is_incomplete_subyear(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = datetime(2024, 7, 31, 14, 0, tzinfo=timezone.utc)
+    _set_clock(monkeypatch, lambda: now)
+
+    cache = ChunkCache(tmp_path)
+    parts = ("admin", "Maharashtra", "Nagpur", "CGWB")
+    df = pd.DataFrame({
+        "station_code": ["S1"],
+        "datetime": [pd.Timestamp("2024-07-01")],
+        "agency": ["CGWB"],
+        "datatype_code": ["HGZ"],
+    })
+    cache.write("groundwater", parts, 2024, df, groundwater_date_split=True)
+
+    now = datetime(2024, 8, 1, 5, 0, tzinfo=timezone.utc)
+    assert not cache.annual_covers_month_freshly("groundwater", parts, 2024, 7)
+    assert not cache.has_for_window(
+        "groundwater",
+        parts,
+        2024,
+        pd.Timestamp("2024-01-01"),
+        pd.Timestamp("2024-07-31"),
+    )
+    assert cache.has_for_window(
+        "groundwater",
+        parts,
+        2024,
+        pd.Timestamp("2024-01-01"),
+        pd.Timestamp("2024-08-15"),
+    )
+    assert cache.is_incomplete_period(
+        "groundwater",
+        parts,
+        2024,
+        window_end=pd.Timestamp("2024-07-31"),
+    )
+    assert not cache.is_incomplete_period(
+        "groundwater",
+        parts,
+        2024,
+        window_end=pd.Timestamp("2024-08-15"),
+    )
+
+    now = datetime(2024, 12, 10, 12, 0, tzinfo=timezone.utc)
+    cache.write("groundwater", parts, 2024, df, groundwater_date_split=True)
+    now = datetime(2025, 1, 10, 12, 0, tzinfo=timezone.utc)
+    assert not cache.is_incomplete_period(
+        "groundwater",
+        parts,
+        2024,
+        window_end=pd.Timestamp("2024-07-31"),
+    )
+    assert cache.is_incomplete_period(
+        "groundwater",
+        parts,
+        2024,
+        window_end=pd.Timestamp("2024-12-31"),
+    )
