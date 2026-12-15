@@ -212,12 +212,12 @@ Groundwater levels in `wrislib` follow the standard hydrogeological convention o
   <rect x="428" y="250" width="328" height="28" rx="6" fill="var(--ed-surface-alt, #f8fafc)" stroke="var(--ed-border, #e2e8f0)" stroke-width="1" stroke-dasharray="4 3"/>
   <text x="592" y="268" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" fill="var(--ed-muted, #64748b)">MSL / MS4 (elevation above sea level) excluded by default</text>
 </svg>
-<figcaption>India-WRIS encodes manual depth readings (<code>HG*</code>) as positive values and CGWB telemetric piezometer readings (<code>GG*</code>, including West Bengal <code>GGD</code> and <code>GGS</code>) as negative values. By default, <code>wrislib</code> converts telemetric readings to positive depths below ground level (m bgl) while preserving negative manual readings as true artesian heads above ground and keeping the upstream sign in <code>raw_value</code>.</figcaption>
+<figcaption>India-WRIS typically encodes manual depth readings (<code>HG*</code>) as positive values and CGWB telemetric piezometer readings (<code>GG*</code>, including West Bengal <code>GGD</code> and <code>GGS</code>) as negative values, though negative raw telemetry is common rather than universal. By default, <code>wrislib</code> converts telemetric readings to positive depths below ground level (m bgl) while preserving negative manual readings as true artesian heads above ground and keeping the upstream sign in <code>raw_value</code>.</figcaption>
 </figure>
 
 Two normalization safeguards run automatically on every query:
 
-- **Positive-downward depth (`normalize_sign=True`):** Manual monitoring wells (`HG*`) and state boards report positive depths, whereas telemetric Digital Water Level Recorders (`GG*`, including West Bengal `GGD` and `GGS`, falling back to the `mode` column when codes are absent) report negative depths. `wrislib` converts telemetric readings to positive depths below ground level (m bgl) while preserving negative manual readings as true artesian heads above ground (`NEGATIVE_DEPTH`), keeping the unmodified upstream figure in `raw_value`.
+- **Positive-downward depth (`normalize_sign=True`):** Manual monitoring wells (`HG*`) and state boards generally report positive depths, whereas telemetric Digital Water Level Recorders (`GG*`, including West Bengal `GGD` and `GGS`, falling back to the `mode` column when codes are absent) commonly—rather than universally—report negative depths, and some stations report positive or mixed signs in `raw_value`. `wrislib` converts telemetric readings to positive depths below ground level (m bgl) while preserving negative manual readings as true artesian heads above ground (`NEGATIVE_DEPTH`); use `raw_value` to inspect source signs without inferring a physical cause from sign alone.
 - **Sea-level elevation exclusion (`include_elevation=False`):** Stations reporting hydraulic head above Mean Sea Level (`MSL` or `MS4`) are excluded by default so sea-level elevations never mix into depth-to-water statistics.
 
 ## Discovery
@@ -426,7 +426,7 @@ nagpur_tele = wris.groundwater(
 
 Under default `mode="all"`, 6-hourly telemetric piezometers heavily outweigh quarterly manual wells (in Nagpur during 2023, 11 telemetric wells contributed 98% of readings while 82 manual wells contributed 2%), and `wris.groundwater()` emits a `UserWarning` whenever both modes appear in the result. Filter to a single `mode=` or aggregate per station with `wris.seasonal_summary()` before computing district or basin averages.
 
-Each row's `mode` is classified from `datatype_code` (`HG*` and `MSL` as `"Manual"`, `GG*` and `MS4` as `"Telemetric"`, falling back to the portal acquisition label when the code is unrecognized) so district, station, and cached reads agree. Where a well carries both manual (`HGZ`) and telemetric (`GGZ`) observations at the same timestamp, both records are preserved as separate rows.
+Each row's `mode` is classified from `datatype_code` (`HG*` and `MSL` as `"Manual"`, `GG*` and `MS4` as `"Telemetric"`, falling back to the portal acquisition label when the code is unrecognized) so district, spatial, station, and cached reads agree. Where a well carries both manual (`HGZ`) and telemetric (`GGZ`) observations at the same timestamp, both records are preserved as separate rows; separate `mode` (e.g., `mode="manual"` or `mode="telemetric"`) before reshaping into a wide station × time matrix with `wris.to_wide()`.
 
 ## Working with Results
 

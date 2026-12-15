@@ -17,6 +17,7 @@ from wrislib.adapters.groundwater import (
     resolve_groundwater_mode,
 )
 from wrislib.core.cache import ChunkCache
+from wrislib.exceptions import DataNotAvailableError
 
 
 class FakeWrisClient:
@@ -586,3 +587,458 @@ def test_enrich_station_chunk_does_not_overwrite_canonical_mode() -> None:
     assert len(filtered) == 1
     assert filtered.loc[0, "mode"] == "Manual"
     assert filtered.loc[0, "depth_m"] == pytest.approx(8.2)
+
+
+def _spatial_mode_catalog_parquet(tmp_path: Path) -> Path:
+    catalog_path = tmp_path / "spatial_mode_catalog.parquet"
+    pd.DataFrame(
+        [
+            {
+                "dataset": "groundwater",
+                "station_code": "211830078330001",
+                "station_name": "Khangaon",
+                "agency": "CGWB",
+                "state": "Maharashtra",
+                "district": "Nagpur",
+                "basin": "Godavari",
+                "sub_basin": "Wardha",
+                "latitude": 21.3083,
+                "longitude": 78.55,
+                "mode": "Telemetric",
+                "well_type": "Dug Well",
+                "well_depth_m": 18.0,
+                "aquifer_type": "Basalt",
+                "station_status": "Active",
+            },
+            {
+                "dataset": "groundwater",
+                "station_code": "204443079041101",
+                "station_name": "Singori",
+                "agency": "CGWB",
+                "state": "Maharashtra",
+                "district": "Nagpur",
+                "basin": "Godavari",
+                "sub_basin": "Weinganga",
+                "latitude": 20.7453,
+                "longitude": 79.0697,
+                "mode": "Manual",
+                "well_type": "Dug Well",
+                "well_depth_m": 14.0,
+                "aquifer_type": "Basalt",
+                "station_status": "Active",
+            },
+            {
+                "dataset": "groundwater",
+                "station_code": "211900078340001",
+                "station_name": "Khangaon State",
+                "agency": "Maharashtra GW",
+                "state": "Maharashtra",
+                "district": "Nagpur",
+                "basin": "Godavari",
+                "sub_basin": "Wardha",
+                "latitude": 21.31,
+                "longitude": 78.552,
+                "mode": "Manual",
+                "well_type": "Dug Well",
+                "well_depth_m": 16.0,
+                "aquifer_type": "Basalt",
+                "station_status": "Active",
+            },
+            {
+                "dataset": "groundwater",
+                "station_code": "215000079300001",
+                "station_name": "Outside Narmada",
+                "agency": "CGWB",
+                "state": "Maharashtra",
+                "district": "Nagpur",
+                "basin": "Narmada",
+                "sub_basin": "Narmada Upper",
+                "latitude": 21.85,
+                "longitude": 79.45,
+                "mode": "Manual",
+                "well_type": "Dug Well",
+                "well_depth_m": 15.0,
+                "aquifer_type": "Basalt",
+                "station_status": "Active",
+            },
+        ]
+    ).to_parquet(catalog_path, index=False)
+    return catalog_path
+
+
+def _spatial_mode_dataset_handler(path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+    year = str(params["startdate"])[:4]
+    agency = params["agencyName"]
+    if year == "2002" and agency == "CGWB":
+        return [
+            _gw_record(
+                station_code="211830078330001",
+                station_name="Khangaon",
+                data_time="2002-01-10T00:00:00",
+                data_value=4.8,
+                mode="Telemetric",
+                datatype_code="HGZ",
+            ),
+            _gw_record(
+                station_code="211830078330001",
+                station_name="Khangaon",
+                data_time="2002-05-20T00:00:00",
+                data_value=8.2,
+                mode="Telemetric",
+                datatype_code="HGZ",
+            ),
+            _gw_record(
+                station_code="211830078330001",
+                station_name="Khangaon",
+                data_time="2002-08-25T00:00:00",
+                data_value=2.4,
+                mode="Telemetric",
+                datatype_code="HGZ",
+            ),
+            _gw_record(
+                station_code="211830078330001",
+                station_name="Khangaon",
+                data_time="2002-11-15T00:00:00",
+                data_value=5.1,
+                mode="Telemetric",
+                datatype_code="HGZ",
+            ),
+            _gw_record(
+                station_code="204443079041101",
+                station_name="Singori",
+                data_time="2002-01-10T00:00:00",
+                data_value=3.9,
+                mode="Manual",
+                datatype_code="HGZ",
+            ),
+            _gw_record(
+                station_code="204443079041101",
+                station_name="Singori",
+                data_time="2002-05-20T00:00:00",
+                data_value=6.1,
+                mode="Manual",
+                datatype_code="HGZ",
+            ),
+            _gw_record(
+                station_code="215000079300001",
+                station_name="Outside Narmada",
+                data_time="2002-01-10T00:00:00",
+                data_value=7.0,
+                mode="Manual",
+                datatype_code="HGZ",
+            ),
+        ]
+    if year == "2002" and agency == "Maharashtra GW":
+        return [
+            _gw_record(
+                station_code="211900078340001",
+                station_name="Khangaon State",
+                data_time="2002-01-10T00:00:00",
+                data_value=5.5,
+                mode="Manual",
+                datatype_code="HGZ",
+                agency="Maharashtra GW",
+            ),
+            _gw_record(
+                station_code="211900078340001",
+                station_name="Khangaon State",
+                data_time="2002-05-20T00:00:00",
+                data_value=9.0,
+                mode="Manual",
+                datatype_code="HGZ",
+                agency="Maharashtra GW",
+            ),
+        ]
+    if year == "2023" and agency == "CGWB":
+        return [
+            _gw_record(
+                station_code="211830078330001",
+                station_name="Khangaon",
+                data_time="2023-01-10T00:00:00",
+                data_value=5.2,
+                mode="Telemetric",
+                datatype_code="HGZ",
+            ),
+            _gw_record(
+                station_code="211830078330001",
+                station_name="Khangaon",
+                data_time="2023-05-20T00:00:00",
+                data_value=9.4,
+                mode="Telemetric",
+                datatype_code="HGZ",
+            ),
+            _gw_record(
+                station_code="211830078330001",
+                station_name="Khangaon",
+                data_time="2023-05-20T00:00:00",
+                data_value=-9.1,
+                mode="Telemetric",
+                datatype_code="GGZ",
+            ),
+            _gw_record(
+                station_code="211830078330001",
+                station_name="Khangaon",
+                data_time="2023-05-21T00:00:00",
+                data_value=-9.3,
+                mode="Telemetric",
+                datatype_code="GGZ",
+            ),
+            _gw_record(
+                station_code="204443079041101",
+                station_name="Singori",
+                data_time="2023-05-20T00:00:00",
+                data_value=6.7,
+                mode="Manual",
+                datatype_code="HGZ",
+            ),
+            _gw_record(
+                station_code="215000079300001",
+                station_name="Outside Narmada",
+                data_time="2023-05-20T00:00:00",
+                data_value=7.3,
+                mode="Manual",
+                datatype_code="HGZ",
+            ),
+            _gw_record(
+                station_code="215000079300001",
+                station_name="Outside Narmada",
+                data_time="2023-05-20T00:00:00",
+                data_value=-7.5,
+                mode="Telemetric",
+                datatype_code="GGZ",
+            ),
+        ]
+    if year == "2023" and agency == "Maharashtra GW":
+        return [
+            _gw_record(
+                station_code="211900078340001",
+                station_name="Khangaon State",
+                data_time="2023-05-20T00:00:00",
+                data_value=8.0,
+                mode="Manual",
+                datatype_code="HGZ",
+                agency="Maharashtra GW",
+            ),
+            _gw_record(
+                station_code="211900078340001",
+                station_name="Khangaon State",
+                data_time="2023-05-20T00:00:00",
+                data_value=-8.4,
+                mode="Telemetric",
+                datatype_code="GGZ",
+                agency="Maharashtra GW",
+            ),
+        ]
+    return []
+
+
+@pytest.mark.parametrize(
+    ("route_name", "route_kwargs", "expected_stations"),
+    [
+        ("near", {"near": (21.3083, 78.55, 10.0)}, {"211830078330001"}),
+        ("bbox", {"bbox": (78.50, 21.25, 78.60, 21.35)}, {"211830078330001"}),
+        ("sub_basin", {"sub_basin": "Wardha"}, {"211830078330001"}),
+        ("basin", {"basin": "Godavari"}, {"211830078330001", "204443079041101"}),
+    ],
+)
+@pytest.mark.parametrize("year", [2002, 2023])
+def test_catalog_routes_mode_filtering_matches_all_fresh_and_cached(
+    tmp_path: Path,
+    route_name: str,
+    route_kwargs: dict[str, Any],
+    expected_stations: set[str],
+    year: int,
+) -> None:
+    catalog_path = _spatial_mode_catalog_parquet(tmp_path)
+    client = FakeWrisClient(dataset_handler=_spatial_mode_dataset_handler)
+    expected_cols = (
+        [*GROUNDWATER_COLUMNS, "basin", "sub_basin", "distance_km"]
+        if route_name == "near"
+        else [*GROUNDWATER_COLUMNS, "basin", "sub_basin"]
+    )
+
+    fresh_cache_all = tmp_path / f"fresh_{route_name}_{year}_all"
+    fresh_cache_manual = tmp_path / f"fresh_{route_name}_{year}_manual"
+    fresh_cache_tele = tmp_path / f"fresh_{route_name}_{year}_tele"
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        df_all_fresh = wrislib.groundwater(
+            start=year,
+            end=year,
+            mode="all",
+            cache_dir=fresh_cache_all,
+            catalog_url=catalog_path,
+            progress=False,
+            client=client,
+            **route_kwargs,
+        )
+    df_manual_fresh = wrislib.groundwater(
+        start=year,
+        end=year,
+        mode="manual",
+        cache_dir=fresh_cache_manual,
+        catalog_url=catalog_path,
+        progress=False,
+        client=client,
+        **route_kwargs,
+    )
+    df_tele_fresh = wrislib.groundwater(
+        start=year,
+        end=year,
+        mode="telemetric",
+        cache_dir=fresh_cache_tele,
+        catalog_url=catalog_path,
+        progress=False,
+        client=client,
+        **route_kwargs,
+    )
+
+    assert list(df_all_fresh.columns) == expected_cols
+    assert list(df_manual_fresh.columns) == expected_cols
+    assert list(df_tele_fresh.columns) == expected_cols
+    assert set(df_all_fresh["station_code"]) == expected_stations
+    assert set(df_all_fresh["agency"]) == {"CGWB"}
+    assert "215000079300001" not in set(df_all_fresh["station_code"])
+    assert "211900078340001" not in set(df_all_fresh["station_code"])
+
+    expected_manual = df_all_fresh.loc[df_all_fresh["mode"] == "Manual"].reset_index(drop=True)
+    expected_tele = df_all_fresh.loc[df_all_fresh["mode"] == "Telemetric"].reset_index(drop=True)
+    pd.testing.assert_frame_equal(df_manual_fresh, expected_manual)
+    pd.testing.assert_frame_equal(df_tele_fresh, expected_tele)
+
+    khangaon_manual = df_manual_fresh.loc[df_manual_fresh["station_code"] == "211830078330001"]
+    khangaon_tele = df_tele_fresh.loc[df_tele_fresh["station_code"] == "211830078330001"]
+    if year == 2002:
+        assert len(khangaon_manual) == 4
+        assert df_tele_fresh.empty
+    else:
+        assert len(khangaon_manual) == 2
+        assert len(khangaon_tele) == 2
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        df_all_cached = wrislib.groundwater(
+            start=year,
+            end=year,
+            mode="all",
+            offline=True,
+            cache_dir=fresh_cache_all,
+            catalog_url=catalog_path,
+            progress=False,
+            **route_kwargs,
+        )
+    df_manual_cached = wrislib.groundwater(
+        start=year,
+        end=year,
+        mode="manual",
+        offline=True,
+        cache_dir=fresh_cache_all,
+        catalog_url=catalog_path,
+        progress=False,
+        **route_kwargs,
+    )
+    df_tele_cached = wrislib.groundwater(
+        start=year,
+        end=year,
+        mode="telemetric",
+        offline=True,
+        cache_dir=fresh_cache_all,
+        catalog_url=catalog_path,
+        progress=False,
+        **route_kwargs,
+    )
+
+    assert df_all_cached.attrs["chunks_cached"] > 0
+    assert df_all_cached.attrs["chunks_fetched"] == 0
+    assert df_manual_cached.attrs["chunks_cached"] > 0
+    assert df_manual_cached.attrs["chunks_fetched"] == 0
+    assert df_tele_cached.attrs["chunks_cached"] > 0
+    assert df_tele_cached.attrs["chunks_fetched"] == 0
+    pd.testing.assert_frame_equal(df_all_cached, df_all_fresh)
+    pd.testing.assert_frame_equal(df_manual_cached, expected_manual)
+    pd.testing.assert_frame_equal(df_tele_cached, expected_tele)
+
+
+def test_near_upgraded_well_manual_history_agency_bounds_and_station_discovery(
+    tmp_path: Path,
+) -> None:
+    catalog_path = _spatial_mode_catalog_parquet(tmp_path)
+    client = FakeWrisClient(dataset_handler=_spatial_mode_dataset_handler)
+    cache_dir = tmp_path / "near_khangaon_2002_cache"
+
+    df_manual = wrislib.groundwater(
+        near=(21.3083, 78.55, 10.0),
+        start=2002,
+        end=2002,
+        mode="manual",
+        cache_dir=cache_dir,
+        catalog_url=catalog_path,
+        progress=False,
+        client=client,
+    )
+    assert len(df_manual) == 4
+    assert set(df_manual["station_code"]) == {"211830078330001"}
+    assert set(df_manual["mode"]) == {"Manual"}
+    assert set(df_manual["agency"]) == {"CGWB"}
+    assert df_manual["depth_m"].tolist() == pytest.approx([4.8, 8.2, 2.4, 5.1])
+    assert df_manual["distance_km"].iloc[0] == pytest.approx(0.0, abs=1e-6)
+
+    df_all_agencies = wrislib.groundwater(
+        near=(21.3083, 78.55, 10.0),
+        start=2002,
+        end=2002,
+        agency="all",
+        mode="manual",
+        cache_dir=cache_dir,
+        catalog_url=catalog_path,
+        progress=False,
+        client=client,
+    )
+    assert len(df_all_agencies) == 6
+    assert set(df_all_agencies["station_code"]) == {"211830078330001", "211900078340001"}
+    assert set(df_all_agencies["agency"]) == {"CGWB", "Maharashtra GW"}
+    assert "204443079041101" not in set(df_all_agencies["station_code"])
+    assert "215000079300001" not in set(df_all_agencies["station_code"])
+
+    with pytest.raises(DataNotAvailableError) as exc_info:
+        wrislib.groundwater(
+            basin="Cauvery",
+            start=2002,
+            end=2002,
+            mode="manual",
+            catalog_url=catalog_path,
+            progress=False,
+            client=client,
+        )
+    assert "Check the area and agency." in str(exc_info.value)
+    assert "and mode" not in str(exc_info.value)
+
+    st_manual_basin = wrislib.stations(
+        "groundwater",
+        basin="Godavari",
+        mode="manual",
+        catalog_url=catalog_path,
+    )
+    assert sorted(st_manual_basin["station_code"].tolist()) == [
+        "204443079041101",
+        "211900078340001",
+    ]
+
+    st_manual_near_cgwb = wrislib.stations(
+        "groundwater",
+        near=(21.3083, 78.55, 10.0),
+        agency="CGWB",
+        mode="manual",
+        catalog_url=catalog_path,
+    )
+    assert st_manual_near_cgwb.empty
+
+    st_tele_near_cgwb = wrislib.stations(
+        "groundwater",
+        near=(21.3083, 78.55, 10.0),
+        agency="CGWB",
+        mode="telemetric",
+        catalog_url=catalog_path,
+    )
+    assert st_tele_near_cgwb["station_code"].tolist() == ["211830078330001"]

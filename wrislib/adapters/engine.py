@@ -1371,7 +1371,6 @@ def fetch(
                         basin=basin_items,
                         sub_basin=sub_basin_items,
                         agency=catalog_agency,
-                        mode=adapter_options.get("mode", "all"),
                         near=near,
                         bbox=bbox,
                         offline=offline,
@@ -1379,7 +1378,7 @@ def fetch(
                         proxies=_build_proxy_dict(proxy),
                     )
                     if matched.empty:
-                        advice = "Check the area, agency and mode."
+                        advice = "Check the area and agency."
                         if near is not None:
                             advice = "Check near=(latitude, longitude, radius_km) or try a larger radius."
                         if catalog_agency == spec.default_agency or catalog_agency == [spec.default_agency]:
