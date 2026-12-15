@@ -2,13 +2,11 @@ from __future__ import annotations
 
 import json
 import math
-import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
-from types import TracebackType
 from typing import Any
 
 import numpy as np
@@ -30,25 +28,19 @@ from ..core.cache import (
     warn_offline_incomplete_periods,
 )
 from ..core.client import (
-    DEFAULT_USER_AGENT,
     RETRY_DELAYS,
-    TokenBucket,
-    _extract_http_error_message,
-    _has_env_proxy,
-    _is_tcp_connect_timeout,
-    _resolve_client_proxies,
+    BaseHttpClient,
+    ClientScope,
 )
 from ..core.inputs import normalize_str_or_iterable
 from ..core.locations import DISTRICT_ALIASES, get_registry
 from ..core.progress import ProgressBar
 from ..core.spatial import filter_spatial, validate_bbox, validate_near
-from ..core.tls import resolve_verify_ssl
 from ..core.transforms import export
 from ..exceptions import (
     AmbiguousLocationError,
     ApiError,
     DataNotAvailableError,
-    GeoBlockError,
     LocationNotFoundError,
 )
 from .registry import (
@@ -765,7 +757,9 @@ def _format_ffs_timestamp(value: pd.Timestamp) -> str:
     return ts.strftime("%Y-%m-%dT%H:%M:%S")
 
 
-class FfsClient:
+class FfsClient(BaseHttpClient):
+    _geoblock_host: str = "ffs.india-water.gov.in"
+
     def __init__(
         self,
         config: WrisConfig | None = None,
@@ -774,52 +768,13 @@ class FfsClient:
         sleep_fn: Callable[[float], None] | None = None,
         base_url: str = FFS_BASE_URL,
     ) -> None:
-        self._config: WrisConfig = config if config is not None else get_config()
-        self._base_url: str = str(base_url).rstrip("/")
-        self._sleep: Callable[[float], None] = (
-            sleep_fn if sleep_fn is not None else time.sleep
+        super().__init__(
+            config=config,
+            proxy=proxy,
+            session=session,
+            sleep_fn=sleep_fn,
+            base_url=base_url,
         )
-        self._limiter: TokenBucket = TokenBucket(
-            self._config.rate_limit,
-            sleep_fn=self._sleep,
-        )
-        self._owns_session: bool = session is None
-        self._session: requests.Session = (
-            session if session is not None else requests.Session()
-        )
-        self._configure_session_headers()
-        proxies = _resolve_client_proxies(self._config, proxy)
-        if proxies:
-            self._session.proxies.update(proxies)
-        self._has_proxy: bool = bool(
-            proxies
-            or self._session.proxies
-            or (self._session.trust_env and _has_env_proxy())
-        )
-
-    def _configure_session_headers(self) -> None:
-        headers = {
-            "User-Agent": DEFAULT_USER_AGENT,
-            "Accept": "application/json, text/plain, */*",
-            "Origin": self._base_url,
-            "Referer": f"{self._base_url}/",
-        }
-        if self._owns_session:
-            self._session.headers.update(headers)
-        else:
-            for key, value in headers.items():
-                self._session.headers.setdefault(key, value)
-
-    def _backoff_delay(self, attempt: int) -> float:
-        index = min(attempt, len(RETRY_DELAYS) - 1)
-        return RETRY_DELAYS[index]
-
-    def _should_raise_geoblock(self, exc: BaseException) -> bool:
-        if self._has_proxy:
-            return False
-        if "ffs.india-water.gov.in" not in self._base_url.lower():
-            return False
-        return _is_tcp_connect_timeout(exc)
 
     def _geoblock_message(self, path: str) -> str:
         return (
@@ -835,47 +790,8 @@ class FfsClient:
         *,
         params: dict[str, Any] | None = None,
     ) -> Any:
-        url = f"{self._base_url}/{path.lstrip('/')}"
-        verify = resolve_verify_ssl(self._config.verify_ssl, session=self._session)
-        max_attempts = self._config.max_retries + 1
-        for attempt in range(max_attempts):
-            self._limiter.acquire()
-            try:
-                response = self._session.get(
-                    url,
-                    params=params,
-                    timeout=self._config.timeout,
-                    verify=verify,
-                )
-            except requests.exceptions.SSLError as exc:
-                raise ApiError(f"TLS verification or handshake failed for {self._base_url}.") from exc
-            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
-                if attempt < self._config.max_retries:
-                    self._sleep(self._backoff_delay(attempt))
-                    continue
-                if self._should_raise_geoblock(exc):
-                    raise GeoBlockError(self._geoblock_message(path)) from exc
-                raise ApiError(
-                    f"Network error requesting {path}: {exc}",
-                    status_code=None,
-                ) from exc
-            if response.status_code >= 500:
-                message = _extract_http_error_message(response)
-                if attempt < self._config.max_retries:
-                    self._sleep(self._backoff_delay(attempt))
-                    continue
-                raise ApiError(message, status_code=response.status_code)
-            if response.status_code >= 400:
-                message = _extract_http_error_message(response)
-                raise ApiError(message, status_code=response.status_code)
-            try:
-                return response.json()
-            except ValueError as exc:
-                raise ApiError(
-                    f"Invalid JSON response from {path}",
-                    status_code=response.status_code,
-                ) from exc
-        raise ApiError(f"Request retries exhausted for {path}", status_code=None)
+        payload, _ = self._request_json_with_status("GET", path, params=params)
+        return payload
 
     def fetch_station_entries(
         self,
@@ -932,50 +848,6 @@ class FfsClient:
                 break
             page_number += 1
         return all_rows
-
-    def close(self) -> None:
-        if self._owns_session:
-            self._session.close()
-
-    def __enter__(self) -> FfsClient:
-        return self
-
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        tb: TracebackType | None,
-    ) -> None:
-        self.close()
-
-
-class _FfsClientScope:
-    def __init__(
-        self,
-        external_client: FfsClient | None,
-        proxy: str | None,
-    ) -> None:
-        self._client: FfsClient | None = external_client
-        self._proxy: str | None = proxy
-        self._owned: bool = False
-
-    def get(self) -> FfsClient:
-        if self._client is None:
-            self._client = FfsClient(proxy=self._proxy)
-            self._owned = True
-        return self._client
-
-    def __enter__(self) -> _FfsClientScope:
-        return self
-
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        tb: TracebackType | None,
-    ) -> None:
-        if self._owned and self._client is not None:
-            self._client.close()
 
 
 def _to_float(value: Any) -> float:
@@ -1626,7 +1498,7 @@ def fetch_reservoir_operations(
     incomplete_periods: list[str] = []
 
     with (
-        _FfsClientScope(client, proxy) as client_scope,
+        ClientScope(client, proxy, FfsClient) as client_scope,
         ProgressBar(total=chunks_total, label="reservoir_operations", enabled=show_progress) as bar,
     ):
         for station in targets:

@@ -3,17 +3,17 @@ from __future__ import annotations
 import os
 import threading
 import time
-from pathlib import Path
 from collections.abc import Callable
+from contextlib import nullcontext
 from types import TracebackType
-from typing import Any
+from typing import Any, Generic, TypeVar
 
 import requests
 
-from ..config import WrisConfig, _tls_setting, get_config, resolve_proxy
+from ..config import WrisConfig, get_config, resolve_proxy
 from ..exceptions import ApiError, GeoBlockError
 from .groundwater_progress import notice, waiting
-from .tls import mount_wris_tls
+from .tls import mount_wris_tls, resolve_verify_ssl
 
 RETRY_DELAYS: tuple[float, ...] = (1.5, 4.0, 10.0)
 
@@ -28,6 +28,9 @@ _EMPTY_DATA_MARKERS: tuple[str, ...] = (
     "data not fetch",
     "required data not found",
 )
+
+_SelfT = TypeVar("_SelfT", bound="BaseHttpClient")
+_ClientT = TypeVar("_ClientT", bound="BaseHttpClient")
 
 
 class TokenBucket:
@@ -64,16 +67,21 @@ def _has_env_proxy() -> bool:
     return False
 
 
-def _resolve_client_proxies(
-    config: WrisConfig,
-    proxy: str | dict[str, str] | None,
+def build_proxy_dict(
+    proxy: str | dict[str, str] | None = None,
+    *,
+    config: WrisConfig | None = None,
 ) -> dict[str, str] | None:
     if isinstance(proxy, dict):
         return dict(proxy) if proxy else None
     if proxy is not None:
         cleaned = proxy.strip()
         return {"http": cleaned, "https": cleaned} if cleaned else None
-    configured = config.proxy if config.proxy is not None else resolve_proxy()
+    configured = (
+        config.proxy
+        if config is not None and config.proxy is not None
+        else resolve_proxy()
+    )
     if configured:
         return {"http": configured, "https": configured}
     return None
@@ -123,16 +131,22 @@ def _extract_envelope_data(payload: dict[str, Any], path: str) -> list[dict[str,
     raise ApiError(error_message, status_code=code_int)
 
 
-class WrisClient:
+class BaseHttpClient:
+    _geoblock_host: str = ""
+    _use_progress_hooks: bool = False
+
     def __init__(
         self,
         config: WrisConfig | None = None,
         proxy: str | dict[str, str] | None = None,
         session: requests.Session | None = None,
         sleep_fn: Callable[[float], None] | None = None,
+        *,
+        base_url: str | None = None,
     ) -> None:
         self._config: WrisConfig = config if config is not None else get_config()
-        self._base_url: str = self._config.base_url.rstrip("/")
+        resolved_base = self._config.base_url if base_url is None else str(base_url)
+        self._base_url: str = resolved_base.rstrip("/")
         self._sleep: Callable[[float], None] = sleep_fn if sleep_fn is not None else time.sleep
         self._limiter: TokenBucket = TokenBucket(
             self._config.rate_limit,
@@ -141,9 +155,9 @@ class WrisClient:
         self._owns_session: bool = session is None
         self._session: requests.Session = session if session is not None else requests.Session()
         if self._owns_session:
-            mount_wris_tls(self._session, self._base_url)
+            self._mount_tls_adapters()
         self._configure_session_headers()
-        proxies = _resolve_client_proxies(self._config, proxy)
+        proxies = build_proxy_dict(proxy, config=self._config)
         if proxies:
             self._session.proxies.update(proxies)
         self._has_proxy: bool = bool(
@@ -151,6 +165,9 @@ class WrisClient:
             or self._session.proxies
             or (self._session.trust_env and _has_env_proxy())
         )
+
+    def _mount_tls_adapters(self) -> None:
+        return None
 
     def _configure_session_headers(self) -> None:
         headers = {
@@ -170,21 +187,50 @@ class WrisClient:
         return RETRY_DELAYS[index]
 
     def _should_raise_geoblock(self, exc: BaseException) -> bool:
-        if self._has_proxy:
+        if self._has_proxy or not self._geoblock_host:
             return False
-        if "indiawris.gov.in" not in self._base_url.lower():
+        if self._geoblock_host not in self._base_url.lower():
             return False
         return _is_tcp_connect_timeout(exc)
 
     def _geoblock_message(self, path: str) -> str:
         return (
             f"Connection to {self._base_url}{path} timed out without a proxy. "
-            "Check your connection. If India-WRIS geo-blocks non-Indian IP addresses, "
-            "an Indian proxy configured via WRIS_PROXY may help."
+            "Check your connection or configure a proxy via WRIS_PROXY."
         )
 
-    def _post_raw_json_with_status(
+    def _network_error_message(self, path: str, exc: BaseException) -> str:
+        return f"Network error requesting {path}: {exc}"
+
+    def _send_http(
         self,
+        method: str,
+        url: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json_body: dict[str, Any] | None = None,
+        verify: bool | str,
+    ) -> requests.Response:
+        if method == "GET":
+            return self._session.get(
+                url,
+                params=params,
+                timeout=self._config.timeout,
+                verify=verify,
+            )
+        if method == "POST":
+            return self._session.post(
+                url,
+                params=params,
+                json=json_body,
+                timeout=self._config.timeout,
+                verify=verify,
+            )
+        raise ValueError(f"Unsupported HTTP method: {method!r}")
+
+    def _request_json_with_status(
+        self,
+        method: str,
         path: str,
         *,
         params: dict[str, Any] | None = None,
@@ -192,19 +238,18 @@ class WrisClient:
         empty_on_500_markers: tuple[str, ...] = (),
     ) -> tuple[Any, int]:
         url = f"{self._base_url}/{path.lstrip('/')}"
-        verify = _tls_setting(self._config.verify_ssl)
-        if verify is True and isinstance(getattr(self._session, "verify", None), (str, Path)):
-            verify = _tls_setting(self._session.verify)
+        verify = resolve_verify_ssl(self._config.verify_ssl, session=self._session)
         max_attempts = self._config.max_retries + 1
         for attempt in range(max_attempts):
             self._limiter.acquire()
+            wait_ctx = waiting() if self._use_progress_hooks else nullcontext()
             try:
-                with waiting():
-                    response = self._session.post(
+                with wait_ctx:
+                    response = self._send_http(
+                        method,
                         url,
                         params=params,
-                        json=json_body,
-                        timeout=self._config.timeout,
+                        json_body=json_body,
                         verify=verify,
                     )
             except requests.exceptions.SSLError as exc:
@@ -215,17 +260,16 @@ class WrisClient:
             except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
                 if attempt < self._config.max_retries:
                     delay = self._backoff_delay(attempt)
-                    notice(f"{type(exc).__name__} | Attempt {attempt + 2}/{max_attempts} in {delay:g}s")
+                    if self._use_progress_hooks:
+                        notice(f"{type(exc).__name__} | Attempt {attempt + 2}/{max_attempts} in {delay:g}s")
                     self._sleep(delay)
                     continue
                 if self._should_raise_geoblock(exc):
                     raise GeoBlockError(self._geoblock_message(path)) from exc
-                if isinstance(exc, requests.exceptions.ConnectionError):
-                    raise ApiError(
-                        f"Could not connect to {self._base_url} ({type(exc).__name__}). "
-                        "Check your network and proxy settings, then retry."
-                    ) from exc
-                raise ApiError(f"Network error requesting {path}: {exc}", status_code=None) from exc
+                raise ApiError(
+                    self._network_error_message(path, exc),
+                    status_code=None,
+                ) from exc
             if response.status_code >= 500:
                 message = _extract_http_error_message(response)
                 if response.status_code == 500 and empty_on_500_markers:
@@ -234,7 +278,8 @@ class WrisClient:
                         return [], response.status_code
                 if attempt < self._config.max_retries:
                     delay = self._backoff_delay(attempt)
-                    notice(f"HTTP {response.status_code} | Attempt {attempt + 2}/{max_attempts} in {delay:g}s")
+                    if self._use_progress_hooks:
+                        notice(f"HTTP {response.status_code} | Attempt {attempt + 2}/{max_attempts} in {delay:g}s")
                     self._sleep(delay)
                     continue
                 raise ApiError(message, status_code=response.status_code)
@@ -250,6 +295,74 @@ class WrisClient:
                 ) from exc
             return payload, response.status_code
         raise ApiError(f"Request retries exhausted for {path}", status_code=None)
+
+    def close(self) -> None:
+        if self._owns_session:
+            self._session.close()
+
+    def __enter__(self: _SelfT) -> _SelfT:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()
+
+
+class WrisClient(BaseHttpClient):
+    _geoblock_host: str = "indiawris.gov.in"
+    _use_progress_hooks: bool = True
+
+    def __init__(
+        self,
+        config: WrisConfig | None = None,
+        proxy: str | dict[str, str] | None = None,
+        session: requests.Session | None = None,
+        sleep_fn: Callable[[float], None] | None = None,
+    ) -> None:
+        super().__init__(
+            config=config,
+            proxy=proxy,
+            session=session,
+            sleep_fn=sleep_fn,
+        )
+
+    def _mount_tls_adapters(self) -> None:
+        mount_wris_tls(self._session, self._base_url)
+
+    def _geoblock_message(self, path: str) -> str:
+        return (
+            f"Connection to {self._base_url}{path} timed out without a proxy. "
+            "Check your connection. If India-WRIS geo-blocks non-Indian IP addresses, "
+            "an Indian proxy configured via WRIS_PROXY may help."
+        )
+
+    def _network_error_message(self, path: str, exc: BaseException) -> str:
+        if isinstance(exc, requests.exceptions.ConnectionError):
+            return (
+                f"Could not connect to {self._base_url} ({type(exc).__name__}). "
+                "Check your network and proxy settings, then retry."
+            )
+        return super()._network_error_message(path, exc)
+
+    def _post_raw_json_with_status(
+        self,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json_body: dict[str, Any] | None = None,
+        empty_on_500_markers: tuple[str, ...] = (),
+    ) -> tuple[Any, int]:
+        return self._request_json_with_status(
+            "POST",
+            path,
+            params=params,
+            json_body=json_body,
+            empty_on_500_markers=empty_on_500_markers,
+        )
 
     def post_raw_json(
         self,
@@ -294,11 +407,26 @@ class WrisClient:
         payload = self.post_json(path, json_body=json_body)
         return _extract_envelope_data(payload, path)
 
-    def close(self) -> None:
-        if self._owns_session:
-            self._session.close()
 
-    def __enter__(self) -> WrisClient:
+class ClientScope(Generic[_ClientT]):
+    def __init__(
+        self,
+        external_client: _ClientT | None,
+        proxy: str | None,
+        client_cls: Callable[..., _ClientT] | None = None,
+    ) -> None:
+        self._client: _ClientT | None = external_client
+        self._proxy: str | None = proxy
+        self._factory: Callable[..., Any] = WrisClient if client_cls is None else client_cls
+        self._owned: bool = False
+
+    def get(self) -> _ClientT:
+        if self._client is None:
+            self._client = self._factory(proxy=self._proxy)
+            self._owned = True
+        return self._client
+
+    def __enter__(self) -> ClientScope[_ClientT]:
         return self
 
     def __exit__(
@@ -307,4 +435,5 @@ class WrisClient:
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
-        self.close()
+        if self._owned and self._client is not None:
+            self._client.close()

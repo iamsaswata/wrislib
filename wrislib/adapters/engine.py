@@ -9,7 +9,6 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from types import TracebackType
 from typing import Any
 
 import numpy as np
@@ -18,7 +17,7 @@ import requests
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from ..config import get_config, resolve_proxy
+from ..config import get_config
 from ..core.cache import (
     ChunkCache,
     commit_refreshed_chunk,
@@ -27,7 +26,12 @@ from ..core.cache import (
     warn_offline_incomplete_periods,
 )
 from ..core.catalog import StationCatalog
-from ..core.client import RETRY_DELAYS, WrisClient
+from ..core.client import (
+    RETRY_DELAYS,
+    ClientScope as _ClientScope,
+    WrisClient,
+    build_proxy_dict as _build_proxy_dict,
+)
 from ..core.datasets import DatasetSpec, get_dataset
 from ..core.inputs import normalize_str_or_iterable
 from ..core.locations import DistrictRecord, LocationRegistry, StateRecord, get_registry
@@ -148,13 +152,6 @@ def _groundwater_arrow_schema(extra_columns: Sequence[str] = ()) -> pa.Schema:
         else:
             fields.append(pa.field(col, pa.string()))
     return pa.schema(fields)
-
-
-def _build_proxy_dict(proxy: str | None) -> dict[str, str] | None:
-    resolved = resolve_proxy(proxy)
-    if resolved is None:
-        return None
-    return {"http": resolved, "https": resolved}
 
 
 def _groundwater_empty_with_extra(
@@ -776,35 +773,6 @@ def _agency_requires_discovery(agency: str | Iterable[str] | None) -> bool:
     if items is None:
         return False
     return any(item.lower() == "all" for item in items)
-
-
-class _ClientScope:
-    def __init__(
-        self,
-        external_client: WrisClient | None,
-        proxy: str | None,
-    ) -> None:
-        self._client: WrisClient | None = external_client
-        self._proxy: str | None = proxy
-        self._owned: bool = False
-
-    def get(self) -> WrisClient:
-        if self._client is None:
-            self._client = WrisClient(proxy=self._proxy)
-            self._owned = True
-        return self._client
-
-    def __enter__(self) -> _ClientScope:
-        return self
-
-    def __exit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        tb: TracebackType | None,
-    ) -> None:
-        if self._owned and self._client is not None:
-            self._client.close()
 
 
 def _infer_non_null_schema(table: pa.Table) -> pa.Schema:
