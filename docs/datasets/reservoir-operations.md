@@ -678,37 +678,7 @@ Default `raw=False` returns a 21-column `pandas.DataFrame` sorted by `ffs_statio
     | `source` | `str` | Always `"ffs"` |
     | `qc_flag` | <code>str &#124; None</code> | Single flag: `None` (unflagged), `"MISSING_VALUE"`, or `"UNRECONCILED_STORAGE"` |
 
-## Under the Hood
-
-??? note "Upstream Sensor Codes and Default Filtering"
-
-    By default (`raw=False`), `wrislib` pivots six core upstream sensor codes into wide columns and derives total reported outflow (`outflow_cumecs`):
-
-    | Upstream Code | Output Column | Unit |
-    | --- | --- | --- |
-    | `HHS` | `level_m` | <span class="unit-pill">m MSL</span> |
-    | `FIN` | `inflow_cumecs` | <span class="unit-pill">m³/s</span> |
-    | `FOU` | `outflow_fou_cumecs` | <span class="unit-pill">m³/s</span> |
-    | `FOL` | `outflow_fol_cumecs` | <span class="unit-pill">m³/s</span> |
-    | `FOU`, `FOL` (derived) | `outflow_cumecs` | <span class="unit-pill">m³/s</span> |
-    | `MPS` | `rainfall_mm` | <span class="unit-pill">mm</span> |
-    | `STR` | `storage_mcm` | <span class="unit-pill">MCM</span> |
-
-    CWC divisions assign `FOU` and `FOL` inconsistently across dams and years, so `outflow_cumecs` sums both when present (or takes whichever is reported) while keeping `outflow_fou_cumecs` and `outflow_fol_cumecs` unmodified. Similarly, `MPS` (`rainfall_mm`) reports incremental accumulations over 1h, 3h, 6h, 12h, or 24h intervals depending on the CWC division rather than on a uniform daily schedule.
-
-    Upstream FFS streams also emit INSAT satellite telemetry (`HHT`, `MPM`, `IPC`), station battery diagnostics (`BAT`), and non-MSL local datum gauges (such as `HZS`). Filtering these out by default keeps operational tables focused while preserving full access via `raw=True`. Whenever upstream records carry both a validated and an unvalidated number, `value` uses `validated_value` and falls back to `raw_value`.
-
-??? note "Caching, Polling, and Station Codes"
-
-    - **Shared raw monthly cache:** When `cache=True`, `wrislib` fetches and caches complete calendar-month raw records per station as local Parquet files under `reservoir_operations`. Toggling between `raw=False` and `raw=True` reuses the exact same cached chunks with zero additional network requests.
-    - **Cache expiration:** Completed past months are cached permanently; the current calendar month refreshes after a **1-hour TTL**. Passing `cache=False` queries only the exact `[start, end]` window directly from FFS.
-    - **Timestamp hygiene:** Unreadable timestamps and invalid dates before 1980 (`< 1980-01-01`) are dropped automatically during normalization.
-    - **Trailing whitespace on seven station codes:** Seven CWC FFS stations carry literal trailing tabs or spaces in upstream API keys (such as `"005-DDASL\t"` and `"030-MAHGAND "`). `wrislib` exposes clean stripped codes in `ffs_station_code` and accepts either form in `station_code=`, while transparently transmitting the exact raw key to the API.
-    - **Query metadata:** Every returned table populates `df.attrs` with `dataset`, `source`, `raw`, `start`, `end`, `station_count`, `chunks_cached`, and `chunks_fetched`.
-
-??? note "Operational storage_mcm vs. Live storage_bcm"
-
-    Operational storage (`storage_mcm`, in Million Cubic Metres) is kept separate from official CWC live storage (`storage_bcm`, in Billion Cubic Metres, where `1 BCM = 1,000 MCM`) returned by `wris.reservoir()`. While the two agree closely on most linked reservoirs, FFS `storage_mcm` is maintained for real-time flood operations and on four dams (`Balimela`, `Sathanur`, `Tuirial`, `Tungabhadra`) reflects gross or unrevised capacity tables rather than official weekly live-storage bulletins.
+See [Data Sources](../reference/data-sources.md) and [Configuration](../user-guide/caching-config.md) for upstream sensor mappings, portal quirks, caching behavior, and query metadata (`df.attrs`).
 
 ## Quality Flags
 
@@ -724,8 +694,7 @@ Original readings are never deleted; issues are marked in `qc_flag`. In default 
 | <span class="flag-pill flag-warn">ABOVE_FRL</span> | `level_m > frl_m + 0.5 m` (where `mwl_m` is absent and `frl_m` is published) | Flag only |
 | <span class="flag-pill flag-warn">UNRECONCILED_STORAGE</span> | `storage_mcm` reported on `Balimela`, `Sathanur`, `Tuirial`, or `Tungabhadra` | Flag only |
 
-!!! tip "Unreconciled Storage on Four Reservoirs"
-    On four dams — **Balimela**, **Sathanur**, **Tuirial**, and **Tungabhadra** (`str_unreconciled=True` in the station catalog) — the flood portal reports gross storage or uses an older capacity table, so `storage_mcm` does not match CWC's official weekly live storage. This flag applies only to `storage_mcm`; water level, inflow, outflow, and rainfall on those same rows are unaffected by this flag.
+- **Unreconciled operational storage (`UNRECONCILED_STORAGE`):** On four dams (`Balimela`, `Sathanur`, `Tuirial`, and `Tungabhadra`; `str_unreconciled=True` in the station catalog), the flood portal reports gross storage or an older capacity table, so `storage_mcm` differs from CWC's official weekly `storage_bcm` while water level, inflow, outflow, and rainfall on those same rows remain valid.
 
 Filter to unflagged (`None`) rows when computing storage balances, or keep `UNRECONCILED_STORAGE` rows alongside unflagged rows when analyzing water level, inflow, and outflow on those four dams:
 

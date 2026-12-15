@@ -24,12 +24,10 @@ pip install wrislib
 
 ## Quickstart
 
-The Nagpur example includes both manual and automatic readings. [Getting Started](https://wrislib.github.io/getting-started/) explains the warning you may see and shows how to save the data as a CSV file.
-
 ```python
 import wrislib as wris
 
-gw = wris.groundwater(district="Nagpur", start=2023, end=2023)
+gw = wris.groundwater(district="Nagpur", start=2023, end=2023, mode="manual")
 unflagged = gw[gw["qc_flag"].isna()]
 
 tehri = wris.reservoir("Tehri", start=2020, end=2025)

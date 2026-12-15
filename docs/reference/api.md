@@ -109,7 +109,7 @@ wris.groundwater(
 | `offline` | `bool` | `False` | Serve strictly from local cache (and cached or local station catalog) without network calls. |
 | `proxy` | <code>str &#124; None</code> | `None` | Per-call proxy URL (e.g. `"socks5h://host:port"`), applied to both India-WRIS API calls and station catalog downloads. |
 | `progress` | <code>bool &#124; None</code> | `None` | Show/hide progress bar (`None` uses `wris.get_config().progress`). |
-| `out` | <code>str &#124; Path &#124; None</code> | `None` | Export output path (`.parquet`, `.csv`, `.json`, `.geojson`). Streams chunk-by-chunk for `.parquet`. |
+| `out` | <code>str &#124; Path &#124; None</code> | `None` | Export output path (`.parquet`, `.csv`, `.json`, `.geojson`). Writes deduplicated, sorted rows in batches for `.parquet`. |
 | `client` | <code>WrisClient &#124; None</code> | `None` | Optional reusable [`WrisClient`](#wrisclient) instance. |
 
 **Returns:** `pd.DataFrame` sorted by `["station_code", "datetime"]` with 22 columns:
@@ -120,9 +120,9 @@ Catalog-backed queries (`basin`, `sub_basin`, `near`, or `bbox`) additionally at
 
 See [Groundwater — Quality Flags](../datasets/groundwater.md#quality-flags) for standardization and `qc_flag` definitions.
 
-**`df.attrs`:** `dataset` (`"groundwater"`), `source` (`"indiawris.gov.in"`), `start`, `end`, `chunks_total`, `chunks_cached`, `chunks_fetched` (plus `catalog_stations_matched` on catalog-backed queries).
+**`df.attrs`:** `dataset` (`"groundwater"`), `source` (`"indiawris.gov.in"`), `start`, `end`, `chunks_total`, `chunks_cached`, `chunks_fetched` (plus `catalog_stations_matched` on catalog-backed queries and `unconfirmed_periods` when any administrative period remained empty after retries).
 
-**Warnings and Raises:** Emits `UserWarning` when `mode="all"` returns a mix of Manual and Telemetric observations. Raises `ValueError`, `TypeError`, [`LocationNotFoundError`](#exceptions), [`AmbiguousLocationError`](#exceptions), [`DataNotAvailableError`](#exceptions), [`GeoBlockError`](#exceptions), [`ApiError`](#exceptions).
+**Warnings and Raises:** Emits `UserWarning` when `mode="all"` returns a mix of Manual and Telemetric observations, when India-WRIS returns no agency list for a district under `agency="all"` (falling back to `CGWB` plus any explicitly named agencies), when an administrative period remains empty after retries (recorded in `df.attrs["unconfirmed_periods"]`), or when `offline=True` reads a pre-v0.2.1 district cache. Raises `ValueError`, `TypeError`, [`LocationNotFoundError`](#exceptions), [`AmbiguousLocationError`](#exceptions), [`DataNotAvailableError`](#exceptions), [`GeoBlockError`](#exceptions), [`ApiError`](#exceptions).
 
 ### `wris.reservoir`
 
@@ -293,7 +293,7 @@ wris.fetch(
 | `registry` | <code>LocationRegistry &#124; None</code> | `None` | Optional custom location registry override. |
 | `**adapter_options` | `Any` | — | Dataset-specific adapter options (e.g. `mode`, `normalize_sign`, `include_elevation` for `"groundwater"`). |
 
-**Returns:** Normalized `pd.DataFrame` from the dataset adapter with `df.attrs` containing `dataset`, `source`, `start`, `end`, `chunks_total`, `chunks_cached`, `chunks_fetched` (plus `catalog_stations_matched` on catalog-backed groundwater queries).
+**Returns:** Normalized `pd.DataFrame` from the dataset adapter with `df.attrs` containing `dataset`, `source`, `start`, `end`, `chunks_total`, `chunks_cached`, `chunks_fetched` (plus `catalog_stations_matched` on catalog-backed groundwater queries and `unconfirmed_periods` when any administrative groundwater period remained empty after retries).
 
 **Raises:** `ValueError`, `TypeError`, [`LocationNotFoundError`](#exceptions), [`AmbiguousLocationError`](#exceptions), [`DataNotAvailableError`](#exceptions), [`GeoBlockError`](#exceptions), [`ApiError`](#exceptions).
 
@@ -404,7 +404,7 @@ wris.reservoirs(
 
 ### `wris.stations`
 
-By default, `wris.stations()` searches the groundwater station catalogue. You can download the catalogue from outside India without a proxy. For reservoir storage, `dataset="reservoir"` returns the same results as `wris.reservoirs()`. For reservoir operations, `dataset="reservoir_operations"` is equivalent to `wris.reservoirs(operations=True)`.
+Discover monitoring stations for a dataset. For `dataset="reservoir"`, delegates to `wris.reservoirs()` with full iterable filter support. For `dataset="reservoir_operations"`, delegates to `wris.reservoirs(operations=True)`. For `dataset="groundwater"` (default), all calls query the cached unified station catalog (`station_catalog.parquet`, `55,415` groundwater wells), returning a uniform 19-column table with coordinates, basin, sub-basin, mode, and well details without requiring an Indian proxy.
 
 ```python
 wris.stations(
@@ -438,7 +438,7 @@ wris.stations(
 | `search` | <code>str &#124; None</code> | `None` | Case-insensitive substring filter across station codes, names, districts, basins, and sub-basins. |
 | `agency` | <code>str &#124; Iterable[str] &#124; None</code> | `None` | Agency filter. For `"groundwater"`, `None` and `"all"` both return all agencies in the station catalog. |
 | `mode` | `str` | `"all"` | `"all"`, `"manual"`, or `"telemetric"`. |
-| `start`, `end` | <code>date-like &#124; None</code> | `None` | Dates do not filter groundwater or reservoir listings. Groundwater searches display a warning if you supply dates. For other India-WRIS datasets, specifying `start` downloads observations and lists each station once. |
+| `start`, `end` | <code>date-like &#124; None</code> | `None` | Ignored (emitting a `UserWarning`) across all three catalog-backed datasets (`"groundwater"`, `"reservoir"`, and `"reservoir_operations"`). On other adapter-backed India-WRIS datasets, passing `start` fetches observations and returns deduplicated stations via `stations.from_dataframe()`. |
 | `near`, `bbox` | <code>spatial tuples &#124; None</code> | `None` | Spatial filters applied directly to the unified station catalog for `"groundwater"` and to bundled registries offline for `"reservoir"` and `"reservoir_operations"`. |
 | `cache_dir` | <code>str &#124; Path &#124; None</code> | `None` | Override the local cache directory for the cached station catalog. |
 | `catalog_url` | <code>str &#124; Path &#124; None</code> | `None` | Override the unified station catalog Parquet URL or local file path for `"groundwater"`. |
@@ -452,7 +452,7 @@ wris.stations(
 - `dataset="groundwater"`: uniform 19-column catalog schema (`dataset`, `station_code`, `station_name`, `agency`, `state`, `district`, `basin`, `sub_basin`, `latitude`, `longitude`, `mode`, `well_type`, `well_depth_m`, `aquifer_type`, `station_status`, `reservoir_id`, `ffs_station_code`, `frl_m`, `live_cap_bcm`, plus `distance_km` when `near` is specified).
 - Other India-WRIS datasets: master API schema (`station_code`, `station_name`, `agency`, `state`, `district`, `district_id`, `telemetric`) when `start=None`, or the output of `wris.stations.from_dataframe()` when `start` is provided.
 
-**Raises:** `ValueError`, `TypeError`, [`LocationNotFoundError`](#exceptions), [`AmbiguousLocationError`](#exceptions), [`DataNotAvailableError`](#exceptions), [`GeoBlockError`](#exceptions), [`ApiError`](#exceptions).
+**Warnings and Raises:** Emits `UserWarning` when `start` or `end` is supplied for `"groundwater"`, `"reservoir"`, or `"reservoir_operations"`. Raises `ValueError`, `TypeError`, [`LocationNotFoundError`](#exceptions), [`AmbiguousLocationError`](#exceptions), [`DataNotAvailableError`](#exceptions), [`GeoBlockError`](#exceptions), [`ApiError`](#exceptions).
 
 #### `wris.stations.from_dataframe`
 
@@ -660,7 +660,7 @@ wris.configure(
 | `bulletin_url` | `None` *(uses unified `data-latest` release archive)* | `WRIS_BULLETIN_URL` | Custom URL or local path for `cwc_weekly_bulletins.parquet`. |
 | `catalog_url` | `None` *(uses unified `data-latest` release archive)* | `WRIS_CATALOG_URL` | Custom URL or local path for `station_catalog.parquet`. |
 | `timeout` | `30.0` | — | HTTP request timeout in seconds (must be `> 0`). |
-| `verify_ssl` | `True` | — | Verify India-WRIS and CWC FFS certificates. Accepts a [CA bundle path](../user-guide/caching-config.md#certificate-errors). Setting this to `False` disables verification. |
+| `verify_ssl` | `True` | — | TLS certificate verification (<code>bool &#124; str &#124; Path</code>, default `True`), applied uniformly across India-WRIS (with bundled Sectigo intermediate certificate), CWC FFS, `StationCatalog`, and `BulletinStore`. Pass a CA bundle path or `False` to disable verification (see [TLS Verification](../user-guide/caching-config.md#tls-verification)). |
 | `rate_limit` | `2.5` | — | Maximum HTTP requests per second (`>= 0`; `0` disables throttling). |
 | `max_retries` | `3` | — | Retry attempts on network/5xx errors (`>= 0`). |
 | `page_size` | `50000` | — | India-WRIS dataset pagination size (`>= 1`), with automatic step-down fallback (`50000` → `10000` → `1000`) on upstream API errors. |

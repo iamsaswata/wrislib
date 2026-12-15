@@ -35,12 +35,12 @@
 
 === "Groundwater"
 
-    The Nagpur example includes both manual and automatic readings. [Getting Started](getting-started.md) explains the warning you may see and shows how to save the data as a CSV file.
-
     ```python
     import wrislib as wris
 
-    gw = wris.groundwater(district="Nagpur", start=2023, end=2023)
+    gw = wris.groundwater(
+        district="Nagpur", start=2023, end=2023, mode="manual"
+    )
     unflagged = gw[gw["qc_flag"].isna()]
     ```
 
@@ -100,7 +100,7 @@ Built-in seasonal summaries, time-series matrices, geospatial conversion, and ex
 
 ## Next Steps
 
-- [Getting Started](getting-started.md) — download groundwater levels for Nagpur and save them as a CSV file.
+- [Getting Started](getting-started.md) — install `wrislib` and walk through a complete discover, fetch, and export workflow.
 - [User Guide](user-guide/index.md) — date conventions, discovery, quality flags, transforms, and configuration.
 - [Explorer](explorer.md) — interactive map to browse stations across all three datasets, draw spatial selections, and copy ready-to-run `wrislib` queries.
 - [API Reference](reference/api.md) — full signatures, parameters, and return schemas for every public function.

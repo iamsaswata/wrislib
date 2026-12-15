@@ -20,7 +20,7 @@ cfg = wris.get_config()
 wris.reset_config()
 ```
 
-Set `progress=False` to hide download updates and the final summary. Warnings and errors still appear.
+Set `progress=False` to suppress download progress updates and summary lines; warnings and errors still appear.
 
 Passing an option directly to a fetch function overrides `wris.configure()` for that call only, and `wris.configure()` overrides environment variables.
 
@@ -31,31 +31,11 @@ Passing an option directly to a fetch function overrides `wris.configure()` for 
 
 See [`wris.configure()`](../reference/api.md#wrisconfigure) for all available options, defaults, and environment variables.
 
-## Certificate errors
-
-The development version checks HTTPS certificates by default for India-WRIS and CWC FFS. Version 0.2.1 disabled these checks by default.
-
-If you see a certificate error, first check your computer's date and time. On a university or office network, ask your network administrator if you need a file containing trusted certificates (a CA bundle).
-
-If your administrator provides a CA bundle, replace the path below with the path to that file. Run this code before downloading data.
-
-```python
-import wrislib as wris
-
-wris.configure(verify_ssl="/path/to/network-ca-bundle.pem")
-```
-
-The file must include all the certificates your network needs. To restore the default settings, run `wris.configure(verify_ssl=True)`.
-
 ## Local Cache
 
-By default, wrislib saves a copy of your downloads on your computer. It reuses earlier months and years and normally checks current data daily for groundwater and reservoir storage, or hourly for reservoir operations.
+Caching is enabled by default (`cache=True`). Downloaded data is stored locally in Parquet so repeated queries return without re-downloading. Completed historical months and years stay cached permanently; current-period data refreshes automatically (daily for groundwater and reservoir storage, hourly for reservoir operations).
 
-If India-WRIS returns no groundwater readings for a district, wrislib tries up to two more times. If the warning **results may be incomplete** appears, you can check the affected dates with `df.attrs.get("unconfirmed_periods", ())`, where `df` is the table you downloaded.
-
-To check again immediately, repeat the request with `cache=False`. This leaves your saved copy unchanged. Otherwise, wrislib checks again the next time you request those dates online after at least an hour has passed.
-
-Some older groundwater downloads may be incomplete. Since version 0.2.1, wrislib updates affected files the next time you request them online. If you see a warning while working offline, repeat the request with `offline=False` when you reconnect. You can keep the rest of your saved data.
+When India-WRIS returns no groundwater readings for a district window, `wrislib` retries up to twice with backoff. If the window remains empty, `wrislib` warns, records the affected period keys in `df.attrs.get("unconfirmed_periods", ())`, and rechecks online with bounded backoff (after 1 hour, then 24 hours, before confirming completed historical periods; pass `cache=False` to check immediately). Pre-v0.2.1 district caches refresh automatically on the next online query, while `offline=True` warns and keeps the existing cached data.
 
 Default cache locations:
 
@@ -92,6 +72,7 @@ gw = wris.groundwater(
     district="Nagpur",
     start=2023,
     end=2023,
+    mode="manual",
     offline=True,
 )
 ```
@@ -112,7 +93,9 @@ Route requests through an Indian proxy in whichever way fits your workflow:
     import wrislib as wris
 
     wris.configure(proxy="socks5h://host:port")
-    df = wris.groundwater(district="Nagpur", start=2023, end=2023)
+    df = wris.groundwater(
+        district="Nagpur", start=2023, end=2023, mode="manual"
+    )
     ```
 
 === "Environment"
@@ -130,11 +113,26 @@ Route requests through an Indian proxy in whichever way fits your workflow:
         district="Nagpur",
         start=2023,
         end=2023,
+        mode="manual",
         proxy="socks5h://host:port",
     )
     ```
 
 Supported URL formats: `socks5h://host:port` (recommended for SOCKS5), `socks5://host:port`, and `http://host:port` (or `http://user:pass@host:port`). SOCKS5 requires `PySocks` (`pip install "requests[socks]"`).
+
+## TLS Verification
+
+HTTPS certificate verification is enabled by default (`verify_ssl=True`). Because `indiawris.gov.in` omits an intermediate certificate, `wrislib` bundles the missing Sectigo intermediate for that host while still requiring a trusted root CA.
+
+On institutional or corporate networks using a custom certificate authority, configure a CA bundle before querying:
+
+```python
+import wrislib as wris
+
+wris.configure(verify_ssl="/path/to/ca-bundle.pem")
+```
+
+The configured CA bundle applies uniformly across India-WRIS, CWC FFS, station catalog, and weekly bulletin downloads, and must include all certificates required by your network. Restore the default setting with `wris.configure(verify_ssl=True)`.
 
 ## Reusable Sessions
 
@@ -150,12 +148,14 @@ When looping over many districts or reservoirs, reuse a client in a `with` block
             district="Nagpur",
             start=2023,
             end=2023,
+            mode="manual",
             client=client,
         )
         pune = wris.groundwater(
             district="Pune",
             start=2023,
             end=2023,
+            mode="manual",
             client=client,
         )
     ```

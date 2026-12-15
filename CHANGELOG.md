@@ -5,28 +5,29 @@ All notable changes to `wrislib` are documented in this file.
 ## [Unreleased]
 
 ### Changed
-- Groundwater summaries count a year if it contains at least one recorded depth. They show which years have no rows and which have only missing depths.
-- `wris.stations()` now warns you if you supply dates for a groundwater search. Dates do not filter the list of wells.
-- When you use `agency="all"` and India-WRIS lists no agencies for a district, wrislib warns you and checks CGWB. It also checks any agencies you named.
-- If a district download returns no groundwater readings for a period, wrislib tries up to two more times. If the period remains empty, wrislib warns you and checks again the next time you request those dates online after an hour has passed.
-- India-WRIS and CWC FFS downloads now verify HTTPS certificates by default. If your network uses a private certificate authority, you can pass a CA bundle path to `wris.configure(verify_ssl=...)`.
+- **Default Verified TLS and Uniform `verify_ssl`:** Enabled HTTPS certificate verification by default (`verify_ssl=True`, accepting `bool | str | Path` for custom CA bundles) across India-WRIS (supplying the bundled Sectigo DV R36 intermediate certificate while enforcing root CA trust), `FfsClient`, `StationCatalog`, and `BulletinStore`.
+- **Empty-Window Retries and Bounded Provisional Cache Confirmation:** Retried empty administrative groundwater windows up to twice with backoff, recording unresolved periods in `df.attrs["unconfirmed_periods"]` with a `UserWarning` and rechecking provisional caches online on a bounded `1h -> 24h` schedule before confirming completed historical periods.
+- **Missing Agency Fallback Warning (`agency="all"`):** Emitted a `UserWarning` when India-WRIS returns no agency list for a district under `agency="all"`, falling back to `CGWB` alongside any explicitly named agencies.
+- **Ignored-Dates Warning in `wris.stations()`:** Emitted a `UserWarning` when `start` or `end` is passed to `wris.stations()` across all three catalog-backed datasets (`groundwater`, `reservoir`, and `reservoir_operations`).
+- **Groundwater Coverage Summaries:** Counted a year as covered when it contains at least one recorded reading (including finite elevation readings when `include_elevation=True`), distinguishing years with no rows from years with only missing depths.
+- **Documentation Refresh:** Streamlined groundwater, reference, configuration, and discovery documentation to foreground core workflows, remove FAQ-style sections, and document TLS verification, provisional cache rechecks, and station coverage analysis.
 
 ### Fixed
-- If a station catalogue download is empty or unreadable, wrislib keeps your previous copy. Offline searches now report an error if the saved catalogue came from a different URL.
-- Groundwater Parquet files saved with `out=` now contain the same rows in the same order as the table returned in Python. To replace an older file, save the table again with `wris.export()`.
-- Some missing groundwater readings could appear as depths near 1,000 m. Run the query again to correct affected readings, including cached results. Export a fresh copy to update an older CSV. The source value stays in `raw_value`.
-- Rounding could incorrectly trigger `EXCEEDS_WELL_DEPTH` for a reading exactly 0.5 m beyond the recorded well depth. The fix applies to new and saved data and leaves the measurements unchanged.
+- **Float32 Sentinel and Well-Depth Boundary QC:** Matched single-precision rounded missing-data placeholders (such as `-999.9990234375`) as `SENTINEL_VALUE` (`depth_m = NaN`, preserving `raw_value`) and tolerated float32 rounding at the `well_depth_m + 0.5 m` boundary for `EXCEEDS_WELL_DEPTH`, applying on both live fetches and cached reads.
+- **Recursive Split `page_size` Reset:** Reset the `page_size` fallback sequence on recursive groundwater date splits so narrowed sub-ranges resume at full page size rather than remaining pinned to a smaller size.
+- **Post-Deduplication Groundwater Parquet Alignment:** Aligned `out="*.parquet"` groundwater exports with the deduplicated, sorted `DataFrame` returned in Python, writing in batches.
+- **Catalog and Bulletin Corrupt-Download Guards:** Validated downloaded `StationCatalog` and `BulletinStore` Parquet payloads (non-empty and required schema columns) before overwriting cached files, retaining the prior copy on failure and rejecting source-URL mismatches under `offline=True`.
 
 ## [0.2.1] - 2026-12-11
 
 ### Fixed
-- Large groundwater downloads could silently miss observations when India-WRIS returned overlapping pages. Full responses now trigger smaller date ranges. If the smaller requests lose previously seen observations, the download stops before saving that period.
-- Older groundwater downloads for districts may be incomplete. Run your original query online to refresh those cached periods, then export a new copy if you saved a file. Offline queries still work and warn about older downloads. A failed refresh leaves the previous file available.
-- Connection failures no longer trigger additional attempts with smaller page sizes.
+- **Adaptive Date Splitting for Groundwater Pagination:** Split full India-WRIS groundwater pages into smaller date windows instead of paginating across overlapping upstream pages, aborting before writing to cache if split windows drop previously observed rows.
+- **Legacy District Cache Upgrade:** Refreshed pre-v0.2.1 administrative groundwater caches automatically on subsequent online queries while preserving prior cached files if a refresh fails, and emitted a `UserWarning` when reading legacy caches with `offline=True`.
+- **Connection Error Retry Handling:** Stopped stepping down `page_size` after `requests.exceptions.ConnectionError` failures.
 
 ### Changed
-- Groundwater downloads by district now show the requested area, agency, waiting and retry messages, observed dates, years with readings, station count and flagged rows. Use `progress=False` to hide progress.
-- Getting Started follows one Nagpur groundwater request from installation to a CSV you can open in a spreadsheet.
+- **Groundwater Progress Reporting:** Displayed target scope, agency, waiting and retry notices, observed date span, year coverage, station count, and flagged-row summary during administrative groundwater fetches (controlled via `progress=False`).
+- **Getting Started Walkthrough:** Focused the Getting Started guide on a single end-to-end Nagpur groundwater workflow.
 
 ## [0.2.0] - 2026-12-11
 

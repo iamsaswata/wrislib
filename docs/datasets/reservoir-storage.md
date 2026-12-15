@@ -430,14 +430,12 @@ Passing `end=` without `start=`, or omitting `start=` with `freq="daily"`, `sour
 
 See [`wris.reservoir()`](../reference/api.md#wrisreservoir) for caching, offline, and client parameters.
 
-!!! note "Name and Scope Resolution"
-    `name=` matches standard reservoir names, aliases (`"Bhakra"`, `"KRS"`), and NRLD IDs (`"D00742"`), stripping `"Dam"` or `"Reservoir"` suffixes; basin aliases (`"Kaveri"` to `"Cauvery"`) resolve automatically. Unknown names raise `LocationNotFoundError`, ambiguous matches raise `AmbiguousLocationError` (narrow with `state=` or `basin=`), and valid filters matching zero dams raise `DataNotAvailableError`. Omit all filters to query all 178 CWC reservoirs.
+`name=` matches standard reservoir names, aliases (`"Bhakra"`, `"KRS"`), and NRLD IDs (`"D00742"`), stripping `"Dam"` or `"Reservoir"` suffixes; basin aliases (`"Kaveri"` to `"Cauvery"`) resolve automatically. Unknown names raise `LocationNotFoundError`, ambiguous matches raise `AmbiguousLocationError` (narrow with `state=` or `basin=`), and valid filters matching zero dams raise `DataNotAvailableError`. Omit all filters to query all 178 CWC reservoirs.
+
+For non-CWC state agencies, pass `freq="daily"` to keep native daily rows rather than weekly Thursday aggregates. Non-CWC records on India-WRIS generally lack coordinates and basin labels, so combining a non-CWC `agency=` with `near=`, `bbox=`, `basin=`, or `sub_basin=` emits a `UserWarning` and may return an empty table. Bundled catalog features (`wris.reservoirs()`, aliases, NRLD IDs), omitting dates, and `source="bulletin"` apply only to `agency="CWC"`.
 
 !!! warning "CWC Daily History Cutoff and Blackout"
     India-WRIS CWC daily history covers 150 matched reservoirs across three intervals: continuous records from `1991-01-01` to `2024-05-26`, an upstream blackout from `2024-05-27` to `2025-05-26`, and a short tail from `2025-05-27` to `2025-07-11`. Requesting `freq="daily"` wholly inside the blackout, after `2025-07-11`, or for the 28 bulletin-only reservoirs raises `DataNotAvailableError`; spans overlapping `2024-05-27`–`2025-05-26` emit a `UserWarning`, and spans crossing `2025-07-11` warn and truncate there. Use default `freq="weekly"` for continuous coverage or [Reservoir Operations](reservoir-operations.md) for current hourly data.
-
-!!! note "State Agencies"
-    For non-CWC agencies, pass `freq="daily"` to keep native daily rows rather than weekly Thursday aggregates. Non-CWC state records on India-WRIS generally lack coordinates and basin labels, so combining a non-CWC `agency=` with `near=`, `bbox=`, `basin=`, or `sub_basin=` emits a `UserWarning` and may return an empty table. Bundled registry features (`wris.reservoirs()`, aliases, NRLD IDs), omitting dates, and `source="bulletin"` apply only to `agency="CWC"`.
 
 ## Working with Results
 
@@ -656,25 +654,7 @@ Use built-in hydrological transforms to pivot reservoirs into a date-by-dam matr
     | `qc_flag` | <code>str &#124; None</code> | `None` (unflagged) or comma-separated quality flags (see [Quality Flags](#quality-flags)) |
     | `distance_km` | `float64` | Great-circle distance in km (attached on `near=` queries) |
 
-## Under the Hood
-
-??? note "Weekly Alignment and Source Precedence"
-
-    Under default `freq="weekly"`, historical daily observations from India-WRIS are grouped into Friday–Thursday seven-day windows. Within each window, `wrislib` selects the latest non-null observation and stamps it to that window's Thursday date so multi-decade series align cleanly with CWC's weekly bulletins. Legacy `cwc_bulletin` rows (`2024-06`–`2025-03`) are likewise aligned to their official bulletin week-ending date to match `rsms_bulletin` Thursdays.
-
-    When sources overlap on the same reservoir and Thursday date, rows are deduplicated by strict precedence: `"rsms_bulletin"` > `"cwc_bulletin"` > `"wris"`. Benchmark columns (`last_year_storage_bcm` and `normal_10yr_storage_bcm`) are published exclusively in CWC bulletins, so historical `"wris"` rows carry `NaN` in those two columns rather than synthetic estimates.
-
-??? note "Caching, Batching, and Bulletin Store"
-
-    Historical India-WRIS queries adapt their local Parquet cache layout to query size: requests targeting 10 or fewer named reservoirs cache per-dam chunks (`wris_cwc/<reservoir_id>`), whereas larger lists, basin or state queries, and national calls fetch and cache shared yearly all-India chunks (`wris_cwc/all`) so subsequent basin slices reuse the same disk cache with zero network traffic.
-
-    The hosted CWC weekly bulletin Parquet archive is cached locally with a 24-hour TTL; override its source with `bulletin_url=`, `wris.configure(bulletin_url=...)`, or the `WRIS_BULLETIN_URL` environment variable. Every returned `DataFrame` records query details in `df.attrs` (`dataset`, `agency`, `freq`, `sources`, `start`, `end`, `reservoir_count`, `chunks_cached`, `chunks_fetched`).
-
-??? note "Registry and Name Matching"
-
-    The bundled CWC registry covers 178 reservoirs across 24 states and 20 river basins, keyed by official National Register of Large Dams (NRLD) IDs so historical records remain linked even when upstream display names change. **93** carry `ffs_station_code` — **87** inflow-forecast dams in `wris.reservoir_operations()`, plus 6 base river-level stations.
-
-    For historical India-WRIS retrieval, `wrislib` queries the level-and-storage timeseries download endpoint (`/resdnlddata`) rather than the summary dataset endpoint (`/Dataset/Reservoir`) because the latter pads non-reporting days with spurious `0.00` values, whereas `/resdnlddata` preserves true missing observations cleanly as `NaN`.
+See [Data Sources](../reference/data-sources.md) and [Configuration](../user-guide/caching-config.md) for weekly alignment, portal details, caching behavior, and query metadata (`df.attrs`).
 
 ## Quality Flags
 
@@ -691,8 +671,8 @@ Original readings are kept and issues are marked in `qc_flag`: suspect or bounda
 | <span class="flag-pill flag-warn">IMPLAUSIBLE_LEVEL</span> | Water level `<= 0` m, or `< 0.5 × frl_m` (where `frl_m >= 50 m` and `dsl_m` is absent) | Flagged, value preserved |
 | <span class="flag-pill flag-warn">STORAGE_CURVE_STEP</span> | From `2025-05-01` onward on `Bhadra`, `Chaskaman`, `Ghataprabha`, `Jirgo`, `Kaddam`, `Kangsabati`, `Malaprabha`, `Mayurakshi`, `Omkareshwar`, `Panchet Hill`, `Shetrunji`, `Singur`, `Somasila`, or `Tenughat` following official capacity-curve revisions | Flagged, valid reading |
 
-!!! tip "Handling STORAGE_CURVE_STEP in Multi-Year Trends"
-    From `2025-05-01`, CWC revised elevation–storage curves for 14 reservoirs: `Bhadra`, `Chaskaman`, `Ghataprabha`, `Jirgo`, `Kaddam`, `Kangsabati`, `Malaprabha`, `Mayurakshi`, `Omkareshwar`, `Panchet Hill`, `Shetrunji`, `Singur`, `Somasila`, and `Tenughat`. `STORAGE_CURVE_STEP` rows are valid official readings: keep them alongside unflagged (`None`) rows for snapshots and basin totals, and adjust for the step when comparing pre- and post-May 2025 trends.
+- **Capacity-curve revisions (`STORAGE_CURVE_STEP`):** From `2025-05-01`, CWC revised elevation–storage curves for 14 reservoirs (`Bhadra`, `Chaskaman`, `Ghataprabha`, `Jirgo`, `Kaddam`, `Kangsabati`, `Malaprabha`, `Mayurakshi`, `Omkareshwar`, `Panchet Hill`, `Shetrunji`, `Singur`, `Somasila`, and `Tenughat`). These rows are valid official readings: keep them alongside unflagged (`None`) rows for snapshots and basin totals, and verify the step before multi-year trend comparisons.
+- **Monsoon flood cushion on DVC dams:** Damodar Valley Corporation (DVC) flood-control reservoirs (`Maithon`, `Panchet Hill`, `Konar`, and `Tilaiya`) allocate temporary monsoon flood cushion above FRL up to MWL, so monsoon `EXCEEDS_FRL` flags on these four dams can reflect planned flood storage rather than a reporting error.
 
 Filter flags explicitly before computing climatologies, anomalies, or basin aggregates:
 
@@ -705,9 +685,6 @@ for_totals = krishna[
     krishna["qc_flag"].fillna("").isin(["", "STORAGE_CURVE_STEP"])
 ]
 ```
-
-!!! tip "Monsoon Flood Cushion on DVC Dams"
-    Damodar Valley Corporation (DVC) flood-control reservoirs — `Maithon`, `Panchet Hill`, `Konar`, and `Tilaiya` — allocate temporary monsoon flood cushion above FRL up to MWL. Monsoon `EXCEEDS_FRL` flags on these four dams can reflect planned flood storage rather than a reporting error.
 
 ## See Also
 
