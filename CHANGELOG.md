@@ -4,6 +4,9 @@ All notable changes to `wrislib` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Explicit Cache Refresh (`refresh=True`) & Uniform `cache=True`:** Added `refresh=False` across all five remote data functions (`wris.groundwater()`, `wris.reservoir()`, `wris.reservoir_operations()`, `wris.stations()`, and `wris.fetch()`) and `cache=True` on `wris.stations()`, rejecting conflicting flag combinations (`refresh=True` with `offline=True` or `cache=False`, and `cache=False` with `offline=True`) with `ValueError`.
+
 ### Changed
 - **Default Verified TLS and Uniform `verify_ssl`:** Enabled HTTPS certificate verification by default (`verify_ssl=True`, accepting `bool | str | Path` for custom CA bundles) across India-WRIS (supplying the bundled Sectigo DV R36 intermediate certificate while enforcing root CA trust), `FfsClient`, `StationCatalog`, and `BulletinStore`.
 - **Empty-Window Retries and Bounded Provisional Cache Confirmation:** Retried empty administrative groundwater windows up to twice with backoff, recording unresolved periods in `df.attrs["unconfirmed_periods"]` with a `UserWarning` and rechecking provisional caches online on a bounded `1h -> 24h` schedule before confirming completed historical periods.
@@ -22,6 +25,10 @@ All notable changes to `wrislib` are documented in this file.
 - **Post-Deduplication Groundwater Parquet Alignment:** Aligned `out="*.parquet"` groundwater exports with the deduplicated, sorted `DataFrame` returned in Python, writing in batches.
 - **Catalog and Bulletin Corrupt-Download Guards:** Validated downloaded `StationCatalog` and `BulletinStore` Parquet payloads (non-empty and required schema columns) before overwriting cached files, retaining the prior copy on failure and rejecting source-URL mismatches under `offline=True`.
 - **GeoDataFrame Active Geometry & CRS in GeoJSON Export:** Updated `wris.export(..., ".geojson")` to serialize a `GeoDataFrame`'s active geometry column (including edited, custom-named, and non-Point geometries) transformed to `EPSG:4326`, rejecting missing CRS, excluding all geometry-dtype columns from properties, and syncing `latitude`/`longitude` properties with exported WGS84 points without mutating the input.
+- **Completion-Boundary Cache Freshness & IST Clock:** Recorded UTC `wrislib_written_at` metadata in every cached Parquet footer (taking precedence over `manifest.json` and file `mtime`) and evaluated period boundaries in IST (`UTC+05:30`), automatically refreshing mid-period caches once after their month or year ends while warning on `offline=True` reads of incomplete periods.
+- **Annual and Monthly Cache Reconciliation:** Reconciled overlapping annual and monthly Parquet chunks by write timestamp across both online and offline reads (including CWC per-dam vs. pan-India `wris_cwc` scopes) and pruned superseded monthly files after confirmed annual writes.
+- **Strict No-Disk `cache=False` Bypass:** Ensured `cache=False` never reads or writes local cache files across chunked datasets, `StationCatalog`, and `BulletinStore`.
+- **Retry-Once Observation-Loss Protection on Cache Refresh:** Refused empty (0-row) overwrites of non-empty caches across all three datasets (even under `refresh=True`), checked key loss against reconciled overlapping chunks before pruning, retried once on key loss to self-heal transient truncations, preserved existing cache with a `UserWarning` on persistent automatic loss, and replaced with a `UserWarning` under explicit `refresh=True`.
 
 ## [0.2.1] - 2026-12-11
 

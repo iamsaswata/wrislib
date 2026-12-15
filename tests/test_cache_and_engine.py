@@ -6,13 +6,14 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
+import pyarrow.parquet as pq
 import pytest
 
 import wrislib
 from wrislib.adapters.engine import _paginate_dataset, _resolve_date_bounds
 from wrislib.adapters.groundwater import GROUNDWATER_COLUMNS
 from wrislib.config import get_config
-from wrislib.core.cache import ChunkCache
+from wrislib.core.cache import ChunkCache, _WRITTEN_AT_KEY, ist_today
 from wrislib.exceptions import (
     AmbiguousLocationError,
     ApiError,
@@ -134,6 +135,10 @@ def test_chunk_cache_read_write_info_clear_and_ttl(tmp_path: Path) -> None:
     old_ts = (datetime.now(timezone.utc) - timedelta(hours=48)).isoformat()
     manifest["entries"][key]["written_at"] = old_ts
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    curr_table = pq.read_table(curr_path)
+    curr_meta = dict(curr_table.schema.metadata or {})
+    curr_meta[_WRITTEN_AT_KEY] = old_ts.encode("utf-8")
+    pq.write_table(curr_table.replace_schema_metadata(curr_meta), curr_path)
 
     assert not cache.has("groundwater", ("admin", "Goa", "NORTH GOA", "CGWB"), current_year)
     assert cache.has(
@@ -693,10 +698,13 @@ def test_chunk_cache_monthly_period_and_ttl(tmp_path: Path) -> None:
 
     manifest_path = cache_root / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    manifest["entries"][curr_key]["written_at"] = (
-        datetime.now(timezone.utc) - timedelta(hours=48)
-    ).isoformat()
+    old_ts = (datetime.now(timezone.utc) - timedelta(hours=48)).isoformat()
+    manifest["entries"][curr_key]["written_at"] = old_ts
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    curr_table = pq.read_table(curr_path)
+    curr_meta = dict(curr_table.schema.metadata or {})
+    curr_meta[_WRITTEN_AT_KEY] = old_ts.encode("utf-8")
+    pq.write_table(curr_table.replace_schema_metadata(curr_meta), curr_path)
 
     assert not cache.has("groundwater", ("admin", "Maharashtra", "Nagpur", "CGWB"), curr_period)
     assert cache.has(
@@ -918,7 +926,7 @@ def test_zero_island_and_sentinel_preserved_across_cache_roundtrip(tmp_path: Pat
 
 
 def test_resolve_date_bounds_option_a_uniform_open_end_and_explicit_end() -> None:
-    today = pd.Timestamp(date.today())
+    today = pd.Timestamp(ist_today())
 
     assert _resolve_date_bounds(2023, None) == (pd.Timestamp("2023-01-01"), today)
     assert _resolve_date_bounds("2023-06", None) == (pd.Timestamp("2023-06-01"), today)

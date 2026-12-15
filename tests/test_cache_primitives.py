@@ -1,0 +1,411 @@
+from __future__ import annotations
+
+import json
+import os
+from datetime import date, datetime, timedelta, timezone
+from io import BytesIO
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+import pyarrow.parquet as pq
+import pytest
+import requests
+
+import wrislib
+from wrislib.core import cache as cache_module
+from wrislib.core.cache import (
+    IST,
+    ChunkCache,
+    _GW_METHOD_KEY,
+    _GW_PROVISIONAL_RECHECKS,
+    _GW_PROVISIONAL_SINCE,
+    _WRITTEN_AT_KEY,
+    check_observation_loss,
+    ist_now,
+    ist_today,
+    period_end_exclusive_ist,
+    utc_now,
+    validate_cache_flags,
+)
+from wrislib.core.catalog import StationCatalog
+from wrislib.exceptions import DataNotAvailableError
+from wrislib.reservoir.bulletins import BulletinStore
+
+
+def _set_clock(monkeypatch: pytest.MonkeyPatch, get_now: Any) -> None:
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            current = get_now()
+            if tz is None:
+                return current.replace(tzinfo=None)
+            return current.astimezone(tz)
+
+    monkeypatch.setattr(cache_module, "datetime", Clock)
+
+
+def _parquet_bytes(df: pd.DataFrame) -> bytes:
+    buf = BytesIO()
+    df.to_parquet(buf, index=False)
+    return buf.getvalue()
+
+
+class _FakeResponse:
+    def __init__(self, content: bytes, status_code: int = 200) -> None:
+        self.content = content
+        self.status_code = status_code
+        self.headers: dict[str, str] = {"ETag": '"test-etag"'}
+
+
+def test_ist_clock_and_period_boundaries(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = datetime(2025, 12, 31, 18, 29, 59, tzinfo=timezone.utc)
+    _set_clock(monkeypatch, lambda: now)
+
+    assert utc_now() == now
+    assert ist_now() == datetime(2025, 12, 31, 23, 59, 59, tzinfo=IST)
+    assert ist_today() == date(2025, 12, 31)
+
+    cache = ChunkCache()
+    assert cache._is_current_period(2025)
+    assert cache._is_current_period("2025-12")
+    assert not cache._is_current_period("2025-11")
+    assert not cache._is_current_period(2024)
+
+    now = datetime(2025, 12, 31, 18, 30, 0, tzinfo=timezone.utc)
+    assert ist_now() == datetime(2026, 1, 1, 0, 0, 0, tzinfo=IST)
+    assert ist_today() == date(2026, 1, 1)
+    assert not cache._is_current_period(2025)
+    assert not cache._is_current_period("2025-12")
+    assert cache._is_current_period(2026)
+    assert cache._is_current_period("2026-01")
+
+    assert period_end_exclusive_ist("2024") == datetime(2025, 1, 1, 0, 0, tzinfo=IST)
+    assert period_end_exclusive_ist(2024) == datetime(2025, 1, 1, 0, 0, tzinfo=IST)
+    assert period_end_exclusive_ist("2024-02") == datetime(2024, 3, 1, 0, 0, tzinfo=IST)
+    assert period_end_exclusive_ist("2024-12") == datetime(2025, 1, 1, 0, 0, tzinfo=IST)
+
+
+def test_written_at_three_tier_priority_and_footer_preservation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    t1 = datetime(2026, 2, 1, 10, 0, tzinfo=timezone.utc)
+    t2 = datetime(2026, 2, 2, 10, 0, tzinfo=timezone.utc)
+    t3 = datetime(2026, 2, 3, 10, 0, tzinfo=timezone.utc)
+    _set_clock(monkeypatch, lambda: t1)
+
+    cache = ChunkCache(tmp_path)
+    parts = ("admin", "Maharashtra", "Nagpur", "CGWB")
+    df = pd.DataFrame({
+        "station_code": ["S1"],
+        "datetime": [pd.Timestamp("2024-01-01")],
+        "agency": ["CGWB"],
+        "datatype_code": ["GGZ"],
+    })
+    path = cache.write(
+        "groundwater",
+        parts,
+        2024,
+        df,
+        groundwater_date_split=True,
+        groundwater_provisional=True,
+        provisional_rechecks=1,
+    )
+    meta = pq.read_metadata(path).metadata or {}
+    assert meta[_WRITTEN_AT_KEY] == t1.isoformat().encode("utf-8")
+    assert _GW_METHOD_KEY in meta
+    assert _GW_PROVISIONAL_SINCE in meta
+    assert _GW_PROVISIONAL_RECHECKS in meta
+
+    manifest_path = tmp_path / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    key = path.relative_to(tmp_path).as_posix()
+    manifest["entries"][key]["written_at"] = t2.isoformat()
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    os.utime(path, (t3.timestamp(), t3.timestamp()))
+    assert cache.written_at("groundwater", parts, 2024) == t1
+
+    table = pq.read_table(path)
+    stripped_meta = dict(table.schema.metadata or {})
+    stripped_meta.pop(_WRITTEN_AT_KEY, None)
+    pq.write_table(table.replace_schema_metadata(stripped_meta), path)
+    os.utime(path, (t3.timestamp(), t3.timestamp()))
+    assert cache.written_at("groundwater", parts, 2024) == t2
+
+    manifest_path.unlink()
+    assert cache.written_at("groundwater", parts, 2024) == t3
+
+    assert cache.written_at("groundwater", parts, 2020) is None
+
+    empty_path = cache.write("reservoir", ("cwc", "tehri"), 2024, pd.DataFrame())
+    empty_path.unlink()
+    assert cache.written_at("reservoir", ("cwc", "tehri"), 2024) == t1
+
+
+def test_completion_boundary_freshness_and_incomplete_period(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = datetime(2024, 12, 31, 18, 29, 59, tzinfo=timezone.utc)
+    _set_clock(monkeypatch, lambda: now)
+
+    cache = ChunkCache(tmp_path)
+    parts = ("cwc", "tehri")
+    df = pd.DataFrame({"date": [pd.Timestamp("2024-06-01")], "storage_bcm": [1.2]})
+    path = cache.write("reservoir", parts, 2024, df)
+    key = path.relative_to(tmp_path).as_posix()
+
+    assert cache.is_fresh(key, 2024, ttl_hours=24.0)
+    assert not cache.is_incomplete_period("reservoir", parts, 2024)
+
+    now = datetime(2024, 12, 31, 18, 30, 0, tzinfo=timezone.utc)
+    assert not cache.is_fresh(key, 2024, ttl_hours=24.0)
+    assert not cache.has("reservoir", parts, 2024)
+    assert cache.has("reservoir", parts, 2024, allow_stale=True)
+    assert cache.is_incomplete_period("reservoir", parts, 2024)
+
+    cache.write("reservoir", parts, 2024, df)
+    assert cache.is_fresh(key, 2024, ttl_hours=0.0)
+    assert not cache.is_incomplete_period("reservoir", parts, 2024)
+
+    now = datetime(2026, 6, 1, 0, 0, tzinfo=timezone.utc)
+    assert cache.is_fresh(key, 2024, ttl_hours=0.0)
+    assert not cache.is_incomplete_period("reservoir", parts, 2024)
+
+
+def test_reconciled_period_and_pruning_behavior(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = datetime(2025, 2, 1, 0, 0, tzinfo=timezone.utc)
+    _set_clock(monkeypatch, lambda: now)
+
+    cache = ChunkCache(tmp_path)
+    parts = ("cwc", "tehri")
+    annual_df = pd.DataFrame({
+        "date": [pd.Timestamp("2024-01-10"), pd.Timestamp("2024-02-10")],
+        "storage_bcm": [1.0, 2.0],
+    })
+    cache.write("reservoir", parts, 2024, annual_df)
+    assert cache.list_monthly_periods("reservoir", parts, 2024) == []
+    assert not cache.has_newer_monthly("reservoir", parts, 2024)
+
+    jan_from_annual = cache.read_reconciled_period("reservoir", parts, "2024-01", "date")
+    assert jan_from_annual is not None
+    assert list(jan_from_annual["storage_bcm"]) == [1.0]
+
+    now = datetime(2025, 3, 1, 0, 0, tzinfo=timezone.utc)
+    newer_jan = pd.DataFrame({
+        "date": [pd.Timestamp("2024-01-10"), pd.Timestamp("2024-01-20")],
+        "storage_bcm": [1.5, 1.8],
+    })
+    cache.write("reservoir", parts, "2024-01", newer_jan)
+    assert cache.list_monthly_periods("reservoir", parts, 2024) == ["2024-01"]
+    assert cache.has_newer_monthly("reservoir", parts, 2024)
+    assert cache.has_newer_monthly("reservoir", parts, 2024, months=[1])
+    assert not cache.has_newer_monthly("reservoir", parts, 2024, months=[2])
+
+    reconciled_annual = cache.read_reconciled_period("reservoir", parts, 2024, "date")
+    assert reconciled_annual is not None
+    assert sorted(reconciled_annual["storage_bcm"].tolist()) == [1.5, 1.8, 2.0]
+
+    reconciled_jan = cache.read_reconciled_period("reservoir", parts, "2024-01", "date")
+    assert reconciled_jan is not None
+    assert sorted(reconciled_jan["storage_bcm"].tolist()) == [1.5, 1.8]
+
+    now = datetime(2025, 4, 1, 0, 0, tzinfo=timezone.utc)
+    updated_annual = pd.DataFrame({
+        "date": [pd.Timestamp("2024-01-10"), pd.Timestamp("2024-02-10")],
+        "storage_bcm": [1.9, 2.1],
+    })
+    cache.write("reservoir", parts, 2024, updated_annual)
+    assert cache.list_monthly_periods("reservoir", parts, 2024) == []
+    assert not cache.chunk_path("reservoir", parts, "2024-01").exists()
+
+    reconciled_jan_after = cache.read_reconciled_period("reservoir", parts, "2024-01", "date")
+    assert reconciled_jan_after is not None
+    assert reconciled_jan_after["storage_bcm"].tolist() == [1.9]
+    assert cache.read_reconciled_period("reservoir", parts, 2020, "date") is None
+
+
+def test_provisional_annual_write_does_not_prune_monthly_and_empty_overwrite_blocked(
+    tmp_path: Path,
+) -> None:
+    cache = ChunkCache(tmp_path)
+    gw_parts = ("admin", "Maharashtra", "Nagpur", "CGWB")
+    gw_df = pd.DataFrame({
+        "station_code": ["A"],
+        "datetime": [pd.Timestamp("2024-01-05")],
+        "agency": ["CGWB"],
+        "datatype_code": ["GGZ"],
+    })
+    cache.write("groundwater", gw_parts, "2024-01", gw_df, groundwater_date_split=True)
+    cache.write(
+        "groundwater",
+        gw_parts,
+        2024,
+        gw_df.iloc[:0],
+        groundwater_date_split=True,
+        groundwater_provisional=True,
+    )
+    assert cache.chunk_path("groundwater", gw_parts, "2024-01").is_file()
+    reconciled = cache.read_reconciled_period("groundwater", gw_parts, 2024, "datetime")
+    assert reconciled is not None
+    assert len(reconciled) == 1
+
+    with pytest.raises(DataNotAvailableError, match="original cache is unchanged"):
+        cache.write("groundwater", gw_parts, 2024, gw_df.iloc[:0], groundwater_date_split=True)
+    assert cache.chunk_path("groundwater", gw_parts, "2024-01").is_file()
+
+    res_parts = ("cwc", "almatti")
+    res_df = pd.DataFrame({"date": [pd.Timestamp("2024-05-01")], "storage_bcm": [2.5]})
+    cache.write("reservoir", res_parts, "2024-05", res_df)
+    with pytest.raises(DataNotAvailableError, match="original cache is unchanged"):
+        cache.write("reservoir", res_parts, "2024-05", pd.DataFrame())
+    with pytest.raises(DataNotAvailableError, match="original cache is unchanged"):
+        cache.write("reservoir", res_parts, 2024, pd.DataFrame())
+    assert len(cache.read("reservoir", res_parts, "2024-05")) == 1
+
+
+def test_check_observation_loss_normalizes_dates_and_preserves_whitespace() -> None:
+    prev = pd.DataFrame({
+        "ffs_station_code": ["005-DDASL\t", "005-DDASL\t"],
+        "datetime": pd.Series(
+            [pd.Timestamp("2024-01-01 06:00:00"), pd.Timestamp("2024-01-02 06:00:00")],
+            dtype="datetime64[us]",
+        ),
+        "datatype_code": ["HHS", "FIN"],
+    })
+    new = pd.DataFrame({
+        "ffs_station_code": ["005-DDASL\t", "005-DDASL\t"],
+        "datetime": [datetime(2024, 1, 2, 6, 0, 0), "2024-01-03T06:00:00"],
+        "datatype_code": ["FIN", "HHS"],
+    })
+    missing, added = check_observation_loss(
+        prev, new, ["ffs_station_code", "datetime", "datatype_code"]
+    )
+    assert (missing, added) == (1, 1)
+    assert check_observation_loss(None, new, ["ffs_station_code", "datetime", "datatype_code"]) == (
+        0,
+        2,
+    )
+    assert check_observation_loss(prev, pd.DataFrame(), ["ffs_station_code", "datetime", "datatype_code"]) == (
+        2,
+        0,
+    )
+
+
+def test_validate_cache_flags_across_all_five_public_apis() -> None:
+    validate_cache_flags(cache=True, offline=False, refresh=False)
+    validate_cache_flags(cache=True, offline=True, refresh=False)
+    validate_cache_flags(cache=True, offline=False, refresh=True)
+    validate_cache_flags(cache=False, offline=False, refresh=False)
+
+    invalid_combos = [
+        {"cache": True, "offline": True, "refresh": True},
+        {"cache": False, "offline": False, "refresh": True},
+        {"cache": False, "offline": True, "refresh": False},
+    ]
+    for combo in invalid_combos:
+        with pytest.raises(ValueError):
+            validate_cache_flags(**combo)
+        with pytest.raises(ValueError):
+            wrislib.groundwater(district="Nagpur", start=2024, end=2024, **combo)
+        with pytest.raises(ValueError):
+            wrislib.fetch("groundwater", district="Nagpur", start=2024, end=2024, **combo)
+        with pytest.raises(ValueError):
+            wrislib.reservoir("Tehri", **combo)
+        with pytest.raises(ValueError):
+            wrislib.reservoir_operations("Tehri", start="2026-12-01", end="2026-12-02", **combo)
+        with pytest.raises(ValueError):
+            wrislib.stations("groundwater", **combo)
+        with pytest.raises(ValueError):
+            wrislib.stations("reservoir", **combo)
+
+
+def test_station_catalog_and_bulletin_store_cache_false_no_disk_io(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cat_v1 = pd.DataFrame([{
+        "dataset": "groundwater",
+        "station_code": "S1",
+        "station_name": "Well 1",
+        "agency": "CGWB",
+        "state": "Maharashtra",
+        "district": "Nagpur",
+    }])
+    cat_v2 = pd.DataFrame([{
+        "dataset": "groundwater",
+        "station_code": "S2",
+        "station_name": "Well 2",
+        "agency": "CGWB",
+        "state": "Maharashtra",
+        "district": "Nagpur",
+    }])
+    cat_payload = [_parquet_bytes(cat_v1)]
+    cat_calls: list[str] = []
+
+    def fake_get_cat(url: str, **kwargs: Any) -> _FakeResponse:
+        cat_calls.append(url)
+        return _FakeResponse(cat_payload[0])
+
+    monkeypatch.setattr(requests, "get", fake_get_cat)
+    cat_cache_dir = tmp_path / "cat_cache"
+    cat = StationCatalog(cache_dir=cat_cache_dir, catalog_url="https://example.test/cat.parquet")
+
+    df_mem = cat.load(cache=False)
+    assert list(df_mem["station_code"]) == ["S1"]
+    assert len(cat_calls) == 1
+    assert not cat.parquet_path.exists()
+    assert not cat.meta_path.exists()
+
+    df_cached = cat.load(cache=True)
+    assert list(df_cached["station_code"]) == ["S1"]
+    assert len(cat_calls) == 2
+    assert cat.parquet_path.is_file()
+    before_bytes = cat.parquet_path.read_bytes()
+
+    cat_payload[0] = _parquet_bytes(cat_v2)
+    df_mem_v2 = cat.load(cache=False)
+    assert list(df_mem_v2["station_code"]) == ["S2"]
+    assert len(cat_calls) == 3
+    assert cat.parquet_path.read_bytes() == before_bytes
+
+    df_refreshed = cat.load(cache=True, refresh=True)
+    assert list(df_refreshed["station_code"]) == ["S2"]
+    assert len(cat_calls) == 4
+    assert list(pd.read_parquet(cat.parquet_path)["station_code"]) == ["S2"]
+
+    bul_v1 = pd.DataFrame([{"date": "2026-12-03", "storage_bcm": 1.1}])
+    bul_v2 = pd.DataFrame([{"date": "2026-12-10", "storage_bcm": 2.2}])
+    bul_payload = [_parquet_bytes(bul_v1)]
+    bul_calls: list[str] = []
+
+    def fake_get_bul(url: str, **kwargs: Any) -> _FakeResponse:
+        bul_calls.append(url)
+        return _FakeResponse(bul_payload[0])
+
+    monkeypatch.setattr(requests, "get", fake_get_bul)
+    bul_cache_dir = tmp_path / "bul_cache"
+    store = BulletinStore(cache_dir=bul_cache_dir, bulletin_url="https://example.test/bul.parquet")
+
+    b_mem = store.load(cache=False)
+    assert list(b_mem["storage_bcm"]) == [1.1]
+    assert len(bul_calls) == 1
+    assert not store.parquet_path.exists()
+    assert not store.manifest_path.exists()
+
+    b_cached = store.load(cache=True)
+    assert list(b_cached["storage_bcm"]) == [1.1]
+    assert len(bul_calls) == 2
+    assert store.parquet_path.is_file()
+    bul_before = store.parquet_path.read_bytes()
+
+    bul_payload[0] = _parquet_bytes(bul_v2)
+    b_mem_v2 = store.load(cache=False)
+    assert list(b_mem_v2["storage_bcm"]) == [2.2]
+    assert len(bul_calls) == 3
+    assert store.parquet_path.read_bytes() == bul_before
+
+    b_refreshed = store.load(cache=True, refresh=True)
+    assert list(b_refreshed["storage_bcm"]) == [2.2]
+    assert len(bul_calls) == 4
+    assert list(pd.read_parquet(store.parquet_path)["storage_bcm"]) == [2.2]

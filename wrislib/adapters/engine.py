@@ -18,7 +18,13 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from ..config import get_config, resolve_proxy
-from ..core.cache import ChunkCache
+from ..core.cache import (
+    ChunkCache,
+    commit_refreshed_chunk,
+    ist_today,
+    validate_cache_flags,
+    warn_offline_incomplete_periods,
+)
 from ..core.catalog import StationCatalog
 from ..core.client import RETRY_DELAYS, WrisClient
 from ..core.datasets import DatasetSpec, get_dataset
@@ -277,15 +283,22 @@ def _load_station_catalog_metadata(
     *,
     cache_dir: str | Path | None,
     catalog_url: str | Path | None,
-    offline: bool,
-    proxy: str | None,
+    cache: bool = True,
+    offline: bool = False,
+    refresh: bool = False,
+    proxy: str | None = None,
 ) -> dict[str, dict[str, Any]]:
     target_codes = {code.strip() for code in station_codes if code and code.strip()}
     if not target_codes:
         return {}
     catalog = StationCatalog(cache_dir=cache_dir, catalog_url=catalog_url)
     try:
-        cat_df = catalog.load(offline=offline, proxies=_build_proxy_dict(proxy))
+        cat_df = catalog.load(
+            cache=cache,
+            offline=offline,
+            refresh=refresh,
+            proxies=_build_proxy_dict(proxy),
+        )
     except Exception:
         return {}
     if cat_df.empty:
@@ -416,7 +429,7 @@ def _resolve_date_bounds(
     end: str | int | date | datetime | pd.Timestamp | None,
 ) -> tuple[pd.Timestamp, pd.Timestamp]:
     start_ts = _parse_date(start, is_end=False)
-    end_ts = pd.Timestamp(date.today()) if end is None else _parse_date(end, is_end=True)
+    end_ts = pd.Timestamp(ist_today()) if end is None else _parse_date(end, is_end=True)
     if start_ts > end_ts:
         raise ValueError(
             f"start date ({start_ts.date()}) must be on or before end date ({end_ts.date()})"
@@ -433,6 +446,7 @@ def _date_chunks(
     dataset: str,
     parts: tuple[str, ...],
     offline: bool,
+    refresh: bool = False,
 ) -> list[tuple[int | str, pd.Timestamp, pd.Timestamp]]:
     if start > end:
         raise ValueError(
@@ -444,28 +458,58 @@ def _date_chunks(
         cal_end = pd.Timestamp(year=year, month=12, day=31)
         req_start = max(start, cal_start)
         req_end = min(end, cal_end)
-        if not cache_enabled:
+        if not cache_enabled or cache is None:
             chunks.append((year, req_start, req_end))
             continue
+        req_months = list(range(req_start.month, req_end.month + 1))
+        is_short = (req_end - req_start).days <= 62
         admin = dataset == "groundwater" and parts[:1] == ("admin",)
-        cached_year = cache is not None and (
-            cache.has(dataset, parts, year, allow_stale=offline)
-            or (
-                admin and cache.has(dataset, parts, year, allow_stale=True)
-                and not cache.groundwater_admin_current(parts, year)
-            )
-        )
-        use_months = not cached_year and (req_end - req_start).days <= 62
-        if admin and cached_year and cache.groundwater_admin_empty(parts, year):
-            months = [f"{year:04d}-{m:02d}" for m in range(req_start.month, req_end.month + 1)]
-            use_months = all(
-                cache.has(dataset, parts, month, allow_stale=offline)
-                and cache.groundwater_admin_current(parts, month)
-                and not cache.groundwater_admin_provisional(parts, month)
-                for month in months
-            )
+        use_months = False
+        if is_short:
+            if refresh:
+                use_months = True
+            else:
+                annual_exists = cache.has(dataset, parts, year, allow_stale=True)
+                annual_legacy = (
+                    admin
+                    and annual_exists
+                    and not cache.groundwater_admin_current(parts, year)
+                )
+                annual_provisional = (
+                    admin
+                    and annual_exists
+                    and cache.groundwater_admin_provisional(parts, year)
+                )
+                newer_monthly = cache.has_newer_monthly(
+                    dataset, parts, year, months=req_months
+                )
+                if newer_monthly:
+                    use_months = True
+                elif annual_legacy:
+                    use_months = False
+                elif annual_exists and not annual_provisional:
+                    if offline:
+                        use_months = False
+                    else:
+                        covers_all = cache.has(
+                            dataset, parts, year, allow_stale=False
+                        ) or all(
+                            cache.annual_covers_month_freshly(dataset, parts, year, m)
+                            for m in req_months
+                        )
+                        use_months = not covers_all
+                elif annual_exists and annual_provisional:
+                    use_months = not offline
+                else:
+                    use_months = True
+        elif offline and not cache.has(dataset, parts, year, allow_stale=True):
+            if all(
+                cache.has(dataset, parts, f"{year:04d}-{m:02d}", allow_stale=True)
+                for m in req_months
+            ):
+                use_months = True
         if use_months:
-            for month in range(req_start.month, req_end.month + 1):
+            for month in req_months:
                 last_day = calendar.monthrange(year, month)[1]
                 month_start = pd.Timestamp(year=year, month=month, day=1)
                 month_end = pd.Timestamp(year=year, month=month, day=last_day)
@@ -1141,6 +1185,7 @@ def fetch(
     cache_dir: str | Path | None = None,
     catalog_url: str | Path | None = None,
     offline: bool = False,
+    refresh: bool = False,
     proxy: str | None = None,
     progress: bool | None = None,
     out: str | Path | None = None,
@@ -1148,6 +1193,7 @@ def fetch(
     registry: LocationRegistry | None = None,
     **adapter_options: Any,
 ) -> pd.DataFrame:
+    validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
     spec = get_dataset(dataset)
     if spec.name == "reservoir":
         raise ValueError(
@@ -1213,7 +1259,9 @@ def fetch(
             station_items,
             cache_dir=cache_dir,
             catalog_url=catalog_url,
+            cache=cache,
             offline=offline,
+            refresh=refresh,
             proxy=proxy,
         )
 
@@ -1247,6 +1295,9 @@ def fetch(
     total_rows = 0
     catalog_stations_matched: int | None = None
 
+    obs_key_cols = list(_GW_DEDUP_KEYS) if isinstance(adapter, GroundwaterAdapter) else []
+    incomplete_periods: list[str] = []
+
     try:
         with _ClientScope(client, proxy) as client_scope:
             if has_station:
@@ -1269,18 +1320,40 @@ def fetch(
                         dataset=spec.name,
                         parts=cache_parts,
                         offline=offline,
+                        refresh=refresh,
                     )
                     station_plan.append((code, cache_parts, target_chunks))
                 chunks_total = sum(len(target_chunks) for _, _, target_chunks in station_plan)
                 with ProgressBar(total=chunks_total, label=spec.name, enabled=show_progress) as bar:
                     for code, cache_parts, target_chunks in station_plan:
                         for period, c_start, c_end in target_chunks:
+                            req_start = max(start_ts, c_start)
+                            req_end = min(end_ts, c_end)
+                            st_meta = station_meta_by_code.get(code.strip())
                             if (
-                                chunk_cache is not None
-                                and chunk_cache.has(spec.name, cache_parts, period, allow_stale=offline)
+                                not refresh
+                                and chunk_cache is not None
+                                and chunk_cache.has_for_window(
+                                    spec.name,
+                                    cache_parts,
+                                    period,
+                                    req_start,
+                                    req_end,
+                                    allow_stale=offline,
+                                )
                             ):
-                                cached_df = chunk_cache.read(spec.name, cache_parts, period)
+                                cached_df = chunk_cache.read_reconciled_period(
+                                    spec.name, cache_parts, period, "datetime"
+                                )
                                 raw_chunk = cached_df if cached_df is not None else adapter.empty_frame()
+                                if offline:
+                                    backing = chunk_cache.effective_chunk_period(
+                                        spec.name, cache_parts, period
+                                    )
+                                    if chunk_cache.is_incomplete_period(
+                                        spec.name, cache_parts, backing
+                                    ):
+                                        incomplete_periods.append(f"{code} {period}")
                                 chunks_cached += 1
                             else:
                                 if offline:
@@ -1288,33 +1361,58 @@ def fetch(
                                         f"Offline mode: cached chunk missing for dataset={spec.name!r}, "
                                         f"station={code!r}, period={period}."
                                     )
-                                records = client_scope.get().post_master(
-                                    "/CommonDataSetMasterAPI/getCommonDataSetByStationCode",
-                                    {
-                                        "station_code": code,
-                                        "starttime": c_start.strftime("%Y-%m-%d"),
-                                        "endtime": c_end.strftime("%Y-%m-%d"),
-                                        "dataset": spec.code,
-                                    },
-                                )
-                                raw_chunk = adapter.normalize_station_records(
-                                    records,
-                                    code,
-                                    start=c_start,
-                                    end=c_end,
-                                    **cache_norm_options,
-                                )
-                                st_meta = station_meta_by_code.get(code.strip())
-                                if isinstance(adapter, GroundwaterAdapter) and st_meta:
-                                    raw_chunk = _enrich_station_chunk(
-                                        raw_chunk,
-                                        st_meta,
-                                        normalize_sign=True,
+
+                                def _fetch_station_once(
+                                    code: str = code,
+                                    c_start: pd.Timestamp = c_start,
+                                    c_end: pd.Timestamp = c_end,
+                                    st_meta: dict[str, Any] | None = st_meta,
+                                ) -> tuple[pd.DataFrame, bool]:
+                                    records = client_scope.get().post_master(
+                                        "/CommonDataSetMasterAPI/getCommonDataSetByStationCode",
+                                        {
+                                            "station_code": code,
+                                            "starttime": c_start.strftime("%Y-%m-%d"),
+                                            "endtime": c_end.strftime("%Y-%m-%d"),
+                                            "dataset": spec.code,
+                                        },
                                     )
+                                    chunk_df = adapter.normalize_station_records(
+                                        records,
+                                        code,
+                                        start=c_start,
+                                        end=c_end,
+                                        **cache_norm_options,
+                                    )
+                                    if isinstance(adapter, GroundwaterAdapter) and st_meta:
+                                        chunk_df = _enrich_station_chunk(
+                                            chunk_df,
+                                            st_meta,
+                                            normalize_sign=True,
+                                        )
+                                    return chunk_df, False
+
                                 if chunk_cache is not None:
-                                    chunk_cache.write(spec.name, cache_parts, period, raw_chunk)
+                                    raw_chunk, _ = commit_refreshed_chunk(
+                                        chunk_cache,
+                                        spec.name,
+                                        cache_parts,
+                                        period,
+                                        date_col="datetime",
+                                        key_cols=obs_key_cols,
+                                        fetch_once=_fetch_station_once,
+                                        write_fn=lambda df, _p, cp=cache_parts, per=period: chunk_cache.write(
+                                            spec.name, cp, per, df
+                                        ),
+                                        refresh=refresh,
+                                        sleep_fn=getattr(client_scope.get(), "_sleep", None),
+                                        retry_delay=RETRY_DELAYS[0],
+                                        label=f"{code} {period}",
+                                        warning_stacklevel=_USER_WARNING_STACKLEVEL,
+                                    )
+                                else:
+                                    raw_chunk, _ = _fetch_station_once()
                                 chunks_fetched += 1
-                            st_meta = station_meta_by_code.get(code.strip())
                             if isinstance(adapter, GroundwaterAdapter) and st_meta:
                                 raw_chunk = _enrich_station_chunk(
                                     raw_chunk,
@@ -1339,6 +1437,12 @@ def fetch(
                                 total_rows += len(filtered)
                             completed += 1
                             bar.update(completed, detail=f"{code} {period}", rows=total_rows)
+                if offline:
+                    warn_offline_incomplete_periods(
+                        incomplete_periods,
+                        dataset_label=spec.name,
+                        stacklevel=_USER_WARNING_STACKLEVEL,
+                    )
 
             elif has_admin or use_gw_catalog:
                 if spec.admin_path is None:
@@ -1373,8 +1477,9 @@ def fetch(
                         agency=catalog_agency,
                         near=near,
                         bbox=bbox,
+                        cache=cache,
                         offline=offline,
-                        refresh=not cache,
+                        refresh=refresh,
                         proxies=_build_proxy_dict(proxy),
                     )
                     if matched.empty:
@@ -1417,6 +1522,7 @@ def fetch(
                                 dataset=spec.name,
                                 parts=cache_parts,
                                 offline=offline,
+                                refresh=refresh,
                             )
                             admin_plan.append(
                                 (state_name, district_name, agency_name, cache_parts, target_chunks)
@@ -1453,6 +1559,7 @@ def fetch(
                                 dataset=spec.name,
                                 parts=cache_parts,
                                 offline=offline,
+                                refresh=refresh,
                             )
                             admin_plan.append(
                                 (state_name, district_name, agency_name, cache_parts, target_chunks)
@@ -1480,41 +1587,76 @@ def fetch(
                         for period, c_start, c_end in target_chunks:
                             if report:
                                 report.begin(period, district_name, agency_name)
-                            cached = chunk_cache is not None and chunk_cache.has(
-                                spec.name, cache_parts, period, allow_stale=offline
+                            req_start = max(start_ts, c_start)
+                            req_end = min(end_ts, c_end)
+                            backing_period = (
+                                chunk_cache.effective_chunk_period(spec.name, cache_parts, period)
+                                if chunk_cache is not None
+                                else period
+                            )
+                            cached = (
+                                not refresh
+                                and chunk_cache is not None
+                                and chunk_cache.has_for_window(
+                                    spec.name,
+                                    cache_parts,
+                                    period,
+                                    req_start,
+                                    req_end,
+                                    allow_stale=offline,
+                                )
                             )
                             if (
                                 groundwater_admin
                                 and chunk_cache is not None
-                                and (cached or (
-                                    report and not offline and not refresh_announced
-                                    and chunk_cache.chunk_path(spec.name, cache_parts, period).is_file()
-                                ))
-                                and not chunk_cache.groundwater_admin_current(cache_parts, period)
+                                and (
+                                    cached
+                                    or (
+                                        report
+                                        and not offline
+                                        and not refresh_announced
+                                        and chunk_cache.chunk_path(
+                                            spec.name, cache_parts, period
+                                        ).is_file()
+                                    )
+                                )
+                                and not chunk_cache.groundwater_admin_current(
+                                    cache_parts, backing_period
+                                )
                             ):
                                 if offline:
                                     legacy_periods.append(f"{district_name}/{agency_name} {period}")
                                 else:
                                     if report and not refresh_announced:
-                                        report.status("Refreshing older downloads that may be missing readings")
+                                        report.status(
+                                            "Refreshing older downloads that may be missing readings"
+                                        )
                                         refresh_announced = True
                                     cached = False
                             label = f"{district_name}/{agency_name} {period}"
-                            unresolved: list[tuple[str, str]] = []
                             was_provisional = (
                                 groundwater_admin
-                                and cached
                                 and chunk_cache is not None
-                                and chunk_cache.groundwater_admin_provisional(cache_parts, period)
+                                and chunk_cache.has(
+                                    spec.name, cache_parts, backing_period, allow_stale=True
+                                )
+                                and chunk_cache.groundwater_admin_provisional(
+                                    cache_parts, backing_period
+                                )
                             )
                             recheck_due = (
                                 was_provisional
+                                and cached
                                 and not offline
                                 and chunk_cache is not None
-                                and chunk_cache.groundwater_admin_recheck_due(cache_parts, period)
+                                and chunk_cache.groundwater_admin_recheck_due(
+                                    cache_parts, backing_period
+                                )
                             )
                             prev_rechecks = (
-                                chunk_cache.groundwater_admin_provisional_rechecks(cache_parts, period)
+                                chunk_cache.groundwater_admin_provisional_rechecks(
+                                    cache_parts, backing_period
+                                )
                                 if recheck_due and chunk_cache is not None
                                 else 0
                             )
@@ -1522,8 +1664,17 @@ def fetch(
                             if recheck_due:
                                 cached = False
                             if cached:
-                                cached_df = chunk_cache.read(spec.name, cache_parts, period)
-                                raw_chunk = cached_df if cached_df is not None else adapter.empty_frame()
+                                assert chunk_cache is not None
+                                cached_df = chunk_cache.read_reconciled_period(
+                                    spec.name, cache_parts, period, "datetime"
+                                )
+                                raw_chunk = (
+                                    cached_df if cached_df is not None else adapter.empty_frame()
+                                )
+                                if offline and chunk_cache.is_incomplete_period(
+                                    spec.name, cache_parts, backing_period
+                                ):
+                                    incomplete_periods.append(label)
                                 chunks_cached += 1
                             else:
                                 if offline:
@@ -1539,35 +1690,96 @@ def fetch(
                                     "startdate": c_start.strftime("%Y-%m-%d"),
                                     "enddate": c_end.strftime("%Y-%m-%d"),
                                 }
-                                records = _paginate_dataset(
-                                    client_scope.get(),
-                                    spec.admin_path,
-                                    base_params,
-                                    page_size,
-                                    provisional=unresolved,
-                                )
-                                raw_chunk = adapter.normalize_records(
-                                    records,
-                                    start=c_start,
-                                    end=c_end,
-                                    **cache_norm_options,
-                                )
-                                provisional = groundwater_admin and (bool(unresolved) or raw_chunk.empty)
-                                next_rechecks = prev_rechecks + 1 if provisional and recheck_due else 0
+
+                                def _fetch_admin_once(
+                                    base_params: dict[str, Any] = base_params,
+                                    c_start: pd.Timestamp = c_start,
+                                    c_end: pd.Timestamp = c_end,
+                                ) -> tuple[pd.DataFrame, bool]:
+                                    unresolved: list[tuple[str, str]] = []
+                                    records = _paginate_dataset(
+                                        client_scope.get(),
+                                        spec.admin_path,
+                                        base_params,
+                                        page_size,
+                                        provisional=unresolved,
+                                    )
+                                    chunk_df = adapter.normalize_records(
+                                        records,
+                                        start=c_start,
+                                        end=c_end,
+                                        **cache_norm_options,
+                                    )
+                                    is_prov = groundwater_admin and (
+                                        bool(unresolved) or chunk_df.empty
+                                    )
+                                    return chunk_df, is_prov
+
                                 if chunk_cache is not None:
-                                    chunk_cache.write(
+                                    has_direct_period = chunk_cache.has(
+                                        spec.name, cache_parts, period, allow_stale=True
+                                    )
+                                    is_legacy_migration = (
+                                        groundwater_admin
+                                        and has_direct_period
+                                        and not chunk_cache.groundwater_admin_current(
+                                            cache_parts, period
+                                        )
+                                    )
+                                    period_was_provisional = (
+                                        groundwater_admin
+                                        and has_direct_period
+                                        and chunk_cache.groundwater_admin_provisional(
+                                            cache_parts, period
+                                        )
+                                    )
+                                    strict_loss = is_legacy_migration or period_was_provisional
+
+                                    def _write_admin(
+                                        df: pd.DataFrame,
+                                        is_prov: bool,
+                                        cp: tuple[str, ...] = cache_parts,
+                                        per: int | str = period,
+                                        pr: int = prev_rechecks,
+                                        rd: bool = recheck_due,
+                                    ) -> None:
+                                        next_rechecks = pr + 1 if is_prov and rd else 0
+                                        chunk_cache.write(
+                                            spec.name,
+                                            cp,
+                                            per,
+                                            df,
+                                            groundwater_date_split=groundwater_admin,
+                                            groundwater_provisional=is_prov,
+                                            provisional_rechecks=next_rechecks,
+                                            allow_observation_loss=refresh,
+                                        )
+
+                                    raw_chunk, provisional = commit_refreshed_chunk(
+                                        chunk_cache,
                                         spec.name,
                                         cache_parts,
                                         period,
-                                        raw_chunk,
-                                        groundwater_date_split=groundwater_admin,
-                                        groundwater_provisional=provisional,
-                                        provisional_rechecks=next_rechecks,
+                                        date_col="datetime",
+                                        key_cols=obs_key_cols,
+                                        fetch_once=_fetch_admin_once,
+                                        write_fn=_write_admin,
+                                        refresh=refresh,
+                                        was_provisional=period_was_provisional,
+                                        strict_loss_error=strict_loss,
+                                        sleep_fn=getattr(client_scope.get(), "_sleep", None),
+                                        retry_delay=RETRY_DELAYS[0],
+                                        label=label,
+                                        warning_stacklevel=_USER_WARNING_STACKLEVEL,
                                     )
-                                    if provisional:
+                                    if provisional and chunk_cache.has(
+                                        spec.name, cache_parts, period, allow_stale=True
+                                    ):
                                         provisional = chunk_cache.groundwater_admin_provisional(
                                             cache_parts, period
                                         )
+                                else:
+                                    raw_chunk, provisional = _fetch_admin_once()
                                 chunks_fetched += 1
                             if provisional:
                                 uncertain_periods.append(label)
@@ -1625,6 +1837,12 @@ def fetch(
                         UserWarning,
                         stacklevel=_USER_WARNING_STACKLEVEL,
                     )
+                if offline:
+                    warn_offline_incomplete_periods(
+                        [p for p in incomplete_periods if p not in legacy],
+                        dataset_label=spec.name,
+                        stacklevel=_USER_WARNING_STACKLEVEL,
+                    )
 
             else:
                 if spec.basin_path is None:
@@ -1671,18 +1889,41 @@ def fetch(
                         dataset=spec.name,
                         parts=cache_parts,
                         offline=offline,
+                        refresh=refresh,
                     )
                     basin_plan.append((agency_name, cache_parts, target_chunks))
                 chunks_total = sum(len(target_chunks) for _, _, target_chunks in basin_plan)
                 with ProgressBar(total=chunks_total, label=spec.name, enabled=show_progress) as bar:
                     for agency_name, cache_parts, target_chunks in basin_plan:
                         for period, c_start, c_end in target_chunks:
+                            req_start = max(start_ts, c_start)
+                            req_end = min(end_ts, c_end)
                             if (
-                                chunk_cache is not None
-                                and chunk_cache.has(spec.name, cache_parts, period, allow_stale=offline)
+                                not refresh
+                                and chunk_cache is not None
+                                and chunk_cache.has_for_window(
+                                    spec.name,
+                                    cache_parts,
+                                    period,
+                                    req_start,
+                                    req_end,
+                                    allow_stale=offline,
+                                )
                             ):
-                                cached_df = chunk_cache.read(spec.name, cache_parts, period)
+                                cached_df = chunk_cache.read_reconciled_period(
+                                    spec.name, cache_parts, period, "datetime"
+                                )
                                 raw_chunk = cached_df if cached_df is not None else adapter.empty_frame()
+                                if offline:
+                                    backing = chunk_cache.effective_chunk_period(
+                                        spec.name, cache_parts, period
+                                    )
+                                    if chunk_cache.is_incomplete_period(
+                                        spec.name, cache_parts, backing
+                                    ):
+                                        incomplete_periods.append(
+                                            f"{basin_val}/{sub_basin_val}/{agency_name} {period}"
+                                        )
                                 chunks_cached += 1
                             else:
                                 if offline:
@@ -1698,20 +1939,48 @@ def fetch(
                                     "startdate": c_start.strftime("%Y-%m-%d"),
                                     "enddate": c_end.strftime("%Y-%m-%d"),
                                 }
-                                records = _paginate_dataset(
-                                    client_scope.get(),
-                                    spec.basin_path,
-                                    base_params,
-                                    page_size,
-                                )
-                                raw_chunk = adapter.normalize_records(
-                                    records,
-                                    start=c_start,
-                                    end=c_end,
-                                    **cache_norm_options,
-                                )
+
+                                def _fetch_basin_once(
+                                    base_params: dict[str, Any] = base_params,
+                                    c_start: pd.Timestamp = c_start,
+                                    c_end: pd.Timestamp = c_end,
+                                ) -> tuple[pd.DataFrame, bool]:
+                                    records = _paginate_dataset(
+                                        client_scope.get(),
+                                        spec.basin_path,
+                                        base_params,
+                                        page_size,
+                                    )
+                                    return (
+                                        adapter.normalize_records(
+                                            records,
+                                            start=c_start,
+                                            end=c_end,
+                                            **cache_norm_options,
+                                        ),
+                                        False,
+                                    )
+
                                 if chunk_cache is not None:
-                                    chunk_cache.write(spec.name, cache_parts, period, raw_chunk)
+                                    raw_chunk, _ = commit_refreshed_chunk(
+                                        chunk_cache,
+                                        spec.name,
+                                        cache_parts,
+                                        period,
+                                        date_col="datetime",
+                                        key_cols=obs_key_cols,
+                                        fetch_once=_fetch_basin_once,
+                                        write_fn=lambda df, _p, cp=cache_parts, per=period: chunk_cache.write(
+                                            spec.name, cp, per, df
+                                        ),
+                                        refresh=refresh,
+                                        sleep_fn=getattr(client_scope.get(), "_sleep", None),
+                                        retry_delay=RETRY_DELAYS[0],
+                                        label=f"{basin_val}/{sub_basin_val}/{agency_name} {period}",
+                                        warning_stacklevel=_USER_WARNING_STACKLEVEL,
+                                    )
+                                else:
+                                    raw_chunk, _ = _fetch_basin_once()
                                 chunks_fetched += 1
                             filtered = _apply_chunk_filters(
                                 raw_chunk,
@@ -1731,6 +2000,12 @@ def fetch(
                                 detail=f"{basin_val}/{sub_basin_val}/{agency_name} {period}",
                                 rows=total_rows,
                             )
+                if offline:
+                    warn_offline_incomplete_periods(
+                        incomplete_periods,
+                        dataset_label=spec.name,
+                        stacklevel=_USER_WARNING_STACKLEVEL,
+                    )
 
         result = _combine_chunks(
             collected_chunks,
@@ -1825,13 +2100,16 @@ def discover_stations(
     end: str | int | date | datetime | pd.Timestamp | None = None,
     near: tuple[float, float, float] | None = None,
     bbox: tuple[float, float, float, float] | None = None,
+    cache: bool = True,
     cache_dir: str | Path | None = None,
     catalog_url: str | Path | None = None,
     offline: bool = False,
+    refresh: bool = False,
     proxy: str | None = None,
     client: WrisClient | None = None,
     registry: LocationRegistry | None = None,
 ) -> pd.DataFrame:
+    validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
     spec = get_dataset(dataset)
     normalized_mode = _gw_validate_mode(mode)
     state_items = normalize_str_or_iterable(state, "state")
@@ -1863,7 +2141,9 @@ def discover_stations(
             search=search,
             near=near,
             bbox=bbox,
+            cache=cache,
             offline=offline,
+            refresh=refresh,
             proxies=_build_proxy_dict(proxy),
         )
 
@@ -1876,8 +2156,10 @@ def discover_stations(
             end=end,
             agency=agency_items,
             mode=normalized_mode,
+            cache=cache,
             cache_dir=cache_dir,
             offline=offline,
+            refresh=refresh,
             proxy=proxy,
             client=client,
             registry=registry,

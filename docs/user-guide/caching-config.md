@@ -33,9 +33,9 @@ See [`wris.configure()`](../reference/api.md#wrisconfigure) for all available op
 
 ## Local Cache
 
-Caching is enabled by default (`cache=True`). Downloaded data is stored locally in Parquet so repeated queries return without re-downloading. Completed historical months and years stay cached permanently; current-period data refreshes automatically (daily for groundwater and reservoir storage, hourly for reservoir operations).
+Caching is enabled by default (`cache=True`). Downloaded data is stored locally in Parquet so repeated queries return without re-downloading. Data saved before a month or year has ended refreshes automatically once after that period finishes; completed periods then remain cached locally. Current-period data refreshes automatically (daily for groundwater and reservoir storage, hourly for reservoir operations). Pass `refresh=True` to check for late upstream uploads or agency revisions to a completed period.
 
-When India-WRIS returns no groundwater readings for a district window, `wrislib` retries up to twice with backoff. If the window remains empty, `wrislib` warns, records the affected period keys in `df.attrs.get("unconfirmed_periods", ())`, and rechecks online with bounded backoff (after 1 hour, then 24 hours, before confirming completed historical periods; pass `cache=False` to check immediately). Pre-v0.2.1 district caches refresh automatically on the next online query, while `offline=True` warns and keeps the existing cached data.
+When India-WRIS returns no groundwater readings for a district window, `wrislib` retries up to twice with backoff. If the window remains empty, `wrislib` warns, records the affected period keys in `df.attrs.get("unconfirmed_periods", ())`, and rechecks online with bounded backoff (after 1 hour, then 24 hours, before confirming completed historical periods; pass `refresh=True` to recheck and update immediately, or `cache=False` to check without writing). Pre-v0.2.1 district caches refresh automatically on the next online query, while `offline=True` warns and keeps the existing cached data.
 
 Default cache locations:
 
@@ -62,8 +62,16 @@ deleted = wris.cache.clear("groundwater")
 
 ### Offline and Fresh Queries
 
-- `offline=True` reads strictly from the local cache with no network call and raises `DataNotAvailableError` on a cache miss.
-- `cache=False` fetches fresh data across observations, weekly bulletins, and the station catalog without writing to disk.
+| Setting | Behavior |
+| --- | --- |
+| Default (`cache=True`) | Reuse saved data when available and fresh |
+| `refresh=True` | Download fresh data and update the saved copy |
+| `cache=False` | Download fresh data without reading or updating the cache |
+
+These flags work uniformly across `wris.groundwater()`, `wris.reservoir()` (including weekly bulletins), `wris.reservoir_operations()`, `wris.stations()`, and `wris.fetch()`.
+
+- `offline=True` reads strictly from the local cache with no network call, raises `DataNotAvailableError` on a cache miss, and warns if a cached period was saved before that period ended.
+- Combining `offline=True` with `refresh=True` or `cache=False`, or combining `refresh=True` with `cache=False`, raises `ValueError`.
 
 ```python
 import wrislib as wris

@@ -259,6 +259,7 @@ class StationCatalog:
         self,
         url: str,
         *,
+        write_cache: bool = True,
         proxies: dict[str, str] | None,
         session: Any | None,
     ) -> pd.DataFrame:
@@ -308,18 +309,22 @@ class StationCatalog:
                 f"Invalid station catalog from {url!r}: no row with both dataset and station_code."
             )
 
-        _atomic_write_bytes(self.parquet_path, content)
-        self._save_meta(url, len(content), response)
+        if write_cache:
+            _atomic_write_bytes(self.parquet_path, content)
+            self._save_meta(url, len(content), response)
         return frame
 
     def load(
         self,
         *,
+        cache: bool = True,
         offline: bool = False,
         refresh: bool = False,
         proxies: dict[str, str] | None = None,
         session: Any | None = None,
     ) -> pd.DataFrame:
+        if not cache and offline:
+            raise ValueError("Cannot combine cache=False with offline=True.")
         url = self.catalog_url
         local_path = _resolve_local_path(url)
         if local_path is not None:
@@ -343,10 +348,13 @@ class StationCatalog:
                 f"No cached station catalog parquet available at {cached} while offline=True."
             )
 
+        if not cache:
+            return self._download(url, write_cache=False, proxies=proxies, session=session)
+
         if not refresh and self._is_cache_fresh(url):
             return _normalize_catalog_frame(pd.read_parquet(cached))
 
-        return self._download(url, proxies=proxies, session=session)
+        return self._download(url, write_cache=True, proxies=proxies, session=session)
 
     def query(
         self,
@@ -362,6 +370,7 @@ class StationCatalog:
         search: str | None = None,
         near: tuple[float, float, float] | None = None,
         bbox: tuple[float, float, float, float] | None = None,
+        cache: bool = True,
         offline: bool = False,
         refresh: bool = False,
         proxies: dict[str, str] | None = None,
@@ -514,7 +523,7 @@ class StationCatalog:
                     target_sub_norms.add(sub_norm)
 
         work = (
-            self.load(offline=offline, refresh=refresh, proxies=proxies)
+            self.load(cache=cache, offline=offline, refresh=refresh, proxies=proxies)
             if df is None
             else _normalize_catalog_frame(df)
         )

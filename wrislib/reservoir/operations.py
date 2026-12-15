@@ -22,7 +22,13 @@ from ..adapters.engine import (
 )
 from ..config import WrisConfig, get_config
 from ..core.basins import get_basin_registry
-from ..core.cache import ChunkCache
+from ..core.cache import (
+    ChunkCache,
+    commit_refreshed_chunk,
+    ist_today,
+    validate_cache_flags,
+    warn_offline_incomplete_periods,
+)
 from ..core.client import (
     DEFAULT_USER_AGENT,
     RETRY_DELAYS,
@@ -136,6 +142,7 @@ _MIN_VALID_TIMESTAMP: pd.Timestamp = pd.Timestamp("1980-01-01")
 _LEVEL_TOLERANCE_M: float = 0.5
 _CURRENT_MONTH_TTL_HOURS: float = 1.0
 _DEFAULT_LOOKBACK_DAYS: int = 6
+_FFS_DEDUP_KEYS: list[str] = ["ffs_station_code", "datetime", "datatype_code"]
 
 _HYDROLOGY_VALUE_COLUMNS: tuple[str, ...] = (
     "level_m",
@@ -1256,14 +1263,14 @@ def _resolve_operations_bounds(
 ) -> tuple[pd.Timestamp, pd.Timestamp]:
     end_of_day = pd.Timedelta(hours=23, minutes=59, seconds=59)
     if start is None and end is None:
-        today = pd.Timestamp(date.today())
+        today = pd.Timestamp(ist_today())
         return today - pd.Timedelta(days=_DEFAULT_LOOKBACK_DAYS), today + end_of_day
     if start is None:
         raise ValueError("Provide start= when passing end=.")
 
     start_ts = _parse_date(start, is_end=False)
     if end is None:
-        end_ts = pd.Timestamp(date.today()).normalize() + end_of_day
+        end_ts = pd.Timestamp(ist_today()).normalize() + end_of_day
     else:
         end_ts = _parse_date(end, is_end=True)
         if _is_date_only_input(end):
@@ -1567,12 +1574,14 @@ def fetch_reservoir_operations(
     cache: bool = True,
     cache_dir: str | Path | None = None,
     offline: bool = False,
+    refresh: bool = False,
     proxy: str | None = None,
     progress: bool | None = None,
     out: str | Path | None = None,
     client: FfsClient | None = None,
     registry: FfsReservoirRegistry | None = None,
 ) -> pd.DataFrame:
+    validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
     out_path = _validate_out_path(out)
     validated_near = validate_near(near) if near is not None else None
     validated_bbox = validate_bbox(bbox) if bbox is not None else None
@@ -1614,6 +1623,7 @@ def fetch_reservoir_operations(
     completed = 0
     total_rows = 0
     station_frames: list[pd.DataFrame] = []
+    incomplete_periods: list[str] = []
 
     with (
         _FfsClientScope(client, proxy) as client_scope,
@@ -1623,15 +1633,23 @@ def fetch_reservoir_operations(
             parts = (station.station_code,)
             station_raw_chunks: list[pd.DataFrame] = []
             for period, month_start, next_month_start in months:
-                if chunk_cache is not None and chunk_cache.has(
-                    "reservoir_operations",
-                    parts,
-                    period,
-                    allow_stale=offline,
-                    ttl_hours=_CURRENT_MONTH_TTL_HOURS,
+                if (
+                    not refresh
+                    and chunk_cache is not None
+                    and chunk_cache.has(
+                        "reservoir_operations",
+                        parts,
+                        period,
+                        allow_stale=offline,
+                        ttl_hours=_CURRENT_MONTH_TTL_HOURS,
+                    )
                 ):
                     cached_df = chunk_cache.read("reservoir_operations", parts, period)
                     chunk_df = _ensure_raw_schema(cached_df, adapter)
+                    if offline and chunk_cache.is_incomplete_period(
+                        "reservoir_operations", parts, period
+                    ):
+                        incomplete_periods.append(f"{station.station_code} {period}")
                     chunks_cached += 1
                 elif offline:
                     raise DataNotAvailableError(
@@ -1647,19 +1665,58 @@ def fetch_reservoir_operations(
                         query_start = max(start_ts, month_start)
                         end_exclusive_bound = end_ts + pd.Timedelta(seconds=1)
                         query_end_exclusive = min(end_exclusive_bound, next_month_start)
-                    records = client_scope.get().fetch_station_entries(
-                        station.station_code_raw,
-                        query_start,
-                        query_end_exclusive,
-                    )
-                    chunk_df = adapter.normalize_raw_records(
-                        records,
-                        station=station,
-                        start=query_start,
-                        end=query_end_exclusive - pd.Timedelta(nanoseconds=1),
-                    )
+
+                    def _fetch_ffs_once(
+                        station: FfsStationRecord = station,
+                        query_start: pd.Timestamp = query_start,
+                        query_end_exclusive: pd.Timestamp = query_end_exclusive,
+                    ) -> tuple[pd.DataFrame, bool]:
+                        records = client_scope.get().fetch_station_entries(
+                            station.station_code_raw,
+                            query_start,
+                            query_end_exclusive,
+                        )
+                        return (
+                            adapter.normalize_raw_records(
+                                records,
+                                station=station,
+                                start=query_start,
+                                end=query_end_exclusive - pd.Timedelta(nanoseconds=1),
+                            ),
+                            False,
+                        )
+
                     if chunk_cache is not None:
-                        chunk_cache.write("reservoir_operations", parts, period, chunk_df)
+                        prev_cached = chunk_cache.read_reconciled_period(
+                            "reservoir_operations", parts, period, "datetime"
+                        )
+                        prev_df = (
+                            _ensure_raw_schema(prev_cached, adapter)
+                            if prev_cached is not None and not prev_cached.empty
+                            else None
+                        )
+                        chunk_df, _ = commit_refreshed_chunk(
+                            chunk_cache,
+                            "reservoir_operations",
+                            parts,
+                            period,
+                            date_col="datetime",
+                            key_cols=_FFS_DEDUP_KEYS,
+                            fetch_once=_fetch_ffs_once,
+                            write_fn=lambda df, _p, cp=parts, per=period: chunk_cache.write(
+                                "reservoir_operations", cp, per, df
+                            ),
+                            refresh=refresh,
+                            previous_df=prev_df,
+                            use_provided_previous=True,
+                            sleep_fn=getattr(client_scope.get(), "_sleep", None),
+                            retry_delay=RETRY_DELAYS[0],
+                            label=f"{station.station_code} {period}",
+                            warning_stacklevel=3,
+                        )
+                        chunk_df = _ensure_raw_schema(chunk_df, adapter)
+                    else:
+                        chunk_df, _ = _fetch_ffs_once()
                     chunks_fetched += 1
 
                 if not chunk_df.empty:
@@ -1671,7 +1728,7 @@ def fetch_reservoir_operations(
             if station_raw_chunks:
                 station_raw = pd.concat(station_raw_chunks, ignore_index=True)
                 station_raw = station_raw.drop_duplicates(
-                    subset=["ffs_station_code", "datetime", "datatype_code"],
+                    subset=_FFS_DEDUP_KEYS,
                     keep="last",
                 )
                 mask = (station_raw["datetime"] >= start_ts) & (
@@ -1688,6 +1745,13 @@ def fetch_reservoir_operations(
                 pivoted = adapter.pivot_hydrology(station_raw, station=station)
                 if not pivoted.empty:
                     station_frames.append(pivoted)
+
+    if offline:
+        warn_offline_incomplete_periods(
+            incomplete_periods,
+            dataset_label="reservoir_operations",
+            stacklevel=2,
+        )
 
     if station_frames:
         result = pd.concat(station_frames, ignore_index=True)

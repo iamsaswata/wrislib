@@ -15,6 +15,7 @@ from .adapters.engine import (
 from .config import configure
 from .core.agencies import get_agency_registry
 from .core.basins import get_basin_registry
+from .core.cache import validate_cache_flags
 from .core.client import WrisClient
 from .core.datasets import get_dataset
 from .core.locations import get_registry
@@ -162,12 +163,15 @@ def stations(
     end: str | int | date | datetime | pd.Timestamp | None = None,
     near: tuple[float, float, float] | None = None,
     bbox: tuple[float, float, float, float] | None = None,
+    cache: bool = True,
     cache_dir: str | Path | None = None,
     catalog_url: str | Path | None = None,
     offline: bool = False,
+    refresh: bool = False,
     proxy: str | None = None,
     client: WrisClient | None = None,
 ) -> pd.DataFrame:
+    validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
     spec = get_dataset(dataset)
     if spec.name in {"reservoir", "reservoir_operations"}:
         if start is not None or end is not None:
@@ -215,9 +219,11 @@ def stations(
         end=end,
         near=near,
         bbox=bbox,
+        cache=cache,
         cache_dir=cache_dir,
         catalog_url=catalog_url,
         offline=offline,
+        refresh=refresh,
         proxy=proxy,
         client=client,
     )
@@ -243,12 +249,14 @@ def reservoir(
     cache: bool = True,
     cache_dir: str | Path | None = None,
     offline: bool = False,
+    refresh: bool = False,
     proxy: str | None = None,
     bulletin_url: str | Path | None = None,
     progress: bool | None = None,
     out: str | Path | None = None,
     client: WrisClient | None = None,
 ) -> pd.DataFrame:
+    validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
     return fetch_reservoir(
         name=name,
         state=state,
@@ -265,6 +273,7 @@ def reservoir(
         cache=cache,
         cache_dir=cache_dir,
         offline=offline,
+        refresh=refresh,
         proxy=proxy,
         bulletin_url=bulletin_url,
         progress=progress,
@@ -289,11 +298,13 @@ def reservoir_operations(
     cache: bool = True,
     cache_dir: str | Path | None = None,
     offline: bool = False,
+    refresh: bool = False,
     proxy: str | None = None,
     progress: bool | None = None,
     out: str | Path | None = None,
     client: FfsClient | None = None,
 ) -> pd.DataFrame:
+    validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
     return fetch_reservoir_operations(
         name=name,
         state=state,
@@ -309,6 +320,7 @@ def reservoir_operations(
         cache=cache,
         cache_dir=cache_dir,
         offline=offline,
+        refresh=refresh,
         proxy=proxy,
         progress=progress,
         out=out,
@@ -335,11 +347,13 @@ def groundwater(
     cache_dir: str | Path | None = None,
     catalog_url: str | Path | None = None,
     offline: bool = False,
+    refresh: bool = False,
     proxy: str | None = None,
     progress: bool | None = None,
     out: str | Path | None = None,
     client: WrisClient | None = None,
 ) -> pd.DataFrame:
+    validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
     return fetch(
         "groundwater",
         state=state,
@@ -359,6 +373,7 @@ def groundwater(
         cache_dir=cache_dir,
         catalog_url=catalog_url,
         offline=offline,
+        refresh=refresh,
         proxy=proxy,
         progress=progress,
         out=out,

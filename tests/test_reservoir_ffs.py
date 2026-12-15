@@ -12,6 +12,7 @@ import requests
 
 import wrislib
 from wrislib.config import WrisConfig
+from wrislib.core.cache import ist_today
 from wrislib.core.client import RETRY_DELAYS
 from wrislib.exceptions import ApiError, DataNotAvailableError, GeoBlockError
 from wrislib.reservoir.operations import (
@@ -673,7 +674,7 @@ def test_reservoir_operations_raw_toggle_reuses_cache_and_sets_attrs(
 def test_reservoir_operations_default_7_day_window_and_cache_reuse(
     tmp_path: Path,
 ) -> None:
-    today = pd.Timestamp(date.today())
+    today = pd.Timestamp(ist_today())
     expected_start = today - pd.Timedelta(days=6)
     expected_end = today + pd.Timedelta(hours=23, minutes=59, seconds=59)
 
@@ -789,7 +790,7 @@ def test_reservoir_operations_monthly_chunking_offline_and_csv_export(
 
 
 def test_resolve_operations_bounds_option_a_and_lookback() -> None:
-    today = pd.Timestamp(date.today()).normalize()
+    today = pd.Timestamp(ist_today()).normalize()
     today_end = today + pd.Timedelta(hours=23, minutes=59, seconds=59)
 
     assert _resolve_operations_bounds(2025, None) == (

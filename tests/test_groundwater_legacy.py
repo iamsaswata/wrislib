@@ -1,6 +1,7 @@
 import json
 import os
 import warnings
+from datetime import datetime, timezone
 from unittest.mock import Mock, patch
 
 import pandas as pd
@@ -8,6 +9,7 @@ import pytest
 
 import wrislib
 from wrislib.config import get_config
+from wrislib.core import cache as cache_module
 from wrislib.core.cache import ChunkCache
 from wrislib.adapters.groundwater import GroundwaterAdapter
 from wrislib.exceptions import ApiError, DataNotAvailableError
@@ -111,7 +113,7 @@ def test_failure_keeps_old_file_and_manifest(tmp_path, rows, failure, monkeypatc
     assert not list(tmp_path.rglob("*.tmp"))
 
 
-def test_current_version_allows_revisions_and_keeps_empty_result(tmp_path, rows):
+def test_current_version_allows_revisions_and_keeps_empty_result(tmp_path, rows, monkeypatch):
     cache = ChunkCache(tmp_path)
     client = Mock()
     client.post_dataset.return_value = []
@@ -121,6 +123,40 @@ def test_current_version_allows_revisions_and_keeps_empty_result(tmp_path, rows)
     for selected in (rows[:2], rows[1:]):
         cache.write("groundwater", PARTS, 2024, normalized(selected), groundwater_date_split=True)
     assert set(query(tmp_path, client).station_code) == {"B", "C"}
+
+    now = datetime(2024, 6, 15, 0, 0, tzinfo=timezone.utc)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.replace(tzinfo=None) if tz is None else now.astimezone(tz)
+
+    monkeypatch.setattr(cache_module, "datetime", Clock)
+    rev_dir = tmp_path / "rev"
+    rev_cache = ChunkCache(rev_dir)
+    rev_cache.write("groundwater", PARTS, 2024, normalized(rows[:2]), groundwater_date_split=True)
+    now = datetime(2025, 2, 1, 0, 0, tzinfo=timezone.utc)
+    rev_client = Mock()
+    rev_client.post_dataset.return_value = rows[1:]
+    with pytest.warns(UserWarning, match="omitted 1 previously cached.*refresh=True"):
+        kept = query(rev_dir, rev_client)
+    assert set(kept.station_code) == {"A", "B"}
+    assert set(rev_cache.read("groundwater", PARTS, 2024).station_code) == {"A", "B"}
+    assert rev_client.post_dataset.call_count == 2
+
+    with pytest.warns(UserWarning, match="replaced cached data.*1 previously cached"):
+        replaced = wrislib.groundwater(
+            district="Nagpur",
+            start=2024,
+            end=2024,
+            cache_dir=rev_dir,
+            progress=False,
+            client=rev_client,
+            refresh=True,
+        )
+    assert set(replaced.station_code) == {"B", "C"}
+    assert set(rev_cache.read("groundwater", PARTS, 2024).station_code) == {"B", "C"}
+    assert rev_client.post_dataset.call_count == 4
 
 
 @pytest.mark.parametrize("progress", [True, False])

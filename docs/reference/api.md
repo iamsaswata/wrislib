@@ -81,6 +81,7 @@ wris.groundwater(
     cache_dir: str | Path | None = None,
     catalog_url: str | Path | None = None,
     offline: bool = False,
+    refresh: bool = False,
     proxy: str | None = None,
     progress: bool | None = None,
     out: str | Path | None = None,
@@ -103,10 +104,11 @@ wris.groundwater(
 | `mode` | `str` | `"all"` | Observation mode filter: `"all"`, `"manual"` (`HG*`/`MSL`, falling back to the `mode` column), or `"telemetric"` (`GG*`/`MS4`, including West Bengal `GGD` and `GGS`, falling back to the `mode` column). When `mode="all"` returns both Manual and Telemetric rows, emits `UserWarning`. |
 | `normalize_sign` | `bool` | `True` | Apply `abs()` to telemetric depth rows (`GG*`) to produce positive depths below ground level (m bgl) in `depth_m`, preserving negative manual artesian readings (`HG*`) and keeping untouched server values in `raw_value`. |
 | `include_elevation` | `bool` | `False` | Include Mean Sea Level elevation rows (`MSL`, `MS4`, `AMSL`). When `True`, they appear with `depth_m=NaN` and `qc_flag="NON_DEPTH_DATATYPE"`. |
-| `cache` | `bool` | `True` | Read/write local Parquet chunks (monthly for spans `<= 62` days, yearly otherwise). Setting `cache=False` also bypasses and refreshes the cached station catalog on catalog-backed queries. |
+| `cache` | `bool` | `True` | Read/write local Parquet chunks (monthly for spans `<= 62` days, yearly otherwise). Setting `cache=False` downloads fresh observations and station catalog metadata without reading or updating the local cache. |
 | `cache_dir` | <code>str &#124; Path &#124; None</code> | `None` | Override the local cache directory for this call. |
 | `catalog_url` | <code>str &#124; Path &#124; None</code> | `None` | Override the unified station catalog Parquet URL or local file path used for `basin`/`sub_basin`/`near`/`bbox` queries (overrides `wris.configure(catalog_url=...)` and `WRIS_CATALOG_URL`). |
 | `offline` | `bool` | `False` | Serve strictly from local cache (and cached or local station catalog) without network calls. |
+| `refresh` | `bool` | `False` | Download fresh observations (and station catalog metadata on catalog-backed queries) and update the local cache. Cannot be combined with `offline=True` or `cache=False`. |
 | `proxy` | <code>str &#124; None</code> | `None` | Per-call proxy URL (e.g. `"socks5h://host:port"`), applied to both India-WRIS API calls and station catalog downloads. |
 | `progress` | <code>bool &#124; None</code> | `None` | Show/hide progress bar (`None` uses `wris.get_config().progress`). |
 | `out` | <code>str &#124; Path &#124; None</code> | `None` | Export output path (`.parquet`, `.csv`, `.json`, `.geojson`). Writes deduplicated, sorted rows in batches for `.parquet`. |
@@ -146,6 +148,7 @@ wris.reservoir(
     cache: bool = True,
     cache_dir: str | Path | None = None,
     offline: bool = False,
+    refresh: bool = False,
     proxy: str | None = None,
     bulletin_url: str | Path | None = None,
     progress: bool | None = None,
@@ -168,9 +171,10 @@ wris.reservoir(
 | `freq` | `str` | `"weekly"` | `"weekly"` (uniform weekly Thursday series combining India-WRIS daily observations and CWC bulletins) or `"daily"` (strictly India-WRIS daily rows only). |
 | `source` | `str` | `"auto"` | `"auto"` (stitches WRIS and bulletins with priority `rsms_bulletin > cwc_bulletin > wris`), `"wris"`, or `"bulletin"`. |
 | `agency` | `str` | `"CWC"` | Reservoir reporting agency (`"CWC"`, `"APWRIMS"`, `"Gujarat"`, etc.). Non-CWC agencies query India-WRIS directly. |
-| `cache` | `bool` | `True` | Enable local Parquet chunk caching for WRIS queries and local caching for the weekly bulletin archive. Setting `cache=False` bypasses both cached WRIS chunks and the cached weekly bulletin Parquet file. |
+| `cache` | `bool` | `True` | Enable local Parquet chunk caching for WRIS queries and local caching for the weekly bulletin archive. Setting `cache=False` downloads fresh WRIS and weekly bulletin data without reading or updating the local cache. |
 | `cache_dir` | <code>str &#124; Path &#124; None</code> | `None` | Override the local cache directory. |
 | `offline` | `bool` | `False` | Use cached Parquet chunks and cached or local bulletin file only. |
+| `refresh` | `bool` | `False` | Download fresh WRIS chunks and weekly bulletin data and update the local cache. Cannot be combined with `offline=True` or `cache=False`. |
 | `proxy` | <code>str &#124; None</code> | `None` | Per-call proxy URL applied to both India-WRIS API calls and weekly bulletin downloads. |
 | `bulletin_url` | <code>str &#124; Path &#124; None</code> | `None` | Override the weekly bulletin Parquet URL or local file path (overrides `wris.configure(bulletin_url=...)` and `WRIS_BULLETIN_URL`). |
 | `progress` | <code>bool &#124; None</code> | `None` | Show/hide progress bar. |
@@ -208,6 +212,7 @@ wris.reservoir_operations(
     cache: bool = True,
     cache_dir: str | Path | None = None,
     offline: bool = False,
+    refresh: bool = False,
     proxy: str | None = None,
     progress: bool | None = None,
     out: str | Path | None = None,
@@ -228,9 +233,10 @@ wris.reservoir_operations(
 | `start` | <code>str &#124; int &#124; date &#124; datetime &#124; pd.Timestamp &#124; None</code> | `None` | Start date/timestamp. Omitting both `start` and `end` returns the trailing 7 calendar days (`today - 6 days` at `00:00:00` through `today 23:59:59`). Passing `end` without `start` raises `ValueError`. |
 | `end` | <code>str &#124; int &#124; date &#124; datetime &#124; pd.Timestamp &#124; None</code> | `None` | End date/timestamp (inclusive; date-only inputs expand to `23:59:59`). If `start` is given and `end` is `None`, resolves to today at `23:59:59`. Passing `end` without `start` raises `ValueError`. |
 | `raw` | `bool` | `False` | If `False`, returns wide pivoted operational observations across core operational variables (`level_m`, `inflow_cumecs`, `outflow_cumecs`, `outflow_fou_cumecs`, `outflow_fol_cumecs`, `rainfall_mm`, `storage_mcm`). If `True`, returns all upstream FFS sensor codes in long format (reuses the same monthly cache). |
-| `cache` | `bool` | `True` | Enable monthly per-station Parquet caching (`1 h` TTL for the current month; cached permanently for completed months). |
+| `cache` | `bool` | `True` | Enable monthly per-station Parquet caching (`1 h` TTL for the current month; cached once completed). Setting `cache=False` downloads fresh data without reading or updating the local cache. |
 | `cache_dir` | <code>str &#124; Path &#124; None</code> | `None` | Override the local cache directory. |
 | `offline` | `bool` | `False` | Read strictly from cached monthly chunks. |
+| `refresh` | `bool` | `False` | Download fresh monthly data and update the local cache. Cannot be combined with `offline=True` or `cache=False`. |
 | `proxy` | <code>str &#124; None</code> | `None` | Per-call proxy URL. |
 | `progress` | <code>bool &#124; None</code> | `None` | Show/hide progress bar. |
 | `out` | <code>str &#124; Path &#124; None</code> | `None` | Export output path (`.parquet`, `.csv`, `.json`, `.geojson`). |
@@ -269,6 +275,7 @@ wris.fetch(
     cache_dir: str | Path | None = None,
     catalog_url: str | Path | None = None,
     offline: bool = False,
+    refresh: bool = False,
     proxy: str | None = None,
     progress: bool | None = None,
     out: str | Path | None = None,
@@ -287,7 +294,7 @@ wris.fetch(
 | `near` / `bbox` | spatial tuples &#124; `None` | `None` | Spatial routing filters (`(lat, lon, radius_km)` / `(min_lon, min_lat, max_lon, max_lat)`). Supported for `"groundwater"` via the unified station catalog; raises `ValueError` on datasets without catalog routing. |
 | `start`, `end` | date-like | `start` required | Query date range. `start` is required; if `end` is `None`, resolves to today's date (pass an explicit `end` to bound a single year or month). |
 | `agency` | <code>str &#124; Iterable[str] &#124; None</code> | `None` | Reporting agency (`None` uses the dataset's default agency if defined; `"all"` discovers agencies per district). |
-| `cache`, `cache_dir`, `offline` | `bool` / `Path` | `True` / `None` / `False` | Local Parquet chunk cache controls. On catalog-backed groundwater queries, `cache=False` also bypasses and refreshes the cached station catalog. |
+| `cache`, `cache_dir`, `offline`, `refresh` | `bool` / `Path` | `True` / `None` / `False` / `False` | Local Parquet chunk cache controls. `refresh=True` downloads fresh data (and station catalog metadata on catalog-backed groundwater queries) and updates the local cache; `cache=False` downloads fresh data without reading or updating the local cache. Cannot combine `refresh=True` with `offline=True` or `cache=False`. |
 | `catalog_url` | <code>str &#124; Path &#124; None</code> | `None` | Override the unified station catalog Parquet URL or local file path for catalog-routed queries. |
 | `proxy`, `progress`, `out`, `client` | various | `None` | Network proxy (applied to WRIS requests and catalog downloads), progress display, output export (streams `.parquet`), and optional `WrisClient`. |
 | `registry` | <code>LocationRegistry &#124; None</code> | `None` | Optional custom location registry override. |
@@ -421,9 +428,11 @@ wris.stations(
     end: str | int | date | datetime | pd.Timestamp | None = None,
     near: tuple[float, float, float] | None = None,
     bbox: tuple[float, float, float, float] | None = None,
+    cache: bool = True,
     cache_dir: str | Path | None = None,
     catalog_url: str | Path | None = None,
     offline: bool = False,
+    refresh: bool = False,
     proxy: str | None = None,
     client: WrisClient | None = None,
 ) -> pd.DataFrame
@@ -440,9 +449,11 @@ wris.stations(
 | `mode` | `str` | `"all"` | `"all"`, `"manual"`, or `"telemetric"`. |
 | `start`, `end` | <code>date-like &#124; None</code> | `None` | Ignored (emitting a `UserWarning`) across all three catalog-backed datasets (`"groundwater"`, `"reservoir"`, and `"reservoir_operations"`). On other adapter-backed India-WRIS datasets, passing `start` fetches observations and returns deduplicated stations via `stations.from_dataframe()`. |
 | `near`, `bbox` | <code>spatial tuples &#124; None</code> | `None` | Spatial filters applied directly to the unified station catalog for `"groundwater"` and to bundled registries offline for `"reservoir"` and `"reservoir_operations"`. |
+| `cache` | `bool` | `True` | Read/write the locally cached station catalog (and observation chunks when `start` is given on non-groundwater datasets). Setting `cache=False` downloads fresh metadata without reading or updating the local cache. |
 | `cache_dir` | <code>str &#124; Path &#124; None</code> | `None` | Override the local cache directory for the cached station catalog. |
 | `catalog_url` | <code>str &#124; Path &#124; None</code> | `None` | Override the unified station catalog Parquet URL or local file path for `"groundwater"`. |
 | `offline` | `bool` | `False` | Serve strictly from local cache or cached station catalog without network calls. |
+| `refresh` | `bool` | `False` | Download a fresh station catalog (or observation chunks) and update the local cache. Cannot be combined with `offline=True` or `cache=False`. |
 | `proxy`, `client` | `str` / `WrisClient` | `None` | Optional proxy (applied to station catalog downloads) or reusable client for non-groundwater WRIS master-API lookups. |
 
 **Returns:** `pd.DataFrame`:
