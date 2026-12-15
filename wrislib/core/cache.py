@@ -17,6 +17,8 @@ import pyarrow.parquet as pq
 
 from ..config import resolve_cache_dir
 from ..exceptions import DataNotAvailableError
+from .store import atomic_write_text as _atomic_write_text
+from .store import validate_cache_flags
 
 IST: timezone = timezone(timedelta(hours=5, minutes=30))
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
@@ -51,15 +53,6 @@ def period_end_exclusive_ist(period: int | str) -> datetime:
     if month is None or month == 12:
         return datetime(year + 1, 1, 1, tzinfo=IST)
     return datetime(year, month + 1, 1, tzinfo=IST)
-
-
-def validate_cache_flags(*, cache: bool, offline: bool, refresh: bool) -> None:
-    if refresh and offline:
-        raise ValueError("Cannot combine refresh=True with offline=True.")
-    if refresh and not cache:
-        raise ValueError("Cannot combine refresh=True with cache=False.")
-    if not cache and offline:
-        raise ValueError("Cannot combine cache=False with offline=True.")
 
 
 def _parse_utc_timestamp(raw: str | bytes | None) -> datetime | None:
@@ -195,18 +188,6 @@ def _parse_period(period: int | str) -> tuple[str, int, int | None]:
 def _slugify(value: str) -> str:
     cleaned = _SLUG_RE.sub("_", str(value).strip().lower()).strip("_")
     return cleaned if cleaned else "all"
-
-
-def _atomic_write_text(target: Path, content: str) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = target.parent / f"{target.name}.{uuid.uuid4().hex[:8]}.tmp"
-    try:
-        tmp_path.write_text(content, encoding="utf-8")
-        os.replace(tmp_path, target)
-    except Exception:
-        if tmp_path.exists():
-            tmp_path.unlink(missing_ok=True)
-        raise
 
 
 def _atomic_write_parquet(
@@ -945,6 +926,27 @@ class ChunkCache:
         if month is None and not is_gw_unmarked_empty:
             self.prune_superseded_months(dataset, parts, year, now_utc)
         return path
+
+    def delete_period(
+        self,
+        dataset: str,
+        parts: Sequence[str],
+        period: int | str,
+    ) -> bool:
+        path = self.chunk_path(dataset, tuple(parts), period)
+        key = self._key_for(path)
+        removed = False
+        if path.is_file():
+            path.unlink(missing_ok=True)
+            removed = True
+        manifest = self._load_manifest()
+        if key in manifest["entries"]:
+            manifest["entries"].pop(key, None)
+            self._save_manifest(manifest)
+            removed = True
+        if removed:
+            _prune_empty_dirs(path.parent, self.cache_dir)
+        return removed
 
     def info(self) -> dict[str, Any]:
         if not self.cache_dir.exists():

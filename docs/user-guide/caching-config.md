@@ -68,7 +68,7 @@ deleted = wris.cache.clear("groundwater")
 | `refresh=True` | Download fresh data and update the saved copy |
 | `cache=False` | Download fresh data without reading or updating the cache |
 
-These flags work uniformly across `wris.groundwater()`, `wris.reservoir()` (including weekly bulletins), `wris.reservoir_operations()`, `wris.stations()`, and `wris.fetch()`.
+These flags work uniformly across `wris.groundwater()`, `wris.reservoir()` (including weekly bulletins), `wris.reservoir_operations()`, `wris.stations()`, and `wris.fetch()`. Passing `refresh=True` refreshes the cached year or month chunks covering your requested dates.
 
 - `offline=True` reads strictly from the local cache with no network call, raises `DataNotAvailableError` on a cache miss, and warns if a cached period was saved before that period ended.
 - Combining `offline=True` with `refresh=True` or `cache=False`, or combining `refresh=True` with `cache=False`, raises `ValueError`.

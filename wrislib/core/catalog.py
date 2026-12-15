@@ -1,34 +1,20 @@
 from __future__ import annotations
 
-import json
-import os
 import re
-import uuid
 from collections.abc import Iterable
-from datetime import datetime, timedelta, timezone
-from io import BytesIO
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlparse
-from urllib.request import url2pathname
 
 import pandas as pd
-import requests
 
-from ..config import (
-    DEFAULT_DATA_RELEASE_BASE_URL,
-    get_config,
-    resolve_cache_dir,
-    resolve_catalog_url,
-)
+from ..config import DEFAULT_DATA_RELEASE_BASE_URL, resolve_catalog_url
 from ..exceptions import AmbiguousLocationError, DataNotAvailableError, LocationNotFoundError
 from .basins import BasinRecord, get_basin_registry
-from .cache import validate_cache_flags
 from .datasets import get_dataset
 from .inputs import normalize_str_or_iterable
 from .locations import DISTRICT_ALIASES, STATE_ALIASES, get_registry, normalize_name
 from .spatial import filter_spatial, validate_bbox, validate_near
-from .tls import resolve_verify_ssl
+from .store import RemoteParquetStore
 
 DEFAULT_CATALOG_URL: str = f"{DEFAULT_DATA_RELEASE_BASE_URL}/station_catalog.parquet"
 CATALOG_COLUMNS: list[str] = [
@@ -67,47 +53,6 @@ _SEARCH_COLUMNS: tuple[str, ...] = (
     "basin",
     "sub_basin",
 )
-
-
-def _is_http_url(target: str) -> bool:
-    parsed = urlparse(target)
-    return parsed.scheme.lower() in ("http", "https") and bool(parsed.netloc)
-
-
-def _resolve_local_path(target: str) -> Path | None:
-    if _is_http_url(target):
-        return None
-    parsed = urlparse(target)
-    if parsed.scheme.lower() == "file":
-        path_part = url2pathname(unquote(parsed.path))
-        if parsed.netloc and parsed.netloc.lower() != "localhost":
-            path_part = f"//{parsed.netloc}{path_part}"
-        return Path(path_part)
-    return Path(target).expanduser()
-
-
-def _atomic_write_bytes(target: Path, data: bytes) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = target.parent / f"{target.name}.{uuid.uuid4().hex[:8]}.tmp"
-    try:
-        tmp_path.write_bytes(data)
-        os.replace(tmp_path, target)
-    except Exception:
-        if tmp_path.exists():
-            tmp_path.unlink(missing_ok=True)
-        raise
-
-
-def _atomic_write_text(target: Path, content: str) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = target.parent / f"{target.name}.{uuid.uuid4().hex[:8]}.tmp"
-    try:
-        tmp_path.write_text(content, encoding="utf-8")
-        os.replace(tmp_path, target)
-    except Exception:
-        if tmp_path.exists():
-            tmp_path.unlink(missing_ok=True)
-        raise
 
 
 def _normalize_dataset_name(name: str) -> str:
@@ -160,7 +105,14 @@ def _normalize_catalog_frame(df: pd.DataFrame | None) -> pd.DataFrame:
     return work[CATALOG_COLUMNS].reset_index(drop=True)
 
 
-class StationCatalog:
+class StationCatalog(RemoteParquetStore):
+    _store_dir_name = _CATALOG_DIR_NAME
+    _parquet_file_name = _CATALOG_FILE_NAME
+    _meta_file_name = _META_FILE_NAME
+    _meta_version = _META_VERSION
+    _resource_label = "station catalog"
+    _source_noun = "catalog"
+
     def __init__(
         self,
         cache_dir: str | Path | None = None,
@@ -168,12 +120,12 @@ class StationCatalog:
         ttl_hours: float = 168.0,
         timeout: float | None = None,
     ) -> None:
-        if float(ttl_hours) < 0.0:
-            raise ValueError("ttl_hours must be non-negative")
-        self._cache_dir_override: str | Path | None = cache_dir
+        super().__init__(
+            cache_dir=cache_dir,
+            ttl_hours=ttl_hours,
+            timeout=timeout,
+        )
         self._catalog_url_override: str | Path | None = catalog_url
-        self.ttl_hours: float = float(ttl_hours)
-        self._timeout_override: float | None = float(timeout) if timeout is not None else None
 
     @staticmethod
     def empty_frame() -> pd.DataFrame:
@@ -186,175 +138,27 @@ class StationCatalog:
         return pd.DataFrame(data, columns=CATALOG_COLUMNS)
 
     @property
-    def cache_dir(self) -> Path:
-        return resolve_cache_dir(self._cache_dir_override)
-
-    @property
     def catalog_url(self) -> str:
         resolved = resolve_catalog_url(self._catalog_url_override)
         return resolved if resolved is not None else DEFAULT_CATALOG_URL
 
     @property
     def _catalog_dir(self) -> Path:
-        return self.cache_dir / _CATALOG_DIR_NAME
+        return self._store_dir
 
-    @property
-    def parquet_path(self) -> Path:
-        return self._catalog_dir / _CATALOG_FILE_NAME
+    def _resolve_url(self) -> str:
+        return self.catalog_url
 
-    @property
-    def meta_path(self) -> Path:
-        return self._catalog_dir / _META_FILE_NAME
+    def _normalize_frame(self, df: pd.DataFrame) -> pd.DataFrame:
+        return _normalize_catalog_frame(df)
 
-    def _load_meta(self) -> dict[str, Any] | None:
-        path = self.meta_path
-        if not path.is_file():
-            return None
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
-        return payload if isinstance(payload, dict) else None
-
-    def _save_meta(self, url: str, size_bytes: int, response: Any) -> None:
-        headers = getattr(response, "headers", None) or {}
-        meta: dict[str, Any] = {
-            "version": _META_VERSION,
-            "url": url,
-            "fetched_at": datetime.now(timezone.utc).isoformat(),
-            "size_bytes": int(size_bytes),
-        }
-        etag = headers.get("ETag") or headers.get("etag")
-        if etag:
-            meta["etag"] = str(etag)
-        last_modified = headers.get("Last-Modified") or headers.get("last-modified")
-        if last_modified:
-            meta["last_modified"] = str(last_modified)
-        content = json.dumps(meta, indent=2, sort_keys=True)
-        _atomic_write_text(self.meta_path, content)
-
-    def _is_cache_fresh(self, url: str) -> bool:
-        target = self.parquet_path
-        if not target.is_file():
-            return False
-        meta = self._load_meta()
-        fetched_at: datetime | None = None
-        if meta is not None:
-            meta_url = meta.get("url")
-            if isinstance(meta_url, str) and meta_url != url:
-                return False
-            raw_ts = meta.get("fetched_at")
-            if isinstance(raw_ts, str):
-                try:
-                    fetched_at = datetime.fromisoformat(raw_ts)
-                    if fetched_at.tzinfo is None:
-                        fetched_at = fetched_at.replace(tzinfo=timezone.utc)
-                except ValueError:
-                    fetched_at = None
-        if fetched_at is None:
-            fetched_at = datetime.fromtimestamp(target.stat().st_mtime, tz=timezone.utc)
-        age = datetime.now(timezone.utc) - fetched_at
-        return age <= timedelta(hours=self.ttl_hours)
-
-    def _download(
-        self,
-        url: str,
-        *,
-        write_cache: bool = True,
-        proxies: dict[str, str] | None,
-        session: Any | None,
-    ) -> pd.DataFrame:
-        cfg = get_config()
-        timeout = (
-            self._timeout_override
-            if self._timeout_override is not None
-            else cfg.timeout
-        )
-        verify = resolve_verify_ssl(cfg.verify_ssl, session=session)
-        request_kwargs: dict[str, Any] = {"timeout": timeout, "verify": verify}
-        if proxies is not None:
-            request_kwargs["proxies"] = proxies
-
-        try:
-            if session is not None:
-                response = session.get(url, **request_kwargs)
-            else:
-                response = requests.get(url, **request_kwargs)
-        except requests.RequestException as exc:
-            raise DataNotAvailableError(
-                f"Failed to download station catalog parquet from {url!r}: {exc}"
-            ) from exc
-
-        status_code = getattr(response, "status_code", 200)
-        if status_code >= 400:
-            raise DataNotAvailableError(
-                f"HTTP {status_code} downloading station catalog parquet from {url!r}"
-            )
-
-        content = getattr(response, "content", b"")
-        if not content:
-            raise DataNotAvailableError(
-                f"Empty response downloading station catalog parquet from {url!r}"
-            )
-
-        try:
-            frame = _normalize_catalog_frame(pd.read_parquet(BytesIO(content)))
-        except Exception as exc:
-            raise DataNotAvailableError(
-                f"Invalid station catalog parquet from {url!r}: {exc}"
-            ) from exc
+    def _validate_downloaded_frame(self, frame: pd.DataFrame, url: str) -> None:
         datasets = frame["dataset"].fillna("").str.strip()
         codes = frame["station_code"].fillna("").str.strip()
         if not ((datasets != "") & (codes != "")).any():
             raise DataNotAvailableError(
                 f"Invalid station catalog from {url!r}: no row with both dataset and station_code."
             )
-
-        if write_cache:
-            _atomic_write_bytes(self.parquet_path, content)
-            self._save_meta(url, len(content), response)
-        return frame
-
-    def load(
-        self,
-        *,
-        cache: bool = True,
-        offline: bool = False,
-        refresh: bool = False,
-        proxies: dict[str, str] | None = None,
-        session: Any | None = None,
-    ) -> pd.DataFrame:
-        validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
-        url = self.catalog_url
-        local_path = _resolve_local_path(url)
-        if local_path is not None:
-            if not local_path.is_file():
-                raise DataNotAvailableError(
-                    f"Local station catalog parquet not found: {local_path}"
-                )
-            return _normalize_catalog_frame(pd.read_parquet(local_path))
-
-        cached = self.parquet_path
-        if offline:
-            if cached.is_file():
-                source = (self._load_meta() or {}).get("url")
-                if isinstance(source, str) and source != url:
-                    raise DataNotAvailableError(
-                        "The saved station catalog came from a different source. "
-                        "Use the original catalog URL or download the selected catalog online first."
-                    )
-                return _normalize_catalog_frame(pd.read_parquet(cached))
-            raise DataNotAvailableError(
-                f"No cached station catalog parquet available at {cached} while offline=True."
-            )
-
-        if not cache:
-            return self._download(url, write_cache=False, proxies=proxies, session=session)
-
-        if not refresh and self._is_cache_fresh(url):
-            return _normalize_catalog_frame(pd.read_parquet(cached))
-
-        return self._download(url, write_cache=True, proxies=proxies, session=session)
 
     def query(
         self,
