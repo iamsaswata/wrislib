@@ -1641,7 +1641,19 @@ def test_partial_monthly_cache_fallback_preserves_other_months_and_deduplicates(
     assert len(client.dataset_calls) == 2
     assert fall["depth_m"].tolist() == [8.0, 9.0]
     assert cache.chunk_path("groundwater", parts, "2024-07").is_file()
+    assert cache.chunk_path("groundwater", parts, "2024-08").is_file()
+    assert cache.chunk_path("groundwater", parts, "2024-11").is_file()
+    assert cache.groundwater_admin_current(parts, "2024-08")
+    assert cache.groundwater_admin_current(parts, "2024-11")
     assert not cache.chunk_path("groundwater", parts, 2024).exists()
+
+    client.dataset_calls.clear()
+    for offline_flag in (False, True):
+        aug = wrislib.groundwater(
+            start="2024-08-01", end="2024-08-31", offline=offline_flag, **common
+        )
+        assert aug["depth_m"].tolist() == [8.0]
+    assert client.dataset_calls == []
 
     client.dataset_calls.clear()
     with pytest.warns(UserWarning, match=r"2024-07.*refresh=True"):
@@ -1655,6 +1667,148 @@ def test_partial_monthly_cache_fallback_preserves_other_months_and_deduplicates(
     assert wrislib.groundwater(
         start="2024-07-01", end="2024-07-31", offline=True, **common
     )["depth_m"].tolist() == [5.0, 7.0]
+
+
+def test_midyear_incomplete_annual_conflict_persists_changed_months_and_skips_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = datetime(2024, 6, 15, 12, 0, tzinfo=timezone.utc)
+    _set_clock(monkeypatch, lambda: now)
+
+    parts = ("admin", "Maharashtra", "Nagpur", "CGWB")
+    cache_dir = tmp_path / "midyear_conflict"
+    cache = ChunkCache(cache_dir)
+    upstream = [
+        _gw_row("2024-01-05", 1.0),
+        _gw_row("2024-01-10", 2.0),
+        _gw_row("2024-02-05", 5.0),
+        _gw_row("2024-03-05", 3.0),
+    ]
+    client = _FakeWrisClient(dataset_handler=lambda _p, params: _filter_gw(upstream, params))
+    common = dict(
+        district="Nagpur",
+        state="Maharashtra",
+        agency="CGWB",
+        cache_dir=cache_dir,
+        client=client,
+        progress=False,
+    )
+
+    seeded = wrislib.groundwater(start=2024, end="2024-06-15", **common)
+    assert seeded["depth_m"].tolist() == [1.0, 2.0, 5.0, 3.0]
+    annual_path = cache.chunk_path("groundwater", parts, 2024)
+    assert annual_path.is_file()
+    annual_bytes = annual_path.read_bytes()
+
+    now = datetime(2025, 1, 10, 12, 0, tzinfo=timezone.utc)
+    upstream[:] = [
+        _gw_row("2024-01-05", 1.0),
+        _gw_row("2024-02-05", 9.0),
+        _gw_row("2024-03-05", 3.0),
+        _gw_row("2024-11-05", 11.0),
+        _gw_row("2024-12-05", 12.0),
+    ]
+    client.dataset_calls.clear()
+
+    with pytest.warns(UserWarning, match=r"omitted 1 .*2024-01.*refresh=True"):
+        late = wrislib.groundwater(start="2024-09-01", end="2024-12-31", **common)
+    assert len(client.dataset_calls) == 2
+    assert late["depth_m"].tolist() == [11.0, 12.0]
+    assert annual_path.read_bytes() == annual_bytes
+    assert not cache.chunk_path("groundwater", parts, "2024-01").exists()
+    assert not cache.chunk_path("groundwater", parts, "2024-03").exists()
+    feb_path = cache.chunk_path("groundwater", parts, "2024-02")
+    assert feb_path.is_file()
+    assert cache.chunk_path("groundwater", parts, "2024-11").is_file()
+    assert cache.chunk_path("groundwater", parts, "2024-12").is_file()
+    assert cache.groundwater_admin_current(parts, "2024-02")
+    feb_bytes = feb_path.read_bytes()
+
+    client.dataset_calls.clear()
+    for offline_flag in (False, True):
+        feb_df = wrislib.groundwater(
+            start="2024-02-01", end="2024-02-29", offline=offline_flag, **common
+        )
+        assert feb_df["depth_m"].tolist() == [9.0]
+        mar_df = wrislib.groundwater(
+            start="2024-03-01", end="2024-03-31", offline=offline_flag, **common
+        )
+        assert mar_df["depth_m"].tolist() == [3.0]
+    assert client.dataset_calls == []
+
+    for _ in range(2):
+        client.dataset_calls.clear()
+        with pytest.warns(UserWarning, match=r"omitted 1 .*2024-01.*refresh=True"):
+            full = wrislib.groundwater(start=2024, end=2024, **common)
+        assert len(client.dataset_calls) == 2
+        assert full["depth_m"].tolist() == [1.0, 2.0, 9.0, 3.0, 11.0, 12.0]
+        assert annual_path.read_bytes() == annual_bytes
+        assert feb_path.read_bytes() == feb_bytes
+        assert not cache.chunk_path("groundwater", parts, "2024-03").exists()
+
+
+def test_precached_monthly_only_conflict_persists_updated_and_new_months(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = datetime(2025, 1, 5, 12, 0, tzinfo=timezone.utc)
+    _set_clock(monkeypatch, lambda: now)
+
+    parts = ("admin", "Maharashtra", "Nagpur", "CGWB")
+    cache_dir = tmp_path / "monthly_only_conflict"
+    cache = ChunkCache(cache_dir)
+    upstream = [
+        _gw_row("2024-01-05", 1.0),
+        _gw_row("2024-01-10", 2.0),
+        _gw_row("2024-02-05", 5.0),
+    ]
+    client = _FakeWrisClient(dataset_handler=lambda _p, params: _filter_gw(upstream, params))
+    common = dict(
+        district="Nagpur",
+        state="Maharashtra",
+        agency="CGWB",
+        cache_dir=cache_dir,
+        client=client,
+        progress=False,
+    )
+
+    assert wrislib.groundwater(start="2024-01-01", end="2024-01-31", **common)["depth_m"].tolist() == [1.0, 2.0]
+    assert wrislib.groundwater(start="2024-02-01", end="2024-02-29", **common)["depth_m"].tolist() == [5.0]
+    jan_path = cache.chunk_path("groundwater", parts, "2024-01")
+    feb_path = cache.chunk_path("groundwater", parts, "2024-02")
+    assert jan_path.is_file()
+    assert feb_path.is_file()
+    assert not cache.chunk_path("groundwater", parts, 2024).exists()
+    jan_bytes = jan_path.read_bytes()
+
+    now = datetime(2025, 1, 10, 12, 0, tzinfo=timezone.utc)
+    upstream[:] = [
+        _gw_row("2024-01-05", 1.0),
+        _gw_row("2024-02-05", 9.0),
+        _gw_row("2024-11-05", 11.0),
+        _gw_row("2024-12-05", 12.0),
+    ]
+
+    for _ in range(2):
+        client.dataset_calls.clear()
+        with pytest.warns(UserWarning, match=r"omitted 1 .*2024-01.*refresh=True"):
+            full = wrislib.groundwater(start=2024, end=2024, **common)
+        assert len(client.dataset_calls) == 2
+        assert full["depth_m"].tolist() == [1.0, 2.0, 9.0, 11.0, 12.0]
+        assert jan_path.read_bytes() == jan_bytes
+        assert not cache.chunk_path("groundwater", parts, 2024).exists()
+        assert cache.chunk_path("groundwater", parts, "2024-11").is_file()
+        assert cache.chunk_path("groundwater", parts, "2024-12").is_file()
+        assert cache.groundwater_admin_current(parts, "2024-02")
+
+    client.dataset_calls.clear()
+    for offline_flag in (False, True):
+        assert wrislib.groundwater(
+            start="2024-02-01", end="2024-02-29", offline=offline_flag, **common
+        )["depth_m"].tolist() == [9.0]
+        assert wrislib.groundwater(
+            start="2024-01-01", end="2024-01-31", offline=offline_flag, **common
+        )["depth_m"].tolist() == [1.0, 2.0]
+    assert client.dataset_calls == []
 
 
 def test_subyear_month_rollover_refreshes_within_24h_and_offline_warning_is_window_scoped(

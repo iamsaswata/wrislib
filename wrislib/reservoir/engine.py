@@ -5,7 +5,7 @@ import hashlib
 import re
 import warnings
 from collections.abc import Iterable, Sequence
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +22,6 @@ from ..config import get_config, resolve_proxy
 from ..core.basins import get_basin_registry
 from ..core.cache import (
     ChunkCache,
-    check_observation_loss,
     commit_refreshed_chunk,
     validate_cache_flags,
     warn_offline_incomplete_periods,
@@ -576,21 +575,6 @@ def _list_cached_cwc_dam_ids(chunk_cache: ChunkCache) -> list[str]:
     )
 
 
-def _has_scope_cache_for_period(
-    chunk_cache: ChunkCache,
-    parts: tuple[str, ...],
-    period: int | str,
-) -> bool:
-    year, month = _parse_reservoir_period(period)
-    if month is not None:
-        return chunk_cache.has(
-            "reservoir", parts, period, allow_stale=True
-        ) or chunk_cache.has("reservoir", parts, year, allow_stale=True)
-    return chunk_cache.has("reservoir", parts, year, allow_stale=True) or bool(
-        chunk_cache.list_monthly_periods("reservoir", parts, year)
-    )
-
-
 def _overlay_other_scope_months(
     chunk_cache: ChunkCache,
     base_df: pd.DataFrame,
@@ -936,115 +920,49 @@ def _read_cwc_all_reconciled(
     return combined.reset_index(drop=True), is_incomplete
 
 
-def _merge_protected_cwc_all_refresh(
-    prev_df: pd.DataFrame,
-    fresh_df: pd.DataFrame,
-    *,
-    has_all_full: bool,
-    period: int | str,
+def _prune_superseded_per_dam_chunks(
     chunk_cache: ChunkCache,
-) -> pd.DataFrame:
-    if fresh_df.empty:
-        return prev_df
-    if prev_df.empty:
-        return fresh_df
-    if "reservoir_id" not in prev_df.columns or "reservoir_id" not in fresh_df.columns:
-        return prev_df
-
-    if has_all_full:
-        prev_ids = {str(rid) for rid in prev_df["reservoir_id"].dropna().tolist()}
-        extra_fresh = fresh_df.loc[~fresh_df["reservoir_id"].isin(prev_ids)]
-        if extra_fresh.empty:
-            return prev_df
-        combined = pd.concat([prev_df, extra_fresh], ignore_index=True)
-    else:
-        protected_full_ids: set[str] = set()
-        protected_dam_months: dict[str, set[int]] = {}
-        kept_prev_parts: list[pd.DataFrame] = []
-        is_annual = isinstance(period, int)
-        for rid, prev_group in prev_df.groupby("reservoir_id", dropna=True):
-            rid_str = str(rid)
-            fresh_group = fresh_df.loc[fresh_df["reservoir_id"] == rid_str]
-            missing_dam, _ = check_observation_loss(
-                prev_group, fresh_group, list(_RESERVOIR_DEDUP_KEYS)
-            )
-            if missing_dam == 0:
-                continue
-            dam_has_annual = is_annual and chunk_cache.has(
-                "reservoir", ("wris_cwc", rid_str), period, allow_stale=True
-            )
-            if not is_annual or dam_has_annual or "date" not in prev_group.columns:
-                protected_full_ids.add(rid_str)
-                kept_prev_parts.append(prev_group)
-            else:
-                dt_prev = pd.to_datetime(prev_group["date"], errors="coerce")
-                months = {
-                    int(m)
-                    for m in dt_prev.loc[dt_prev.dt.year == period]
-                    .dt.month.dropna()
-                    .unique()
-                    .tolist()
-                }
-                if months:
-                    protected_dam_months[rid_str] = months
-                    kept_prev_parts.append(prev_group)
-                else:
-                    protected_full_ids.add(rid_str)
-                    kept_prev_parts.append(prev_group)
-
-        if not kept_prev_parts:
-            return prev_df
-
-        drop_fresh = pd.Series(False, index=fresh_df.index)
-        if protected_full_ids:
-            drop_fresh |= fresh_df["reservoir_id"].isin(protected_full_ids)
-        if protected_dam_months and is_annual and "date" in fresh_df.columns:
-            dt_fresh = pd.to_datetime(fresh_df["date"], errors="coerce")
-            in_year = dt_fresh.dt.year == period
-            for rid_str, months in protected_dam_months.items():
-                drop_fresh |= (
-                    (fresh_df["reservoir_id"] == rid_str)
-                    & in_year
-                    & dt_fresh.dt.month.isin(months)
-                )
-        kept_fresh = fresh_df.loc[~drop_fresh]
-        parts_list = [frame for frame in (*kept_prev_parts, kept_fresh) if not frame.empty]
-        if not parts_list:
-            return prev_df
-        combined = (
-            parts_list[0].copy()
-            if len(parts_list) == 1
-            else pd.concat(parts_list, ignore_index=True)
+    period: int | str,
+    cutoff: datetime,
+) -> None:
+    dam_ids = _list_cached_cwc_dam_ids(chunk_cache)
+    if not dam_ids:
+        return
+    cutoff_utc = (
+        cutoff.replace(tzinfo=timezone.utc)
+        if cutoff.tzinfo is None
+        else cutoff.astimezone(timezone.utc)
+    )
+    year, month = _parse_reservoir_period(period)
+    manifest = chunk_cache._load_manifest()
+    manifest_changed = False
+    for dam_id in dam_ids:
+        dam_parts = ("wris_cwc", dam_id)
+        candidates: list[int | str] = (
+            [period]
+            if month is not None
+            else [year, *chunk_cache.list_monthly_periods("reservoir", dam_parts, year)]
         )
-
-    if all(col in combined.columns for col in _RESERVOIR_DEDUP_KEYS):
-        combined = combined.drop_duplicates(subset=_RESERVOIR_DEDUP_KEYS, keep="first")
-    return combined.reset_index(drop=True)
-
-
-def _merge_protected_dam_monthly_refresh(
-    prev_df: pd.DataFrame,
-    fresh_df: pd.DataFrame,
-    year: int,
-) -> pd.DataFrame:
-    if fresh_df.empty or prev_df.empty or "date" not in prev_df.columns or "date" not in fresh_df.columns:
-        return prev_df
-    dt_prev = pd.to_datetime(prev_df["date"], errors="coerce")
-    protected_months = {
-        int(m)
-        for m in dt_prev.loc[dt_prev.dt.year == year].dt.month.dropna().unique().tolist()
-    }
-    if not protected_months:
-        return prev_df
-    dt_fresh = pd.to_datetime(fresh_df["date"], errors="coerce")
-    in_protected = (dt_fresh.dt.year == year) & dt_fresh.dt.month.isin(protected_months)
-    extra_fresh = fresh_df.loc[~in_protected]
-    if extra_fresh.empty:
-        return prev_df
-    combined = pd.concat([prev_df, extra_fresh], ignore_index=True)
-    if all(col in combined.columns for col in _RESERVOIR_DEDUP_KEYS):
-        combined = combined.drop_duplicates(subset=_RESERVOIR_DEDUP_KEYS, keep="first")
-    return combined.reset_index(drop=True)
+        for cand in candidates:
+            path = chunk_cache.chunk_path("reservoir", dam_parts, cand)
+            key = chunk_cache._key_for(path)
+            if not path.is_file() and key not in manifest["entries"]:
+                continue
+            ts = chunk_cache._written_at_for_key(key, manifest=manifest)
+            if ts is None or ts <= cutoff_utc:
+                path.unlink(missing_ok=True)
+                if key in manifest["entries"]:
+                    manifest["entries"].pop(key, None)
+                    manifest_changed = True
+        dam_dir = chunk_cache.cache_dir / "reservoir" / "wris_cwc" / dam_id
+        if dam_dir.is_dir():
+            try:
+                if not any(dam_dir.iterdir()):
+                    dam_dir.rmdir()
+            except OSError:
+                pass
+    if manifest_changed:
+        chunk_cache._save_manifest(manifest)
 
 
 def _fetch_cwc_wris_chunks(
@@ -1183,95 +1101,40 @@ def _fetch_cwc_wris_chunks(
                             )
 
                         if chunk_cache is not None:
-                            if not _has_scope_cache_for_period(chunk_cache, all_parts, period):
-                                chunk_df, _ = commit_refreshed_chunk(
-                                    chunk_cache,
-                                    "reservoir",
-                                    cache_parts,
-                                    period,
-                                    date_col="date",
-                                    key_cols=list(_RESERVOIR_DEDUP_KEYS),
-                                    fetch_once=_fetch_dam_once,
-                                    write_fn=lambda df, _p, cp=cache_parts, per=period: chunk_cache.write(
-                                        "reservoir", cp, per, df
-                                    ),
-                                    refresh=refresh,
-                                    sleep_fn=getattr(client_scope.get(), "_sleep", None),
-                                    retry_delay=RETRY_DELAYS[0],
-                                    label=f"{rec.reservoir_id} {period}",
-                                    warning_stacklevel=3,
-                                    window_start=req_start,
-                                    window_end=req_end,
-                                )
-                            else:
-                                prev_df, _ = _read_cwc_per_dam_cached(
-                                    chunk_cache,
-                                    reservoir_id=rec.reservoir_id,
-                                    dam_parts=cache_parts,
-                                    all_parts=all_parts,
-                                    period=period,
-                                    req_start=req_start,
-                                    req_end=req_end,
-                                    offline=True,
-                                    adapter=adapter,
-                                    include_partial_months=True,
-                                )
-                                last_dam_fetched: list[pd.DataFrame] = []
-                                dam_written = [False]
-
-                                def _tracked_dam_fetch(
-                                    fn: Any = _fetch_dam_once,
-                                    holder: list[pd.DataFrame] = last_dam_fetched,
-                                ) -> tuple[pd.DataFrame, bool]:
-                                    fetched, is_prov = fn()
-                                    holder[:] = [fetched]
-                                    return fetched, is_prov
-
-                                def _tracked_dam_write(
-                                    df: pd.DataFrame,
-                                    _p: bool,
-                                    cp: tuple[str, ...] = cache_parts,
-                                    per: int | str = period,
-                                    flag: list[bool] = dam_written,
-                                ) -> None:
-                                    chunk_cache.write("reservoir", cp, per, df)
-                                    flag[0] = True
-
-                                chunk_df, _ = commit_refreshed_chunk(
-                                    chunk_cache,
-                                    "reservoir",
-                                    cache_parts,
-                                    period,
-                                    date_col="date",
-                                    key_cols=list(_RESERVOIR_DEDUP_KEYS),
-                                    fetch_once=_tracked_dam_fetch,
-                                    write_fn=_tracked_dam_write,
-                                    refresh=refresh,
-                                    previous_df=prev_df,
-                                    use_provided_previous=True,
-                                    sleep_fn=getattr(client_scope.get(), "_sleep", None),
-                                    retry_delay=RETRY_DELAYS[0],
-                                    label=f"{rec.reservoir_id} {period}",
-                                    warning_stacklevel=3,
-                                    window_start=req_start,
-                                    window_end=req_end,
-                                )
-                                if (
-                                    not dam_written[0]
-                                    and last_dam_fetched
-                                    and isinstance(period, int)
-                                    and not chunk_cache.has(
-                                        "reservoir", cache_parts, period, allow_stale=True
-                                    )
-                                    and not chunk_cache.has(
-                                        "reservoir", all_parts, period, allow_stale=True
-                                    )
-                                ):
-                                    chunk_df = _merge_protected_dam_monthly_refresh(
-                                        chunk_df,
-                                        last_dam_fetched[0],
-                                        period,
-                                    )
+                            prev_df, _ = _read_cwc_per_dam_cached(
+                                chunk_cache,
+                                reservoir_id=rec.reservoir_id,
+                                dam_parts=cache_parts,
+                                all_parts=all_parts,
+                                period=period,
+                                req_start=req_start,
+                                req_end=req_end,
+                                offline=True,
+                                adapter=adapter,
+                                include_partial_months=True,
+                            )
+                            chunk_df, _ = commit_refreshed_chunk(
+                                chunk_cache,
+                                "reservoir",
+                                cache_parts,
+                                period,
+                                date_col="date",
+                                key_cols=list(_RESERVOIR_DEDUP_KEYS),
+                                fetch_once=_fetch_dam_once,
+                                write_fn=lambda df, _p, cp=cache_parts, per=period: chunk_cache.write(
+                                    "reservoir", cp, per, df
+                                ),
+                                refresh=refresh,
+                                previous_df=prev_df,
+                                use_provided_previous=True,
+                                write_unit_fn=lambda _gid, unit_per, df, cp=cache_parts: chunk_cache.write(
+                                    "reservoir", cp, unit_per, df
+                                ),
+                                sleep_fn=getattr(client_scope.get(), "_sleep", None),
+                                retry_delay=RETRY_DELAYS[0],
+                                label=f"{rec.reservoir_id} {period}",
+                                warning_stacklevel=3,
+                            )
                         else:
                             chunk_df, _ = _fetch_dam_once()
                         chunks_fetched += 1
@@ -1306,7 +1169,6 @@ def _fetch_cwc_wris_chunks(
     chunks_total = len(target_chunks)
     completed = 0
     total_rows = 0
-    cached_dam_ids = _list_cached_cwc_dam_ids(chunk_cache) if chunk_cache is not None else []
     with ProgressBar(total=chunks_total, label="reservoir", enabled=show_progress) as bar:
         for period, c_start, c_end in target_chunks:
             req_start = max(start_ts, c_start)
@@ -1331,7 +1193,7 @@ def _fetch_cwc_wris_chunks(
                     offline=offline,
                     adapter=adapter,
                     target_ids=None if is_pan_india else target_ids,
-                    cached_dam_ids=cached_dam_ids,
+                    cached_dam_ids=None,
                 )
                 chunk_df = cached_df if cached_df is not None else adapter.empty_frame()
                 if is_incomplete:
@@ -1366,101 +1228,50 @@ def _fetch_cwc_wris_chunks(
                     )
 
                 if chunk_cache is not None:
-                    has_per_dam_for_period = any(
-                        _has_scope_cache_for_period(chunk_cache, ("wris_cwc", dam_id), period)
-                        for dam_id in cached_dam_ids
+                    prev_df, _ = _read_cwc_all_reconciled(
+                        chunk_cache,
+                        all_parts=all_parts,
+                        period=period,
+                        req_end=req_end,
+                        offline=False,
+                        adapter=adapter,
+                        target_ids=None,
+                        cached_dam_ids=None,
                     )
-                    if not has_per_dam_for_period:
-                        chunk_df, _ = commit_refreshed_chunk(
-                            chunk_cache,
-                            "reservoir",
-                            all_parts,
-                            period,
-                            date_col="date",
-                            key_cols=list(_RESERVOIR_DEDUP_KEYS),
-                            fetch_once=_fetch_all_once,
-                            write_fn=lambda df, _p, per=period: chunk_cache.write(
-                                "reservoir", all_parts, per, df
-                            ),
-                            refresh=refresh,
-                            sleep_fn=getattr(client_scope.get(), "_sleep", None),
-                            retry_delay=RETRY_DELAYS[0],
-                            label=f"CWC/all {period}",
-                            warning_stacklevel=3,
-                            window_start=req_start,
-                            window_end=req_end,
-                        )
-                    else:
-                        prev_df, _ = _read_cwc_all_reconciled(
-                            chunk_cache,
-                            all_parts=all_parts,
-                            period=period,
-                            req_end=req_end,
-                            offline=False,
-                            adapter=adapter,
-                            target_ids=None,
-                            cached_dam_ids=cached_dam_ids,
-                        )
-                        last_all_fetched: list[pd.DataFrame] = []
-                        all_written = [False]
 
-                        def _tracked_all_fetch(
-                            fn: Any = _fetch_all_once,
-                            holder: list[pd.DataFrame] = last_all_fetched,
-                        ) -> tuple[pd.DataFrame, bool]:
-                            fetched, is_prov = fn()
-                            holder[:] = [fetched]
-                            return fetched, is_prov
+                    def _write_all(
+                        df: pd.DataFrame,
+                        _p: bool,
+                        per: int | str = period,
+                    ) -> None:
+                        chunk_cache.write("reservoir", all_parts, per, df)
+                        all_ts = chunk_cache.written_at("reservoir", all_parts, per)
+                        if all_ts is not None:
+                            _prune_superseded_per_dam_chunks(chunk_cache, per, all_ts)
 
-                        def _tracked_all_write(
-                            df: pd.DataFrame,
-                            _p: bool,
-                            per: int | str = period,
-                            flag: list[bool] = all_written,
-                        ) -> None:
-                            chunk_cache.write("reservoir", all_parts, per, df)
-                            flag[0] = True
-
-                        chunk_df, _ = commit_refreshed_chunk(
-                            chunk_cache,
-                            "reservoir",
-                            all_parts,
-                            period,
-                            date_col="date",
-                            key_cols=list(_RESERVOIR_DEDUP_KEYS),
-                            fetch_once=_tracked_all_fetch,
-                            write_fn=_tracked_all_write,
-                            refresh=refresh,
-                            previous_df=prev_df,
-                            use_provided_previous=True,
-                            sleep_fn=getattr(client_scope.get(), "_sleep", None),
-                            retry_delay=RETRY_DELAYS[0],
-                            label=f"CWC/all {period}",
-                            warning_stacklevel=3,
-                            window_start=req_start,
-                            window_end=req_end,
-                        )
-                        if not all_written[0] and last_all_fetched:
-                            p_year, p_month = _parse_reservoir_period(period)
-                            has_all_full = (
-                                chunk_cache.has("reservoir", all_parts, p_year, allow_stale=True)
-                                if p_month is None
-                                else (
-                                    chunk_cache.has(
-                                        "reservoir", all_parts, period, allow_stale=True
-                                    )
-                                    or chunk_cache.has(
-                                        "reservoir", all_parts, p_year, allow_stale=True
-                                    )
-                                )
-                            )
-                            chunk_df = _merge_protected_cwc_all_refresh(
-                                chunk_df,
-                                last_all_fetched[0],
-                                has_all_full=has_all_full,
-                                period=period,
-                                chunk_cache=chunk_cache,
-                            )
+                    chunk_df, _ = commit_refreshed_chunk(
+                        chunk_cache,
+                        "reservoir",
+                        all_parts,
+                        period,
+                        date_col="date",
+                        key_cols=list(_RESERVOIR_DEDUP_KEYS),
+                        fetch_once=_fetch_all_once,
+                        write_fn=_write_all,
+                        refresh=refresh,
+                        previous_df=prev_df,
+                        use_provided_previous=True,
+                        group_col="reservoir_id",
+                        write_unit_fn=lambda rid, unit_per, df: (
+                            chunk_cache.write("reservoir", ("wris_cwc", rid), unit_per, df)
+                            if rid is not None
+                            else None
+                        ),
+                        sleep_fn=getattr(client_scope.get(), "_sleep", None),
+                        retry_delay=RETRY_DELAYS[0],
+                        label=f"CWC/all {period}",
+                        warning_stacklevel=3,
+                    )
                 else:
                     chunk_df, _ = _fetch_all_once()
                 chunks_fetched += 1
@@ -1641,8 +1452,6 @@ def _fetch_non_cwc_wris(
                             retry_delay=RETRY_DELAYS[0],
                             label=f"{agency} {period}",
                             warning_stacklevel=3,
-                            window_start=req_start,
-                            window_end=req_end,
                         )
                     else:
                         chunk_df, _ = _fetch_agency_once()

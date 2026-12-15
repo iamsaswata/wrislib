@@ -1407,8 +1407,6 @@ def fetch(
                                         retry_delay=RETRY_DELAYS[0],
                                         label=f"{code} {period}",
                                         warning_stacklevel=_USER_WARNING_STACKLEVEL,
-                                        window_start=req_start,
-                                        window_end=req_end,
                                     )
                                 else:
                                     raw_chunk, _ = _fetch_station_once()
@@ -1719,9 +1717,15 @@ def fetch(
                                     has_direct_period = chunk_cache.has(
                                         spec.name, cache_parts, period, allow_stale=True
                                     )
+                                    has_direct_rows = (
+                                        has_direct_period
+                                        and not chunk_cache.groundwater_admin_empty(
+                                            cache_parts, period
+                                        )
+                                    )
                                     is_legacy_migration = (
                                         groundwater_admin
-                                        and has_direct_period
+                                        and has_direct_rows
                                         and not chunk_cache.groundwater_admin_current(
                                             cache_parts, period
                                         )
@@ -1733,7 +1737,9 @@ def fetch(
                                             cache_parts, period
                                         )
                                     )
-                                    strict_loss = is_legacy_migration or period_was_provisional
+                                    strict_loss = is_legacy_migration or (
+                                        period_was_provisional and has_direct_rows
+                                    )
 
                                     def _write_admin(
                                         df: pd.DataFrame,
@@ -1755,6 +1761,21 @@ def fetch(
                                             allow_observation_loss=refresh,
                                         )
 
+                                    def _write_admin_unit(
+                                        _gid: str | None,
+                                        unit_per: int | str,
+                                        df: pd.DataFrame,
+                                        cp: tuple[str, ...] = cache_parts,
+                                    ) -> None:
+                                        chunk_cache.write(
+                                            spec.name,
+                                            cp,
+                                            unit_per,
+                                            df,
+                                            groundwater_date_split=groundwater_admin,
+                                            groundwater_provisional=False,
+                                        )
+
                                     raw_chunk, provisional = commit_refreshed_chunk(
                                         chunk_cache,
                                         spec.name,
@@ -1771,8 +1792,7 @@ def fetch(
                                         retry_delay=RETRY_DELAYS[0],
                                         label=label,
                                         warning_stacklevel=_USER_WARNING_STACKLEVEL,
-                                        window_start=req_start,
-                                        window_end=req_end,
+                                        write_unit_fn=_write_admin_unit,
                                     )
                                     if provisional and chunk_cache.has(
                                         spec.name, cache_parts, period, allow_stale=True
@@ -1980,8 +2000,6 @@ def fetch(
                                         retry_delay=RETRY_DELAYS[0],
                                         label=f"{basin_val}/{sub_basin_val}/{agency_name} {period}",
                                         warning_stacklevel=_USER_WARNING_STACKLEVEL,
-                                        window_start=req_start,
-                                        window_end=req_end,
                                     )
                                 else:
                                     raw_chunk, _ = _fetch_basin_once()

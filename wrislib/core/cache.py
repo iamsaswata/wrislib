@@ -5,6 +5,7 @@ import os
 import re
 import uuid
 import warnings
+from collections import Counter
 from collections.abc import Callable, Sequence
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -94,24 +95,40 @@ def _is_date_or_datetime_series(series: pd.Series, col_name: str) -> bool:
     return col_name in {"datetime", "date"}
 
 
-def _normalize_key_column(series: pd.Series, col_name: str) -> list[Any]:
+def _normalize_key_column(
+    series: pd.Series,
+    col_name: str,
+    *,
+    numeric_as_float: bool = False,
+) -> list[Any]:
     if _is_date_or_datetime_series(series, col_name):
         dt_series = pd.to_datetime(series, errors="coerce")
         if dt_series.notna().sum() == series.notna().sum():
             if dt_series.dt.tz is not None:
                 dt_series = dt_series.dt.tz_convert("UTC").dt.tz_localize(None)
             return [None if pd.isna(val) else val.isoformat() for val in dt_series]
+    if numeric_as_float:
+        if pd.api.types.is_bool_dtype(series):
+            return [None if pd.isna(val) else ("b", bool(val)) for val in series]
+        if pd.api.types.is_numeric_dtype(series):
+            return [None if pd.isna(val) else float(val) for val in series]
     values: list[Any] = []
     for val in series:
-        if val is None or (not isinstance(val, (str, bytes)) and pd.isna(val)):
+        if val is None or (not isinstance(val, (str, bytes, list, dict)) and pd.isna(val)):
             values.append(None)
         elif isinstance(val, (datetime, date, pd.Timestamp)):
             ts = pd.Timestamp(val)
             if ts.tzinfo is not None:
                 ts = ts.tz_convert("UTC").tz_localize(None)
             values.append(ts.isoformat())
+        elif numeric_as_float and isinstance(val, bool):
+            values.append(("b", val))
+        elif numeric_as_float and isinstance(val, (int, float)):
+            values.append(float(val))
         elif isinstance(val, str):
             values.append(val)
+        elif isinstance(val, (list, dict)):
+            values.append(repr(val))
         else:
             values.append(str(val))
     return values
@@ -1034,36 +1051,217 @@ def _resolve_loss_key_cols(
     return common if common else None
 
 
-def _merge_partial_monthly_fallback(
-    retried_df: pd.DataFrame,
-    affected_frames: list[pd.DataFrame],
-    affected_months: set[int],
-    year: int,
-    date_col: str,
+def _unit_rows_equal(
+    prev_u: pd.DataFrame,
+    fresh_u: pd.DataFrame,
     key_cols: list[str],
-) -> pd.DataFrame:
-    if not retried_df.empty and date_col in retried_df.columns:
-        dt_series = pd.to_datetime(retried_df[date_col], errors="coerce")
-        in_affected = (dt_series.dt.year == year) & dt_series.dt.month.isin(affected_months)
-        fresh_part = retried_df.loc[~in_affected]
+) -> bool:
+    if prev_u.empty and fresh_u.empty:
+        return True
+    if prev_u.empty or fresh_u.empty or len(prev_u) != len(fresh_u):
+        return False
+    common_cols = [col for col in prev_u.columns if col in fresh_u.columns]
+    if not common_cols:
+        return False
+    ordered_cols = [col for col in key_cols if col in common_cols] + [
+        col for col in common_cols if col not in key_cols
+    ]
+    prev_rows = zip(
+        *(_normalize_key_column(prev_u[col], col, numeric_as_float=True) for col in ordered_cols)
+    )
+    fresh_rows = zip(
+        *(_normalize_key_column(fresh_u[col], col, numeric_as_float=True) for col in ordered_cols)
+    )
+    return Counter(prev_rows) == Counter(fresh_rows)
+
+
+def _reconcile_protected_units(
+    cache: ChunkCache,
+    dataset: str,
+    parts: tuple[str, ...],
+    period: int | str,
+    *,
+    prev_df: pd.DataFrame,
+    retried_df: pd.DataFrame,
+    date_col: str,
+    retry_keys: list[str],
+    group_col: str | None,
+    write_unit_fn: Callable[[str | None, int | str, pd.DataFrame], None] | None,
+    was_provisional: bool,
+    retried_provisional: bool,
+    missing: int,
+    added: int,
+    chunk_label: str,
+    warning_stacklevel: int,
+) -> tuple[pd.DataFrame, bool]:
+    is_annual = isinstance(period, int)
+    has_group = (
+        group_col is not None
+        and group_col in prev_df.columns
+        and group_col in retried_df.columns
+    )
+    has_dates = date_col in prev_df.columns and date_col in retried_df.columns
+
+    def _warn_atomic() -> tuple[pd.DataFrame, bool]:
+        warnings.warn(
+            f"Automatic cache refresh for {chunk_label} omitted {missing:,} previously cached "
+            f"observation(s) ({added:,} new upstream observation(s) seen) even after retrying. "
+            "Keeping the existing cached data unchanged. Pass refresh=True to accept the "
+            "upstream replacement, or cache=False to inspect the upstream response directly.",
+            UserWarning,
+            stacklevel=warning_stacklevel,
+        )
+        return prev_df, was_provisional
+
+    if not has_group and (not is_annual or not has_dates):
+        return _warn_atomic()
+
+    output_parts: list[pd.DataFrame] = []
+    affected_labels: list[str] = []
+
+    def _persist(gid: str | None, unit_period: int | str, df: pd.DataFrame) -> None:
+        if write_unit_fn is not None:
+            write_unit_fn(gid, unit_period, df)
+        else:
+            cache.write(dataset, parts, unit_period, df)
+
+    def _reconcile_months(
+        prev_sub: pd.DataFrame,
+        fresh_sub: pd.DataFrame,
+        year: int,
+        gid: str | None,
+    ) -> None:
+        prev_dt = (
+            pd.to_datetime(prev_sub[date_col], errors="coerce")
+            if not prev_sub.empty
+            else pd.Series(dtype="datetime64[ns]")
+        )
+        fresh_dt = (
+            pd.to_datetime(fresh_sub[date_col], errors="coerce")
+            if not fresh_sub.empty
+            else pd.Series(dtype="datetime64[ns]")
+        )
+        prev_months = prev_dt.dt.month.where(prev_dt.dt.year == year)
+        fresh_months = fresh_dt.dt.month.where(fresh_dt.dt.year == year)
+        month_nums = sorted(
+            {int(m) for m in prev_months.dropna().tolist()}
+            | {int(m) for m in fresh_months.dropna().tolist()}
+        )
+        for m in month_nums:
+            m_label = f"{year:04d}-{m:02d}"
+            prev_m = prev_sub.loc[prev_months == m] if not prev_sub.empty else prev_sub
+            fresh_m = fresh_sub.loc[fresh_months == m] if not fresh_sub.empty else fresh_sub
+            m_missing, _ = check_observation_loss(prev_m, fresh_m, retry_keys)
+            prov_df: pd.DataFrame | None = None
+            prov_affected = False
+            if (
+                gid is None
+                and m_missing == 0
+                and not fresh_m.empty
+                and cache._is_provisional_chunk(dataset, parts, m_label)
+            ):
+                prov_df = cache.read(dataset, parts, m_label)
+                if prov_df is not None and not prov_df.empty:
+                    p_keys = _resolve_loss_key_cols(prov_df, fresh_m, retry_keys)
+                    if p_keys is not None:
+                        p_missing, _ = check_observation_loss(prov_df, fresh_m, p_keys)
+                        prov_affected = p_missing > 0
+            if m_missing > 0 or prov_affected:
+                kept_m = prev_m if not prev_m.empty else prov_df
+                if kept_m is not None and not kept_m.empty:
+                    output_parts.append(kept_m)
+                affected_labels.append(m_label if gid is None else f"{gid} {m_label}")
+            elif not fresh_m.empty:
+                output_parts.append(fresh_m)
+                if prev_m.empty or not _unit_rows_equal(prev_m, fresh_m, retry_keys):
+                    _persist(gid, m_label, fresh_m.reset_index(drop=True))
+        prev_other = prev_sub.loc[prev_months.isna()] if not prev_sub.empty else prev_sub
+        fresh_other = fresh_sub.loc[fresh_months.isna()] if not fresh_sub.empty else fresh_sub
+        if not prev_other.empty or not fresh_other.empty:
+            o_missing, _ = check_observation_loss(prev_other, fresh_other, retry_keys)
+            if o_missing > 0:
+                output_parts.append(prev_other)
+                affected_labels.append(str(year) if gid is None else f"{gid} {year}")
+            elif not fresh_other.empty:
+                output_parts.append(fresh_other)
+
+    if not has_group:
+        assert isinstance(period, int)
+        _reconcile_months(prev_df, retried_df, period, None)
     else:
-        fresh_part = retried_df
-    parts_list = [frame for frame in (fresh_part, *affected_frames) if not frame.empty]
-    if not parts_list:
-        return retried_df.iloc[:0].copy()
-    if len(parts_list) == 1:
-        merged = parts_list[0].copy()
+        assert group_col is not None
+        empty_prev = prev_df.iloc[:0]
+        empty_fresh = retried_df.iloc[:0]
+        prev_null_mask = prev_df[group_col].isna()
+        fresh_null_mask = retried_df[group_col].isna()
+        if prev_null_mask.any() or fresh_null_mask.any():
+            prev_null = prev_df.loc[prev_null_mask]
+            fresh_null = retried_df.loc[fresh_null_mask]
+            n_missing, _ = check_observation_loss(prev_null, fresh_null, retry_keys)
+            if n_missing > 0:
+                output_parts.append(prev_null)
+                affected_labels.append("unknown")
+            elif not fresh_null.empty:
+                output_parts.append(fresh_null)
+        prev_groups = {
+            str(gid): grp
+            for gid, grp in prev_df.loc[~prev_null_mask].groupby(group_col, dropna=True, sort=False)
+        }
+        fresh_groups = {
+            str(gid): grp
+            for gid, grp in retried_df.loc[~fresh_null_mask].groupby(
+                group_col, dropna=True, sort=False
+            )
+        }
+        for gid in sorted(set(prev_groups) | set(fresh_groups)):
+            prev_g = prev_groups.get(gid, empty_prev)
+            fresh_g = fresh_groups.get(gid, empty_fresh)
+            g_missing, _ = check_observation_loss(prev_g, fresh_g, retry_keys)
+            if g_missing == 0:
+                if not fresh_g.empty:
+                    output_parts.append(fresh_g)
+                    if prev_g.empty or not _unit_rows_equal(prev_g, fresh_g, retry_keys):
+                        _persist(gid, period, fresh_g.reset_index(drop=True))
+            elif is_annual and has_dates:
+                assert isinstance(period, int)
+                _reconcile_months(prev_g, fresh_g, period, gid)
+            else:
+                if not prev_g.empty:
+                    output_parts.append(prev_g)
+                affected_labels.append(gid)
+
+    if not affected_labels:
+        return _warn_atomic()
+
+    non_empty = [frame for frame in output_parts if not frame.empty]
+    if not non_empty:
+        merged = prev_df.copy()
+    elif len(non_empty) == 1:
+        merged = non_empty[0].copy()
     else:
-        merged = pd.concat(parts_list, ignore_index=True)
+        merged = pd.concat(non_empty, ignore_index=True)
     if (
         date_col in merged.columns
         and date_col in retried_df.columns
         and pd.api.types.is_datetime64_any_dtype(retried_df[date_col])
     ):
         merged[date_col] = pd.to_datetime(merged[date_col], errors="coerce")
-    if key_cols and set(key_cols).issubset(merged.columns):
-        merged = merged.drop_duplicates(subset=key_cols, keep="last")
-    return merged.reset_index(drop=True)
+    if retry_keys and set(retry_keys).issubset(merged.columns):
+        merged = merged.drop_duplicates(subset=retry_keys, keep="last")
+    merged = merged.reset_index(drop=True)
+
+    units_text = ", ".join(affected_labels[:3])
+    extra = f" and {len(affected_labels) - 3} more" if len(affected_labels) > 3 else ""
+    warnings.warn(
+        f"Automatic cache refresh for {chunk_label} omitted {missing:,} previously cached "
+        f"observation(s) in {units_text}{extra} ({added:,} new upstream observation(s) seen) "
+        "even after retrying. Keeping the affected cached unit(s) unchanged on disk and "
+        "preserving unaffected updates. Pass refresh=True to accept the upstream replacement, "
+        "or cache=False to inspect the upstream response directly.",
+        UserWarning,
+        stacklevel=warning_stacklevel,
+    )
+    return merged, retried_provisional
 
 
 def commit_refreshed_chunk(
@@ -1085,8 +1283,8 @@ def commit_refreshed_chunk(
     retry_delay: float = 1.0,
     label: str | None = None,
     warning_stacklevel: int = 3,
-    window_start: pd.Timestamp | None = None,
-    window_end: pd.Timestamp | None = None,
+    group_col: str | None = None,
+    write_unit_fn: Callable[[str | None, int | str, pd.DataFrame], None] | None = None,
 ) -> tuple[pd.DataFrame, bool]:
     prev_df = (
         previous_df
@@ -1101,164 +1299,73 @@ def commit_refreshed_chunk(
 
     assert prev_df is not None
     chunk_label = label or cache._key_for(cache.chunk_path(dataset, parts, period))
-    if fresh_df.empty:
-        raise DataNotAvailableError(
-            f"Cache refresh for {chunk_label} returned no observations. "
-            "The original cache is unchanged. Retry later, use offline=True for the old data, "
-            "or inspect the new response with cache=False or a different cache_dir."
-        )
-    if is_provisional and not was_provisional:
-        raise DataNotAvailableError(
-            f"Cache refresh for {chunk_label} returned provisional data that may be missing readings. "
-            "The original cache is unchanged. Retry later, use offline=True for the old data, "
-            "or inspect the new response with cache=False or a different cache_dir."
-        )
-
-    effective_keys = _resolve_loss_key_cols(prev_df, fresh_df, key_cols)
-    if effective_keys is None:
-        if strict_loss_error and not refresh:
+    missing = 0
+    added = 0
+    retry_keys: list[str] | None = None
+    retried_df = fresh_df
+    retried_provisional = is_provisional
+    for attempt in range(2):
+        candidate_df = fresh_df if attempt == 0 else retried_df
+        candidate_prov = is_provisional if attempt == 0 else retried_provisional
+        attempt_label = "refresh" if attempt == 0 else "refresh retry"
+        if candidate_df.empty:
             raise DataNotAvailableError(
-                f"Cache refresh for {chunk_label} could not verify previous observation keys. "
+                f"Cache {attempt_label} for {chunk_label} returned no observations. "
                 "The original cache is unchanged. Retry later, use offline=True for the old data, "
                 "or inspect the new response with cache=False or a different cache_dir."
             )
-        write_fn(fresh_df, is_provisional)
-        return fresh_df, is_provisional
-
-    missing, added = check_observation_loss(prev_df, fresh_df, effective_keys)
-    if missing == 0:
-        write_fn(fresh_df, is_provisional)
-        return fresh_df, is_provisional
-
-    if callable(sleep_fn):
-        sleep_fn(retry_delay)
-    retried_df, retried_provisional = fetch_once()
-    if retried_df.empty:
-        raise DataNotAvailableError(
-            f"Cache refresh retry for {chunk_label} returned no observations. "
-            "The original cache is unchanged. Retry later, use offline=True for the old data, "
-            "or inspect the new response with cache=False or a different cache_dir."
-        )
-    if retried_provisional and not was_provisional:
-        raise DataNotAvailableError(
-            f"Cache refresh retry for {chunk_label} returned provisional data that may be missing readings. "
-            "The original cache is unchanged. Retry later, use offline=True for the old data, "
-            "or inspect the new response with cache=False or a different cache_dir."
-        )
-
-    retry_keys = _resolve_loss_key_cols(prev_df, retried_df, key_cols)
-    if retry_keys is None:
-        if strict_loss_error and not refresh:
+        if candidate_prov and not was_provisional:
             raise DataNotAvailableError(
-                f"Cache refresh for {chunk_label} could not verify previous observation keys. "
+                f"Cache {attempt_label} for {chunk_label} returned provisional data that may be missing readings. "
                 "The original cache is unchanged. Retry later, use offline=True for the old data, "
                 "or inspect the new response with cache=False or a different cache_dir."
             )
-        write_fn(retried_df, retried_provisional)
-        return retried_df, retried_provisional
+        retry_keys = _resolve_loss_key_cols(prev_df, candidate_df, key_cols)
+        if retry_keys is None:
+            if strict_loss_error and not refresh:
+                raise DataNotAvailableError(
+                    f"Cache refresh for {chunk_label} could not verify previous observation keys. "
+                    "The original cache is unchanged. Retry later, use offline=True for the old data, "
+                    "or inspect the new response with cache=False or a different cache_dir."
+                )
+            write_fn(candidate_df, candidate_prov)
+            return candidate_df, candidate_prov
+        missing, added = check_observation_loss(prev_df, candidate_df, retry_keys)
+        if missing == 0:
+            write_fn(candidate_df, candidate_prov)
+            return candidate_df, candidate_prov
+        if attempt == 0:
+            if callable(sleep_fn):
+                sleep_fn(retry_delay)
+            retried_df, retried_provisional = fetch_once()
 
-    missing, added = check_observation_loss(prev_df, retried_df, retry_keys)
-    if missing == 0:
-        write_fn(retried_df, retried_provisional)
-        return retried_df, retried_provisional
+    assert retry_keys is not None
 
-    annual_exists = isinstance(period, int) and cache.has(
-        dataset, parts, period, allow_stale=True
-    )
-    annual_provisional_empty = (
-        annual_exists
-        and cache._is_provisional_chunk(dataset, parts, period)
-        and cache._is_empty_chunk(dataset, parts, period)
-    )
-    partial_monthly_only = (
-        isinstance(period, int)
-        and not use_provided_previous
-        and (not annual_exists or annual_provisional_empty)
-    )
-
-    if strict_loss_error and not refresh and not partial_monthly_only:
+    if strict_loss_error and not refresh:
         raise DataNotAvailableError(
             f"Groundwater refresh for {chunk_label} omitted {missing:,} previously cached observation keys. "
             "The original cache is unchanged. Retry later, use offline=True for the old data, "
             "or inspect the new response with cache=False or a different cache_dir."
         )
     if not refresh:
-        if partial_monthly_only:
-            assert isinstance(period, int)
-            affected_months: set[int] = set()
-            affected_labels: list[str] = []
-            affected_frames: list[pd.DataFrame] = []
-            for m_period in cache.list_monthly_periods(dataset, parts, period):
-                if cache._is_provisional_chunk(dataset, parts, m_period):
-                    continue
-                m_df = cache.read(dataset, parts, m_period)
-                if m_df is None or m_df.empty:
-                    continue
-                m_keys = _resolve_loss_key_cols(m_df, retried_df, key_cols)
-                if m_keys is None:
-                    continue
-                m_missing, _ = check_observation_loss(m_df, retried_df, m_keys)
-                if m_missing > 0:
-                    _, _, m_num = _parse_period(m_period)
-                    assert m_num is not None
-                    affected_months.add(m_num)
-                    affected_labels.append(m_period)
-                    affected_frames.append(m_df)
-            if affected_months:
-                merged_df = _merge_partial_monthly_fallback(
-                    retried_df,
-                    affected_frames,
-                    affected_months,
-                    period,
-                    date_col,
-                    retry_keys,
-                )
-                months_text = ", ".join(affected_labels[:3])
-                extra = (
-                    f" and {len(affected_labels) - 3} more"
-                    if len(affected_labels) > 3
-                    else ""
-                )
-                overlaps_window = True
-                if window_start is not None and window_end is not None:
-                    if window_end.year < period or window_start.year > period:
-                        overlaps_window = False
-                    else:
-                        win_start_month = window_start.month if window_start.year == period else 1
-                        win_end_month = window_end.month if window_end.year == period else 12
-                        overlaps_window = bool(
-                            affected_months & set(range(win_start_month, win_end_month + 1))
-                        )
-                if overlaps_window:
-                    warnings.warn(
-                        f"Automatic cache refresh for {chunk_label} omitted {missing:,} previously cached "
-                        f"observation(s) in {months_text}{extra} ({added:,} new upstream observation(s) seen) "
-                        "even after retrying. Keeping those cached monthly file(s) unchanged on disk and "
-                        "returning fresh upstream data for other months. Pass refresh=True to accept the "
-                        "upstream replacement, or cache=False to inspect the upstream response directly.",
-                        UserWarning,
-                        stacklevel=warning_stacklevel,
-                    )
-                else:
-                    warnings.warn(
-                        f"Automatic cache refresh for {chunk_label} did not save the annual cache because "
-                        f"cached {months_text}{extra} omitted {missing:,} previously cached observation(s) "
-                        "even after retrying. Returning fresh upstream data for the requested window and "
-                        "keeping cached monthly file(s) unchanged on disk. Pass refresh=True to accept the "
-                        "upstream replacement.",
-                        UserWarning,
-                        stacklevel=warning_stacklevel,
-                    )
-                return merged_df, retried_provisional
-        warnings.warn(
-            f"Automatic cache refresh for {chunk_label} omitted {missing:,} previously cached "
-            f"observation(s) ({added:,} new upstream observation(s) seen) even after retrying. "
-            "Keeping the existing cached data unchanged. Pass refresh=True to accept the "
-            "upstream replacement, or cache=False to inspect the upstream response directly.",
-            UserWarning,
-            stacklevel=warning_stacklevel,
+        return _reconcile_protected_units(
+            cache,
+            dataset,
+            parts,
+            period,
+            prev_df=prev_df,
+            retried_df=retried_df,
+            date_col=date_col,
+            retry_keys=retry_keys,
+            group_col=group_col,
+            write_unit_fn=write_unit_fn,
+            was_provisional=was_provisional,
+            retried_provisional=retried_provisional,
+            missing=missing,
+            added=added,
+            chunk_label=chunk_label,
+            warning_stacklevel=warning_stacklevel,
         )
-        return prev_df, was_provisional
 
     write_fn(retried_df, retried_provisional)
     warnings.warn(

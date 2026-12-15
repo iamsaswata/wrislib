@@ -30,7 +30,7 @@ from wrislib.exceptions import (
 )
 from wrislib.reservoir.adapter import RESERVOIR_COLUMNS, ReservoirAdapter
 from wrislib.reservoir.bulletins import DEFAULT_BULLETIN_URL, BulletinStore
-from wrislib.reservoir.engine import fetch_reservoir
+from wrislib.reservoir.engine import _list_cached_cwc_dam_ids, fetch_reservoir
 from wrislib.reservoir.operations import FFS_CATALOG_COLUMNS
 from wrislib.reservoir.registry import RESERVOIR_CATALOG_COLUMNS, get_reservoir_registry
 
@@ -1969,3 +1969,292 @@ def test_cwc_empty_nationwide_refresh_preserves_per_dam_cache(
     )
     assert len(preserved) == 1
     assert preserved["storage_bcm"].iloc[0] == pytest.approx(1.200)
+
+
+@pytest.mark.parametrize("seed", [True, False])
+def test_cwc_nationwide_conflict_persists_only_changed_dams_and_prunes_on_refresh(
+    seed: bool,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = datetime(2023, 6, 15, 10, 0, tzinfo=timezone.utc) if seed else datetime(2025, 6, 1, 10, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(cache_mod, "utc_now", lambda: now)
+
+    cache_dir = tmp_path / f"cwc_unit_persist_{seed}"
+    cache = ChunkCache(cache_dir)
+
+    unchanged_specs = [
+        ("D00390", "Aliyar", "Aliyar Reservoir", "Tamil Nadu", "Coimbatore", "West flowing rivers from Tadri to Kanyakumari Basin", 0.05),
+        ("D04310", "Almatti", "Almatti Reservoir", "Karnataka", "Bagalkot", "Krishna Basin", 2.10),
+        ("D05864", "Balimela", "Balimela Reservoir", "Odisha", "Malkangiri", "Godavari Basin", 1.50),
+        ("D01648", "Bansagar", "Ban Sagar", "Madhya Pradesh", "Shahdol", "Ganga Basin", 3.20),
+        ("D01691", "Barna Dam", "Barna", "Madhya Pradesh", "Raisen", "Narmada Basin", 0.40),
+    ]
+    unchanged_rows = [
+        _wris_reservoir_row(
+            reservoir_name=wris_name,
+            date_str="2023-02-05",
+            level=300.0,
+            storage=storage,
+            state=state,
+            district=district,
+            basin=basin,
+        )
+        for _rid, _name, wris_name, state, district, basin, storage in unchanged_specs
+    ]
+    tehri_d1 = _wris_reservoir_row(
+        reservoir_name="Tehri Reservoir",
+        date_str="2023-02-05",
+        level=800.0,
+        storage=1.1,
+    )
+    tehri_d2 = _wris_reservoir_row(
+        reservoir_name="Tehri Reservoir",
+        date_str="2023-02-10",
+        level=801.0,
+        storage=1.2,
+    )
+    bhakra_v1 = _wris_reservoir_row(
+        reservoir_name="Gobind Sagar-Bhakra Reservoir",
+        date_str="2023-02-05",
+        level=490.0,
+        storage=4.0,
+        state="Himachal Pradesh",
+        district="Bilaspur",
+        basin="Indus Basin",
+    )
+    bhakra_v2_d1 = _wris_reservoir_row(
+        reservoir_name="Gobind Sagar-Bhakra Reservoir",
+        date_str="2023-02-05",
+        level=491.0,
+        storage=4.1,
+        state="Himachal Pradesh",
+        district="Bilaspur",
+        basin="Indus Basin",
+    )
+    bhakra_v2_d2 = _wris_reservoir_row(
+        reservoir_name="Gobind Sagar-Bhakra Reservoir",
+        date_str="2023-02-10",
+        level=492.0,
+        storage=4.2,
+        state="Himachal Pradesh",
+        district="Bilaspur",
+        basin="Indus Basin",
+    )
+
+    upstream: list[dict[str, Any]] = [tehri_d1, tehri_d2, bhakra_v1, *unchanged_rows]
+
+    def _handler(
+        path: str,
+        json_body: dict[str, Any] | None,
+        empty_on_500_markers: tuple[str, ...],
+    ) -> list[dict[str, Any]]:
+        assert path == "/resdnlddata"
+        stn = (json_body or {}).get("stnVal", {})
+        start_str = stn.get("Startdate", "")
+        end_str = stn.get("Enddate", "")
+        res_filter = stn.get("Reservoir", "All")
+        matched = [row for row in upstream if start_str <= str(row["Date"]) <= end_str]
+        if res_filter != "All":
+            matched = [row for row in matched if f"'{row['Reservoir Name']}'" in res_filter]
+        return matched
+
+    client = FakeReservoirClient(handler=_handler)
+    all_path = cache.chunk_path("reservoir", ("wris_cwc", "all"), 2023)
+    bhakra_path = cache.chunk_path("reservoir", ("wris_cwc", "D00993"), 2023)
+    tehri_path = cache.chunk_path("reservoir", ("wris_cwc", "D00742"), 2023)
+
+    all_bytes_before: bytes | None = None
+    pre_existing_bytes: dict[str, bytes] = {}
+    pre_existing_ts: dict[str, datetime | None] = {}
+
+    if seed:
+        wrislib.reservoir(
+            start=2023,
+            end="2023-06-15",
+            freq="daily",
+            source="wris",
+            cache_dir=cache_dir,
+            progress=False,
+            client=client,
+        )
+        assert all_path.is_file()
+        assert _list_cached_cwc_dam_ids(cache) == []
+        all_bytes_before = all_path.read_bytes()
+    else:
+        wrislib.reservoir(
+            ["Tehri", *(name for _rid, name, *_rest in unchanged_specs)],
+            start=2023,
+            end=2023,
+            freq="daily",
+            source="wris",
+            cache_dir=cache_dir,
+            progress=False,
+            client=client,
+        )
+        assert not all_path.exists()
+        assert not bhakra_path.exists()
+        for rid in ("D00742", *(spec[0] for spec in unchanged_specs)):
+            dam_p = cache.chunk_path("reservoir", ("wris_cwc", rid), 2023)
+            assert dam_p.is_file()
+            pre_existing_bytes[rid] = dam_p.read_bytes()
+            pre_existing_ts[rid] = cache.written_at("reservoir", ("wris_cwc", rid), 2023)
+
+    now = datetime(2025, 6, 1, 11, 0, tzinfo=timezone.utc)
+    upstream[:] = [tehri_d1, bhakra_v2_d1, bhakra_v2_d2, *unchanged_rows]
+    client.raw_calls.clear()
+
+    with pytest.warns(UserWarning, match=r"omitted 1 .*D00742.*refresh=True"):
+        national = wrislib.reservoir(
+            start=2023,
+            end=2023,
+            freq="daily",
+            source="wris",
+            cache_dir=cache_dir,
+            progress=False,
+            client=client,
+        )
+    assert len(client.raw_calls) == 2
+    assert sorted(national.loc[national["reservoir_id"] == "D00742", "storage_bcm"].tolist()) == [1.1, 1.2]
+    assert sorted(national.loc[national["reservoir_id"] == "D00993", "storage_bcm"].tolist()) == [4.1, 4.2]
+    assert bhakra_path.is_file()
+    bhakra_bytes = bhakra_path.read_bytes()
+
+    if seed:
+        assert all_path.read_bytes() == all_bytes_before
+        assert _list_cached_cwc_dam_ids(cache) == ["d00993"]
+    else:
+        assert not all_path.exists()
+        for rid, expected_bytes in pre_existing_bytes.items():
+            dam_p = cache.chunk_path("reservoir", ("wris_cwc", rid), 2023)
+            assert dam_p.read_bytes() == expected_bytes
+            assert cache.written_at("reservoir", ("wris_cwc", rid), 2023) == pre_existing_ts[rid]
+        assert cache.written_at("reservoir", ("wris_cwc", "D00993"), 2023) == now
+
+    client.raw_calls.clear()
+    for offline_flag in (False, True):
+        bhakra_dam = wrislib.reservoir(
+            "Bhakra",
+            start=2023,
+            end=2023,
+            freq="daily",
+            source="wris",
+            offline=offline_flag,
+            cache_dir=cache_dir,
+            progress=False,
+            client=client,
+        )
+        assert sorted(bhakra_dam["storage_bcm"].tolist()) == [4.1, 4.2]
+    assert client.raw_calls == []
+
+    if seed:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            off_nat = wrislib.reservoir(
+                start=2023,
+                end=2023,
+                freq="daily",
+                source="wris",
+                offline=True,
+                cache_dir=cache_dir,
+                progress=False,
+                client=client,
+            )
+            off_hp = wrislib.reservoir(
+                state="Himachal Pradesh",
+                start=2023,
+                end=2023,
+                freq="daily",
+                source="wris",
+                offline=True,
+                cache_dir=cache_dir,
+                progress=False,
+                client=client,
+            )
+        assert client.raw_calls == []
+        assert sorted(off_nat.loc[off_nat["reservoir_id"] == "D00742", "storage_bcm"].tolist()) == [1.1, 1.2]
+        assert sorted(off_nat.loc[off_nat["reservoir_id"] == "D00993", "storage_bcm"].tolist()) == [4.1, 4.2]
+        assert sorted(off_hp["storage_bcm"].tolist()) == [4.1, 4.2]
+
+    with pytest.warns(UserWarning, match=r"omitted 1 .*D00742.*refresh=True"):
+        on_hp = wrislib.reservoir(
+            state="Himachal Pradesh",
+            start=2023,
+            end=2023,
+            freq="daily",
+            source="wris",
+            cache_dir=cache_dir,
+            progress=False,
+            client=client,
+        )
+    assert sorted(on_hp["storage_bcm"].tolist()) == [4.1, 4.2]
+
+    now = datetime(2025, 6, 1, 11, 10, tzinfo=timezone.utc)
+    client.raw_calls.clear()
+    with pytest.warns(UserWarning, match=r"omitted 1 .*D00742.*refresh=True"):
+        repeated = wrislib.reservoir(
+            start=2023,
+            end=2023,
+            freq="daily",
+            source="wris",
+            cache_dir=cache_dir,
+            progress=False,
+            client=client,
+        )
+    assert len(client.raw_calls) == 2
+    assert sorted(repeated.loc[repeated["reservoir_id"] == "D00742", "storage_bcm"].tolist()) == [1.1, 1.2]
+    assert sorted(repeated.loc[repeated["reservoir_id"] == "D00993", "storage_bcm"].tolist()) == [4.1, 4.2]
+    assert bhakra_path.read_bytes() == bhakra_bytes
+    if seed:
+        assert _list_cached_cwc_dam_ids(cache) == ["d00993"]
+
+    now = datetime(2025, 6, 1, 12, 0, tzinfo=timezone.utc)
+    client.raw_calls.clear()
+    with pytest.warns(UserWarning, match=r"1 previously cached"):
+        confirmed = wrislib.reservoir(
+            start=2023,
+            end=2023,
+            freq="daily",
+            source="wris",
+            refresh=True,
+            cache_dir=cache_dir,
+            progress=False,
+            client=client,
+        )
+    assert len(client.raw_calls) == 2
+    assert all_path.is_file()
+    assert not bhakra_path.exists()
+    assert not tehri_path.exists()
+    assert _list_cached_cwc_dam_ids(cache) == []
+    assert sorted(confirmed.loc[confirmed["reservoir_id"] == "D00742", "storage_bcm"].tolist()) == [1.1]
+    assert sorted(confirmed.loc[confirmed["reservoir_id"] == "D00993", "storage_bcm"].tolist()) == [4.1, 4.2]
+
+    client.raw_calls.clear()
+    for offline_flag in (False, True):
+        assert sorted(
+            wrislib.reservoir(
+                state="Himachal Pradesh",
+                start=2023,
+                end=2023,
+                freq="daily",
+                source="wris",
+                offline=offline_flag,
+                cache_dir=cache_dir,
+                progress=False,
+                client=client,
+            )["storage_bcm"].tolist()
+        ) == [4.1, 4.2]
+        assert sorted(
+            wrislib.reservoir(
+                "Tehri",
+                start=2023,
+                end=2023,
+                freq="daily",
+                source="wris",
+                offline=offline_flag,
+                cache_dir=cache_dir,
+                progress=False,
+                client=client,
+            )["storage_bcm"].tolist()
+        ) == [1.1]
+    assert client.raw_calls == []
