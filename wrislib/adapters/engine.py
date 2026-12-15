@@ -20,7 +20,7 @@ import pyarrow.parquet as pq
 from ..config import get_config, resolve_proxy
 from ..core.cache import ChunkCache
 from ..core.catalog import StationCatalog
-from ..core.client import WrisClient
+from ..core.client import RETRY_DELAYS, WrisClient
 from ..core.datasets import DatasetSpec, get_dataset
 from ..core.inputs import normalize_str_or_iterable
 from ..core.locations import DistrictRecord, LocationRegistry, StateRecord, get_registry
@@ -54,6 +54,7 @@ from .groundwater import (
 
 _YEAR_RE = re.compile(r"^\d{4}$")
 _YEAR_MONTH_RE = re.compile(r"^\d{4}-\d{2}$")
+_USER_WARNING_STACKLEVEL = 3
 _GW_FLOAT_COLUMNS: frozenset[str] = frozenset(
     {"depth_m", "raw_value", "latitude", "longitude", "well_depth_m"}
 )
@@ -508,7 +509,11 @@ def _fetch_groundwater_range(
                         provisional.append((first, last))
                     return []
                 attempts += 1
+                delay = RETRY_DELAYS[min(attempts - 1, len(RETRY_DELAYS) - 1)]
                 notice(f"No observations for {first} to {last} | Retrying {attempts}/{retries}")
+                sleep_fn = getattr(client, "_sleep", None)
+                if callable(sleep_fn):
+                    sleep_fn(delay)
         except ApiError as exc:
             if (
                 400 <= (exc.status_code or 0) < 500
@@ -534,10 +539,10 @@ def _fetch_groundwater_range(
         following = middle + timedelta(days=1)
         notice(f"Full page | Splitting {first} to {last} at {following}")
         left = _fetch_groundwater_range(
-            client, path, dict(params, enddate=middle.isoformat()), sizes[index:], provisional=provisional
+            client, path, dict(params, enddate=middle.isoformat()), sizes, provisional=provisional
         )
         right = _fetch_groundwater_range(
-            client, path, dict(params, startdate=following.isoformat()), sizes[index:], provisional=provisional
+            client, path, dict(params, startdate=following.isoformat()), sizes, provisional=provisional
         )
         for child in (left, right):
             for row in child:
@@ -591,9 +596,11 @@ def _paginate_dataset(
                 page += 1
             return all_rows
         except ApiError as exc:
-            if isinstance(exc.__cause__, requests.exceptions.ConnectionError):
-                raise
-            if idx == len(sizes) - 1:
+            if (
+                400 <= (exc.status_code or 0) < 500
+                or isinstance(exc.__cause__, requests.exceptions.ConnectionError)
+                or idx == len(sizes) - 1
+            ):
                 raise
             notice(f"Retrying with {sizes[idx + 1]:,} rows per page")
     return []
@@ -1454,7 +1461,7 @@ def fetch(
                             f"Using {spec.default_agency} for agency='all' there. "
                             "Other agencies may be missing. Specify their names if you know them.",
                             UserWarning,
-                            stacklevel=2,
+                            stacklevel=_USER_WARNING_STACKLEVEL,
                         )
 
                 chunks_total = sum(len(target_chunks) for _, _, _, _, target_chunks in admin_plan)
@@ -1489,11 +1496,25 @@ def fetch(
                                     cached = False
                             label = f"{district_name}/{agency_name} {period}"
                             unresolved: list[tuple[str, str]] = []
-                            provisional = (
-                                groundwater_admin and cached
+                            was_provisional = (
+                                groundwater_admin
+                                and cached
+                                and chunk_cache is not None
                                 and chunk_cache.groundwater_admin_provisional(cache_parts, period)
                             )
-                            if provisional and not offline and chunk_cache.groundwater_admin_recheck_due(cache_parts, period):
+                            recheck_due = (
+                                was_provisional
+                                and not offline
+                                and chunk_cache is not None
+                                and chunk_cache.groundwater_admin_recheck_due(cache_parts, period)
+                            )
+                            prev_rechecks = (
+                                chunk_cache.groundwater_admin_provisional_rechecks(cache_parts, period)
+                                if recheck_due and chunk_cache is not None
+                                else 0
+                            )
+                            provisional = was_provisional
+                            if recheck_due:
                                 cached = False
                             if cached:
                                 cached_df = chunk_cache.read(spec.name, cache_parts, period)
@@ -1527,12 +1548,21 @@ def fetch(
                                     **cache_norm_options,
                                 )
                                 provisional = groundwater_admin and (bool(unresolved) or raw_chunk.empty)
+                                next_rechecks = prev_rechecks + 1 if provisional and recheck_due else 0
                                 if chunk_cache is not None:
                                     chunk_cache.write(
-                                        spec.name, cache_parts, period, raw_chunk,
+                                        spec.name,
+                                        cache_parts,
+                                        period,
+                                        raw_chunk,
                                         groundwater_date_split=groundwater_admin,
                                         groundwater_provisional=provisional,
+                                        provisional_rechecks=next_rechecks,
                                     )
+                                    if provisional:
+                                        provisional = chunk_cache.groundwater_admin_provisional(
+                                            cache_parts, period
+                                        )
                                 chunks_fetched += 1
                             if provisional:
                                 uncertain_periods.append(label)
@@ -1578,7 +1608,7 @@ def fetch(
                         f"Groundwater results may be incomplete for {examples}{extra}. "
                         f"India-WRIS returned no readings for at least one time range. {advice}",
                         UserWarning,
-                        stacklevel=2,
+                        stacklevel=_USER_WARNING_STACKLEVEL,
                     )
                 if legacy_periods:
                     examples = ", ".join(legacy_periods[:3])
@@ -1588,7 +1618,7 @@ def fetch(
                         f"Older downloads may be missing groundwater readings for {examples}{extra}{count}. "
                         "Run again with offline=False to refresh.",
                         UserWarning,
-                        stacklevel=2,
+                        stacklevel=_USER_WARNING_STACKLEVEL,
                     )
 
             else:
@@ -1714,7 +1744,7 @@ def fetch(
                     "Groundwater result mixes Manual (quarterly) and Telemetric (6-hourly) rows; "
                     "pass mode='manual' or mode='telemetric' for a uniform time series.",
                     UserWarning,
-                    stacklevel=2,
+                    stacklevel=_USER_WARNING_STACKLEVEL,
                 )
         empty_for_sink = (
             _groundwater_empty_with_extra(adapter, catalog_extra_columns)
@@ -1809,7 +1839,7 @@ def discover_stations(
                 "Listed wells may have no readings for those dates. "
                 "Use wris.groundwater() with your dates to check observations.",
                 UserWarning,
-                stacklevel=3,
+                stacklevel=_USER_WARNING_STACKLEVEL,
             )
         if state_items is not None or district_items is not None:
             loc_registry = registry if registry is not None else get_registry()

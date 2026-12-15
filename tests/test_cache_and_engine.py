@@ -1208,3 +1208,88 @@ def test_groundwater_parquet_matches_combined_result(tmp_path: Path) -> None:
     )
     assert result.station_code.tolist() == ["A", "SHARED", "Z"]
     pd.testing.assert_frame_equal(pd.read_parquet(out), result, check_dtype=False, check_exact=True)
+
+
+@pytest.mark.parametrize("status_code", [400, 403, 404])
+def test_non_groundwater_paginate_stops_on_4xx(status_code: int) -> None:
+    def fail_4xx(path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
+        raise ApiError(f"HTTP {status_code}", status_code=status_code)
+
+    client = FakeWrisClient(dataset_handler=fail_4xx)
+    with pytest.raises(ApiError, match=f"HTTP {status_code}"):
+        _paginate_dataset(client, "/Dataset/RainFall", {"stateName": "Goa"}, 50000)
+    assert [c[1]["size"] for c in client.dataset_calls] == ["50000"]
+
+
+def test_groundwater_warnings_point_to_caller_frame(tmp_path: Path) -> None:
+    mixed_rows = [
+        _gw_row(station_code="T1", district="Nagpur", data_time="2024-01-01T00:00:00", data_value=-4.0, mode="Telemetric"),
+        _gw_row(station_code="M1", district="Nagpur", data_time="2024-01-02T00:00:00", data_value=6.0, mode="Manual"),
+    ]
+    client = FakeWrisClient(dataset_handler=lambda path, params: mixed_rows, master_handler=lambda path, body: [])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        wrislib.groundwater(
+            district="Nagpur",
+            agency="all",
+            start=2024,
+            end=2024,
+            cache_dir=tmp_path / "stack_warn",
+            progress=False,
+            client=client,
+        )
+    user_warnings = [w for w in caught if issubclass(w.category, UserWarning)]
+    assert len(user_warnings) == 2
+    for item in user_warnings:
+        assert Path(item.filename).resolve() == Path(__file__).resolve()
+
+    empty_client = FakeWrisClient(dataset_handler=lambda path, params: [])
+    with warnings.catch_warnings(record=True) as caught_empty:
+        warnings.simplefilter("always")
+        wrislib.groundwater(
+            district="Nagpur",
+            start=2024,
+            end=2024,
+            cache_dir=tmp_path / "stack_empty",
+            progress=False,
+            client=empty_client,
+        )
+    assert len(caught_empty) == 1
+    assert Path(caught_empty[0].filename).resolve() == Path(__file__).resolve()
+
+
+def test_groundwater_progress_zero_total_and_elevation_only_coverage(capsys: Any) -> None:
+    from wrislib.core.groundwater_progress import GroundwaterProgress
+
+    progress = GroundwaterProgress([], pd.Timestamp("2024-01-01"), pd.Timestamp("2024-12-31"), offline=False)
+    progress.update(0)
+    progress.close()
+
+    rows = [
+        _gw_row(
+            station_code="EL1",
+            state="Goa",
+            district="NORTH GOA",
+            data_time="2024-05-01T00:00:00",
+            data_value=48.2,
+            mode="Manual",
+            datatype_code="MSL",
+        )
+    ]
+    client = FakeWrisClient(dataset_handler=lambda path, params: rows)
+    capsys.readouterr()
+    df = wrislib.groundwater(
+        state="Goa",
+        district="NORTH GOA",
+        start=2024,
+        end=2024,
+        include_elevation=True,
+        cache=False,
+        progress=True,
+        client=client,
+    )
+    assert len(df) == 1
+    assert pd.isna(df.loc[0, "depth_m"])
+    log = capsys.readouterr().err
+    assert "Coverage | 1/1 year" in log
+    assert "Only missing depths" not in log

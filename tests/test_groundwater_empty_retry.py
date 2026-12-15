@@ -5,7 +5,7 @@ import requests
 
 from wrislib.adapters.engine import _paginate_dataset
 from wrislib.config import WrisConfig
-from wrislib.core.client import WrisClient
+from wrislib.core.client import RETRY_DELAYS, WrisClient
 from wrislib.core.datasets import get_dataset
 from wrislib.exceptions import ApiError
 
@@ -17,8 +17,11 @@ LEAK = dict(A, dataTime="2024-01-03T00:00:00")
 
 
 class ScriptedClient(WrisClient):
-    def __init__(self, replies, retries=3):
-        super().__init__(config=WrisConfig(max_retries=retries))
+    def __init__(self, replies, retries=3, sleep_fn=None):
+        super().__init__(
+            config=WrisConfig(max_retries=retries),
+            sleep_fn=sleep_fn if sleep_fn is not None else (lambda _: None),
+        )
         self.post_dataset = Mock(side_effect=replies)
 
 
@@ -28,7 +31,7 @@ def test_no_data_envelope_recovered_with_identical_request():
         {"statusCode": 200, "data": [A]},
     ]
     pending = []
-    with WrisClient() as client, patch.object(client, "post_json", side_effect=replies) as post:
+    with WrisClient(sleep_fn=lambda _: None) as client, patch.object(client, "post_json", side_effect=replies) as post:
         assert _paginate_dataset(client, PATH, DATES, 50000, provisional=pending) == [A]
         assert post.call_count == 2
         assert post.call_args_list[0] == post.call_args_list[1]
@@ -90,3 +93,13 @@ def test_other_dataset_does_not_retry_empty():
         assert not _paginate_dataset(client, "/Dataset/RainFall", DATES, 50000, provisional=pending)
         client.post_dataset.assert_called_once()
     assert not pending
+
+
+def test_empty_retry_uses_bounded_backoff_delays():
+    delays = []
+    pending = []
+    with ScriptedClient([[], [], []], retries=3, sleep_fn=delays.append) as client:
+        assert not _paginate_dataset(client, PATH, DATES, 50000, provisional=pending)
+        assert client.post_dataset.call_count == 3
+    assert delays == list(RETRY_DELAYS[:2])
+    assert pending == [("2024-01-01", "2024-01-02")]

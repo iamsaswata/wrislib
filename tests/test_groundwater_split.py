@@ -65,3 +65,40 @@ def test_other_dataset_keeps_offset():
     client.post_dataset.side_effect = [[{"event": 1}], []]
     assert _paginate_dataset(client, "/Dataset/RainFall", DATES, 1) == [{"event": 1}]
     assert [call.args[1]["page"] for call in client.post_dataset.call_args_list] == ["0", "1"]
+
+
+def test_split_children_retry_full_page_size_after_parent_fallback():
+    seen = []
+    day1_rows = [
+        {"stationCode": f"S{i}", "dataTime": "2024-03-01T00:00:00", "agencyName": "CGWB", "datatypeCode": "GGZ"}
+        for i in range(1500)
+    ]
+    day2_rows = [
+        {"stationCode": f"D2_{i}", "dataTime": "2024-03-02T00:00:00", "agencyName": "CGWB", "datatypeCode": "GGZ"}
+        for i in range(200)
+    ]
+
+    def fetch(path, params):
+        first, last, size = params["startdate"], params["enddate"], int(params["size"])
+        seen.append((first, last, size))
+        if first == "2024-03-01" and last == "2024-03-02":
+            if size > 1000:
+                raise ApiError("Server timeout", status_code=504)
+            return day1_rows[:1000]
+        if first == "2024-03-01" and last == "2024-03-01":
+            return day1_rows[:size]
+        if first == "2024-03-02" and last == "2024-03-02":
+            return day2_rows[:size]
+        return []
+
+    client = Mock()
+    client.post_dataset.side_effect = fetch
+    rows = _paginate_dataset(client, PATH, {"startdate": "2024-03-01", "enddate": "2024-03-02"}, 50000)
+    assert len(rows) == 1700
+    assert seen == [
+        ("2024-03-01", "2024-03-02", 50000),
+        ("2024-03-01", "2024-03-02", 10000),
+        ("2024-03-01", "2024-03-02", 1000),
+        ("2024-03-01", "2024-03-01", 50000),
+        ("2024-03-02", "2024-03-02", 50000),
+    ]

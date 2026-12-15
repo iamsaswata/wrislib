@@ -20,7 +20,7 @@ from ..adapters.engine import (
     _parse_date,
     _validate_out_path,
 )
-from ..config import WrisConfig, get_config, _tls_setting
+from ..config import WrisConfig, get_config
 from ..core.basins import get_basin_registry
 from ..core.cache import ChunkCache
 from ..core.client import (
@@ -36,6 +36,7 @@ from ..core.inputs import normalize_str_or_iterable
 from ..core.locations import DISTRICT_ALIASES, get_registry
 from ..core.progress import ProgressBar
 from ..core.spatial import filter_spatial, validate_bbox, validate_near
+from ..core.tls import resolve_verify_ssl
 from ..core.transforms import export
 from ..exceptions import (
     AmbiguousLocationError,
@@ -828,6 +829,7 @@ class FfsClient:
         params: dict[str, Any] | None = None,
     ) -> Any:
         url = f"{self._base_url}/{path.lstrip('/')}"
+        verify = resolve_verify_ssl(self._config.verify_ssl, session=self._session)
         max_attempts = self._config.max_retries + 1
         for attempt in range(max_attempts):
             self._limiter.acquire()
@@ -836,7 +838,7 @@ class FfsClient:
                     url,
                     params=params,
                     timeout=self._config.timeout,
-                    verify=_tls_setting(self._config.verify_ssl),
+                    verify=verify,
                 )
             except requests.exceptions.SSLError as exc:
                 raise ApiError(f"TLS verification or handshake failed for {self._base_url}.") from exc

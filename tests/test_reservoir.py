@@ -1634,3 +1634,122 @@ def test_bulletin_store_refresh_proxy_and_unified_default_url(
         "http": "http://env-proxy:8080",
         "https": "http://env-proxy:8080",
     }
+
+
+def test_bulletin_store_honors_verify_ssl_and_session_verify(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    raw_bytes = SAMPLE_BULLETIN_PATH.read_bytes()
+    remote_url = "https://example.test/releases/cwc_weekly_bulletins.parquet"
+    ca_bundle = tmp_path / "corp-ca.pem"
+    session_ca = tmp_path / "session-ca.pem"
+    verify_calls: list[Any] = []
+
+    def fake_get(url: str, **kwargs: Any) -> requests.Response:
+        verify_calls.append(kwargs.get("verify"))
+        return _make_http_response(status_code=200, content=raw_bytes)
+
+    monkeypatch.setattr(requests, "get", fake_get)
+    store = BulletinStore(cache_dir=tmp_path / "tls_bulletin_cache", bulletin_url=remote_url)
+
+    wrislib.configure(verify_ssl=ca_bundle)
+    store.load(refresh=True)
+    assert verify_calls[-1] == str(ca_bundle)
+
+    wrislib.configure(verify_ssl=False)
+    store.load(refresh=True)
+    assert verify_calls[-1] is False
+
+    wrislib.reset_config()
+    session_verify_calls: list[Any] = []
+    with requests.Session() as session:
+        session.verify = str(session_ca)
+
+        def fake_session_get(url: str, **kwargs: Any) -> requests.Response:
+            session_verify_calls.append(kwargs.get("verify"))
+            return _make_http_response(status_code=200, content=raw_bytes)
+
+        monkeypatch.setattr(session, "get", fake_session_get)
+        store.load(refresh=True, session=session)
+        assert session_verify_calls[-1] == str(session_ca)
+
+        session.verify = False
+        store.load(refresh=True, session=session)
+        assert session_verify_calls[-1] is False
+
+        wrislib.configure(verify_ssl=ca_bundle)
+        store.load(refresh=True, session=session)
+        assert session_verify_calls[-1] == str(ca_bundle)
+
+    wrislib.reset_config()
+
+    def fake_ssl_error(url: str, **kwargs: Any) -> requests.Response:
+        raise requests.exceptions.SSLError("certificate verify failed")
+
+    monkeypatch.setattr(requests, "get", fake_ssl_error)
+    with pytest.raises(DataNotAvailableError, match="Failed to download") as caught:
+        store.load(refresh=True)
+    assert isinstance(caught.value.__cause__, requests.exceptions.SSLError)
+
+
+@pytest.mark.parametrize("invalid", ["html", "truncated", "empty", "missing_date", "missing_storage"])
+def test_invalid_bulletin_refresh_preserves_cache(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    invalid: str,
+) -> None:
+    good_frame = pd.read_parquet(SAMPLE_BULLETIN_PATH)
+    good_bytes = SAMPLE_BULLETIN_PATH.read_bytes()
+    bad_bytes = {
+        "html": b"<html>Service unavailable</html>",
+        "truncated": good_bytes[:-16],
+        "empty": good_frame.iloc[:0].to_parquet(index=False),
+        "missing_date": good_frame.drop(columns="date").to_parquet(index=False),
+        "missing_storage": good_frame.drop(columns="storage_bcm").to_parquet(index=False),
+    }[invalid]
+
+    store = BulletinStore(
+        cache_dir=tmp_path / "corrupt_bulletin_cache",
+        bulletin_url="https://example.test/cwc_weekly_bulletins.parquet",
+    )
+    monkeypatch.setattr(
+        requests,
+        "get",
+        lambda *a, **kw: _make_http_response(status_code=200, content=good_bytes),
+    )
+    original = store.load()
+    manifest_bytes = store.manifest_path.read_bytes()
+
+    monkeypatch.setattr(
+        requests,
+        "get",
+        lambda *a, **kw: _make_http_response(status_code=200, content=bad_bytes),
+    )
+    with pytest.raises(DataNotAvailableError, match="Invalid CWC weekly bulletin"):
+        store.load(refresh=True)
+
+    assert store.parquet_path.read_bytes() == good_bytes
+    assert store.manifest_path.read_bytes() == manifest_bytes
+    pd.testing.assert_frame_equal(store.load(offline=True), original)
+
+
+def test_offline_bulletin_cannot_silently_switch_source(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    good_bytes = SAMPLE_BULLETIN_PATH.read_bytes()
+    monkeypatch.setattr(
+        requests,
+        "get",
+        lambda *a, **kw: _make_http_response(status_code=200, content=good_bytes),
+    )
+    cache_dir = tmp_path / "offline_switch_cache"
+    store = BulletinStore(cache_dir=cache_dir, bulletin_url="https://example.test/v1.parquet")
+    original = store.load()
+
+    other = BulletinStore(cache_dir=cache_dir, bulletin_url="https://example.test/v2.parquet")
+    with pytest.raises(DataNotAvailableError, match="different source"):
+        other.load(offline=True)
+
+    pd.testing.assert_frame_equal(store.load(offline=True), original)

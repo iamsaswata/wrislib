@@ -27,6 +27,7 @@ from .datasets import get_dataset
 from .inputs import normalize_str_or_iterable
 from .locations import DISTRICT_ALIASES, STATE_ALIASES, get_registry, normalize_name
 from .spatial import filter_spatial, validate_bbox, validate_near
+from .tls import resolve_verify_ssl
 
 DEFAULT_CATALOG_URL: str = f"{DEFAULT_DATA_RELEASE_BASE_URL}/station_catalog.parquet"
 CATALOG_COLUMNS: list[str] = [
@@ -261,12 +262,14 @@ class StationCatalog:
         proxies: dict[str, str] | None,
         session: Any | None,
     ) -> pd.DataFrame:
+        cfg = get_config()
         timeout = (
             self._timeout_override
             if self._timeout_override is not None
-            else get_config().timeout
+            else cfg.timeout
         )
-        request_kwargs: dict[str, Any] = {"timeout": timeout}
+        verify = resolve_verify_ssl(cfg.verify_ssl, session=session)
+        request_kwargs: dict[str, Any] = {"timeout": timeout, "verify": verify}
         if proxies is not None:
             request_kwargs["proxies"] = proxies
 

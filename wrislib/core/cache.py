@@ -23,8 +23,20 @@ _MANIFEST_VERSION = 1
 _GW_METHOD_KEY = b"wrislib.groundwater.pagination"
 _GW_METHOD = "date-split-v1"
 _GW_PROVISIONAL_SINCE = b"wrislib.groundwater.provisional_since"
-_GW_RECHECK_INTERVAL = timedelta(hours=1)
+_GW_PROVISIONAL_RECHECKS = b"wrislib.groundwater.provisional_rechecks"
+_GW_RECHECK_INTERVALS = (timedelta(hours=1), timedelta(hours=24))
+_GW_MAX_PROVISIONAL_RECHECKS = len(_GW_RECHECK_INTERVALS)
 _GW_KEYS = ["station_code", "datetime", "agency", "datatype_code"]
+
+
+def _parse_provisional_rechecks(raw: bytes | None) -> int:
+    if raw is None:
+        return 0
+    try:
+        value = int(raw.decode("ascii"))
+    except (UnicodeDecodeError, ValueError):
+        return 0
+    return max(0, value)
 
 
 def _parse_period(period: int | str) -> tuple[str, int, int | None]:
@@ -125,15 +137,16 @@ class ChunkCache:
         slug_parts = [_slugify(dataset), *(_slugify(part) for part in parts)]
         return self.cache_dir.joinpath(*slug_parts, f"{label}.parquet")
 
-    def is_fresh(self, key: str, period: int | str, ttl_hours: float = 24.0) -> bool:
+    def _is_current_period(self, period: int | str) -> bool:
         _, year, month = _parse_period(period)
         today = date.today()
         if month is None:
-            if year < today.year:
-                return True
-        else:
-            if (year, month) < (today.year, today.month):
-                return True
+            return year >= today.year
+        return (year, month) >= (today.year, today.month)
+
+    def is_fresh(self, key: str, period: int | str, ttl_hours: float = 24.0) -> bool:
+        if not self._is_current_period(period):
+            return True
         manifest = self._load_manifest()
         entry = manifest["entries"].get(key)
         written_at: datetime | None = None
@@ -199,32 +212,45 @@ class ChunkCache:
 
     def _groundwater_provisional_state(
         self, parts: tuple[str, ...], period: int | str
-    ) -> tuple[bool, datetime | None]:
+    ) -> tuple[bool, datetime | None, int]:
         if parts[:1] != ("admin",):
-            return False, None
+            return False, None, 0
         path = self.chunk_path("groundwater", parts, period)
         if not path.is_file():
-            return self.groundwater_admin_empty(parts, period), None
+            return self.groundwater_admin_empty(parts, period), None, 0
         footer = pq.read_metadata(path)
-        marker = (footer.metadata or {}).get(_GW_PROVISIONAL_SINCE)
+        metadata = footer.metadata or {}
+        rechecks = _parse_provisional_rechecks(metadata.get(_GW_PROVISIONAL_RECHECKS))
+        marker = metadata.get(_GW_PROVISIONAL_SINCE)
         if marker is None:
-            return footer.num_rows == 0, None
+            if rechecks >= _GW_MAX_PROVISIONAL_RECHECKS and not self._is_current_period(period):
+                return False, None, rechecks
+            return footer.num_rows == 0, None, rechecks
+        if rechecks >= _GW_MAX_PROVISIONAL_RECHECKS and not self._is_current_period(period):
+            return False, None, rechecks
         try:
             since = datetime.fromisoformat(marker.decode("ascii"))
         except ValueError:
-            return True, None
-        return True, since if since.tzinfo is not None else None
+            return True, None, rechecks
+        return True, since if since.tzinfo is not None else None, rechecks
 
     def groundwater_admin_provisional(self, parts: tuple[str, ...], period: int | str) -> bool:
-        provisional, _ = self._groundwater_provisional_state(parts, period)
+        provisional, _, _ = self._groundwater_provisional_state(parts, period)
         return provisional
 
+    def groundwater_admin_provisional_rechecks(self, parts: tuple[str, ...], period: int | str) -> int:
+        _, _, rechecks = self._groundwater_provisional_state(parts, period)
+        return rechecks
+
     def groundwater_admin_recheck_due(self, parts: tuple[str, ...], period: int | str) -> bool:
-        provisional, since = self._groundwater_provisional_state(parts, period)
+        provisional, since, rechecks = self._groundwater_provisional_state(parts, period)
+        if not provisional:
+            return False
         if since is None:
-            return provisional
+            return True
+        interval = _GW_RECHECK_INTERVALS[min(rechecks, len(_GW_RECHECK_INTERVALS) - 1)]
         age = datetime.now(timezone.utc) - since
-        return age < timedelta(0) or age >= _GW_RECHECK_INTERVAL
+        return age < timedelta(0) or age >= interval
 
     def _check_groundwater_refresh(
         self, path: Path, frame: pd.DataFrame, provisional: bool
@@ -260,7 +286,7 @@ class ChunkCache:
     def _write_groundwater_admin(
         self, path: Path, df: pd.DataFrame, manifest: dict[str, Any], entry: dict[str, Any]
     ) -> None:
-        provisional = entry.get("provisional", False)
+        provisional = bool(entry.get("provisional", False))
         self._check_groundwater_refresh(path, df, provisional)
         path.parent.mkdir(parents=True, exist_ok=True)
         staging = path.with_suffix(f".{uuid.uuid4().hex}.tmp")
@@ -272,6 +298,8 @@ class ChunkCache:
             metadata[_GW_METHOD_KEY] = _GW_METHOD.encode()
         if provisional:
             metadata[_GW_PROVISIONAL_SINCE] = entry["written_at"].encode("ascii")
+        if "provisional_rechecks" in entry:
+            metadata[_GW_PROVISIONAL_RECHECKS] = str(entry["provisional_rechecks"]).encode("ascii")
         try:
             pq.write_table(table.replace_schema_metadata(metadata), staging)
             self._save_manifest(updated)
@@ -292,6 +320,7 @@ class ChunkCache:
         *,
         groundwater_date_split: bool = False,
         groundwater_provisional: bool = False,
+        provisional_rechecks: int = 0,
     ) -> Path:
         label, year, month = _parse_period(period)
         path = self.chunk_path(dataset, parts, period)
@@ -307,13 +336,22 @@ class ChunkCache:
         }
         if month is not None:
             entry["month"] = month
-        if groundwater_date_split or groundwater_provisional:
+        if groundwater_date_split or groundwater_provisional or provisional_rechecks > 0:
             if dataset != "groundwater" or parts[:1] != ("admin",):
                 raise ValueError("Groundwater provenance requires administrative groundwater data.")
+            rechecks = max(0, int(provisional_rechecks))
             if groundwater_date_split:
                 entry["pagination"] = _GW_METHOD
-            if groundwater_provisional:
+            graduated = (
+                groundwater_provisional
+                and rechecks >= _GW_MAX_PROVISIONAL_RECHECKS
+                and not self._is_current_period(period)
+            )
+            if groundwater_provisional and not graduated:
                 entry["provisional"] = True
+                entry["provisional_rechecks"] = rechecks
+            elif graduated or rechecks > 0:
+                entry["provisional_rechecks"] = rechecks
             self._write_groundwater_admin(path, df, manifest, entry)
             return path
         _atomic_write_parquet(path, df)

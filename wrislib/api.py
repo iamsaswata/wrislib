@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import warnings
 from collections.abc import Iterable
 from datetime import date, datetime
 from pathlib import Path
@@ -168,17 +169,30 @@ def stations(
     client: WrisClient | None = None,
 ) -> pd.DataFrame:
     spec = get_dataset(dataset)
-    if spec.name == "reservoir":
-        return reservoirs(
-            state=state,
-            district=district,
-            basin=basin,
-            sub_basin=sub_basin,
-            search=search,
-            near=near,
-            bbox=bbox,
-        )
-    if spec.name == "reservoir_operations":
+    if spec.name in {"reservoir", "reservoir_operations"}:
+        if start is not None or end is not None:
+            fn_name = (
+                "wris.reservoir()"
+                if spec.name == "reservoir"
+                else "wris.reservoir_operations()"
+            )
+            warnings.warn(
+                f"{spec.name} station searches ignore start and end because stations are "
+                "loaded from the bundled reservoir catalog. "
+                f"Use {fn_name} with your dates to check observations.",
+                UserWarning,
+                stacklevel=2,
+            )
+        if spec.name == "reservoir":
+            return reservoirs(
+                state=state,
+                district=district,
+                basin=basin,
+                sub_basin=sub_basin,
+                search=search,
+                near=near,
+                bbox=bbox,
+            )
         return reservoirs(
             state=state,
             district=district,

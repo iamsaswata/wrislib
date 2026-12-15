@@ -859,3 +859,56 @@ def test_empty_nearby_lookup_explains_coordinate_order_and_default(tmp_path: Pat
                 start=2024, end=2024, catalog_url=catalog, offline=True,
             )
         assert ("Try agency='all'" in str(error.value)) == (agency == "CGWB")
+
+
+def test_station_catalog_honors_verify_ssl_and_session_verify(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    raw_bytes = _sample_catalog_df().to_parquet(index=False)
+    remote_url = "https://example.org/releases/station_catalog.parquet"
+    ca_bundle = tmp_path / "corp-ca.pem"
+    session_ca = tmp_path / "session-ca.pem"
+    verify_calls: list[Any] = []
+
+    def fake_get(url: str, **kwargs: Any) -> FakeResponse:
+        verify_calls.append(kwargs.get("verify"))
+        return FakeResponse(content=raw_bytes, status_code=200)
+
+    monkeypatch.setattr(requests, "get", fake_get)
+    catalog = StationCatalog(cache_dir=tmp_path / "tls_cache", catalog_url=remote_url)
+
+    wrislib.configure(verify_ssl=ca_bundle)
+    catalog.load(refresh=True)
+    assert verify_calls[-1] == str(ca_bundle)
+
+    wrislib.configure(verify_ssl=False)
+    catalog.load(refresh=True)
+    assert verify_calls[-1] is False
+
+    wrislib.reset_config()
+    session_verify_calls: list[Any] = []
+    with requests.Session() as session:
+        session.verify = str(session_ca)
+
+        def fake_session_get(url: str, **kwargs: Any) -> FakeResponse:
+            session_verify_calls.append(kwargs.get("verify"))
+            return FakeResponse(content=raw_bytes, status_code=200)
+
+        monkeypatch.setattr(session, "get", fake_session_get)
+        catalog.load(refresh=True, session=session)
+        assert session_verify_calls[-1] == str(session_ca)
+
+        wrislib.configure(verify_ssl=False)
+        catalog.load(refresh=True, session=session)
+        assert session_verify_calls[-1] is False
+
+    wrislib.reset_config()
+
+    def fake_ssl_error(url: str, **kwargs: Any) -> FakeResponse:
+        raise requests.exceptions.SSLError("certificate verify failed")
+
+    monkeypatch.setattr(requests, "get", fake_ssl_error)
+    with pytest.raises(DataNotAvailableError, match="Failed to download") as caught:
+        catalog.load(refresh=True)
+    assert isinstance(caught.value.__cause__, requests.exceptions.SSLError)

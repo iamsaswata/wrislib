@@ -864,3 +864,24 @@ def test_uniform_zero_match_data_not_available_vs_unknown_location_not_found(
     assert wrislib.reservoirs(state="Goa", operations=True).empty
     assert wrislib.stations("groundwater", state="Goa", basin="Cauvery", catalog_url=catalog_path).empty
     assert wrislib.locations("reservoir", state="Chandigarh").empty
+
+
+@pytest.mark.parametrize(
+    ("dataset", "date_kwargs"),
+    [
+        ("reservoir", {"start": 2024}),
+        ("reservoir", {"end": 2024}),
+        ("reservoir_operations", {"end": 2024}),
+        ("reservoir_operations", {"start": 2024, "end": 2025}),
+    ],
+)
+def test_stations_reservoir_and_operations_warn_when_dates_passed(
+    dataset: str,
+    date_kwargs: dict[str, int],
+) -> None:
+    expected = wrislib.stations(dataset)
+    with pytest.warns(UserWarning, match="ignore start and end") as notices:
+        result = wrislib.stations(dataset, **date_kwargs)
+    assert len(notices) == 1
+    assert notices[0].filename == __file__
+    pd.testing.assert_frame_equal(result, expected)

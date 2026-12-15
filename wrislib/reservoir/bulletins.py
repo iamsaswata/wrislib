@@ -4,6 +4,7 @@ import json
 import os
 import uuid
 from datetime import datetime, timedelta, timezone
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
@@ -18,6 +19,7 @@ from ..config import (
     resolve_bulletin_url,
     resolve_cache_dir,
 )
+from ..core.tls import resolve_verify_ssl
 from ..exceptions import DataNotAvailableError
 
 DEFAULT_BULLETIN_URL: str = (
@@ -27,6 +29,8 @@ _BULLETIN_DIR_NAME: str = "bulletins"
 _BULLETIN_FILE_NAME: str = "cwc_weekly_bulletins.parquet"
 _MANIFEST_FILE_NAME: str = "manifest.json"
 _MANIFEST_VERSION: int = 1
+_DATE_COLUMNS: tuple[str, ...] = ("date", "bulletin_date", "latest_date")
+_STORAGE_COLUMNS: tuple[str, ...] = ("storage_bcm", "current_storage_bcm", "storage")
 
 
 def _is_http_url(target: str) -> bool:
@@ -162,13 +166,15 @@ class BulletinStore:
         *,
         proxies: dict[str, str] | None,
         session: Any | None,
-    ) -> None:
+    ) -> pd.DataFrame:
+        cfg = get_config()
         timeout = (
             self._timeout_override
             if self._timeout_override is not None
-            else get_config().timeout
+            else cfg.timeout
         )
-        request_kwargs: dict[str, Any] = {"timeout": timeout}
+        verify = resolve_verify_ssl(cfg.verify_ssl, session=session)
+        request_kwargs: dict[str, Any] = {"timeout": timeout, "verify": verify}
         if proxies is not None:
             request_kwargs["proxies"] = proxies
 
@@ -194,8 +200,28 @@ class BulletinStore:
                 f"Empty response downloading CWC weekly bulletin parquet from {url!r}"
             )
 
+        try:
+            frame = pd.read_parquet(BytesIO(content))
+        except Exception as exc:
+            raise DataNotAvailableError(
+                f"Invalid CWC weekly bulletin parquet from {url!r}: {exc}"
+            ) from exc
+
+        if frame.empty:
+            raise DataNotAvailableError(
+                f"Invalid CWC weekly bulletin parquet from {url!r}: parquet contains no rows."
+            )
+        has_date = any(col in frame.columns for col in _DATE_COLUMNS)
+        has_storage = any(col in frame.columns for col in _STORAGE_COLUMNS)
+        if not (has_date and has_storage):
+            raise DataNotAvailableError(
+                f"Invalid CWC weekly bulletin parquet from {url!r}: "
+                "missing required date or storage column."
+            )
+
         _atomic_write_bytes(self.parquet_path, content)
         self._save_manifest(url, len(content), response)
+        return frame
 
     def load(
         self,
@@ -217,6 +243,12 @@ class BulletinStore:
         cached = self.parquet_path
         if offline:
             if cached.is_file():
+                source = (self._load_manifest() or {}).get("url")
+                if isinstance(source, str) and source.strip() and source != url:
+                    raise DataNotAvailableError(
+                        "The saved CWC weekly bulletin came from a different source. "
+                        "Use the original bulletin URL or download the selected bulletin online first."
+                    )
                 return pd.read_parquet(cached)
             raise DataNotAvailableError(
                 f"No cached CWC weekly bulletin parquet available at {cached} while offline=True."
@@ -225,5 +257,4 @@ class BulletinStore:
         if not refresh and self._is_cache_fresh(url):
             return pd.read_parquet(cached)
 
-        self._download(url, proxies=proxies, session=session)
-        return pd.read_parquet(cached)
+        return self._download(url, proxies=proxies, session=session)
