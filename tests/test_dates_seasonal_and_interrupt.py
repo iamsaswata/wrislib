@@ -11,10 +11,12 @@ import pyarrow.parquet as pq
 import pytest
 
 import wrislib
+from wrislib.adapters.base import clip_date_range
 from wrislib.adapters.engine import _StreamingParquetSink, _resolve_date_bounds
 from wrislib.core.cache import _atomic_write_parquet
 from wrislib.core.dates import IST, parse_timestamps
 from wrislib.core.store import atomic_write_bytes, atomic_write_text
+from wrislib.reservoir.operations import FfsClient, get_ffs_registry
 
 
 def _gw_row(ts: str, value: float, code: str = "HGZ") -> dict[str, Any]:
@@ -310,3 +312,157 @@ def test_keyboard_interrupt_cleans_up_active_tmp_files_only(tmp_path: Path) -> N
             atomic_write_text(txt_target, "new-text")
     assert txt_target.read_text(encoding="utf-8") == "old-text"
     assert [p.name for p in tmp_path.glob("*.tmp")] == ["other.parquet.deadbeef.tmp"]
+
+
+def test_clip_date_range_explicit_midnight_vs_date_only() -> None:
+    df = pd.DataFrame(
+        {
+            "datetime": pd.to_datetime(
+                [
+                    "2024-02-28 23:00:00",
+                    "2024-02-29 00:00:00",
+                    "2024-02-29 06:00:00",
+                    "2024-02-29 18:00:00",
+                    "2024-03-01 00:00:00",
+                ]
+            ),
+            "val": [1, 2, 3, 4, 5],
+        }
+    )
+
+    assert clip_date_range(df, "datetime", "2024-02-28T23:00", "2024-02-29")["val"].tolist() == [
+        1,
+        2,
+        3,
+        4,
+    ]
+    assert clip_date_range(
+        df, "datetime", "2024-02-28T23:00", date(2024, 2, 29)
+    )["val"].tolist() == [1, 2, 3, 4]
+    assert clip_date_range(
+        df, "datetime", "2024-02-28T23:00", "2024-02-29T00:00:00"
+    )["val"].tolist() == [1, 2]
+    assert clip_date_range(
+        df, "datetime", "2024-02-28T23:00", "2024-02-28T18:30:00Z"
+    )["val"].tolist() == [1, 2]
+    assert clip_date_range(
+        df,
+        "datetime",
+        pd.Timestamp("2024-02-28 23:00:00"),
+        pd.Timestamp("2024-02-29 00:00:00"),
+    )["val"].tolist() == [1, 2, 3, 4]
+    assert clip_date_range(
+        df,
+        "datetime",
+        pd.Timestamp("2024-02-28 23:00:00"),
+        pd.Timestamp("2024-02-29 00:00:00"),
+        end_inclusive_day=False,
+    )["val"].tolist() == [1, 2]
+    assert clip_date_range(
+        df,
+        "datetime",
+        pd.Timestamp("2024-02-28 23:00:00"),
+        pd.Timestamp("2024-02-29 12:00:00"),
+        end_inclusive_day=True,
+    )["val"].tolist() == [1, 2, 3, 4]
+
+
+def test_explicit_midnight_end_vs_date_only_end_groundwater(tmp_path: Path) -> None:
+    rows = [
+        _gw_row("2024-02-28T23:00:00", 1.0, code="GGZ"),
+        _gw_row("2024-02-29T00:00:00", 2.0, code="GGZ"),
+        _gw_row("2024-02-29T06:00:00", 3.0, code="GGZ"),
+        _gw_row("2024-02-29T18:00:00", 4.0, code="GGZ"),
+        _gw_row("2024-03-01T00:00:00", 5.0, code="GGZ"),
+    ]
+    cases: list[tuple[Any, list[float], pd.Timestamp]] = [
+        ("2024-02-29", [1.0, 2.0, 3.0, 4.0], pd.Timestamp("2024-02-29 18:00:00")),
+        (date(2024, 2, 29), [1.0, 2.0, 3.0, 4.0], pd.Timestamp("2024-02-29 18:00:00")),
+        ("2024-02-29T00:00:00", [1.0, 2.0], pd.Timestamp("2024-02-29 00:00:00")),
+        ("2024-02-29T00:00:01", [1.0, 2.0], pd.Timestamp("2024-02-29 00:00:00")),
+        ("2024-02-28T18:30:00Z", [1.0, 2.0], pd.Timestamp("2024-02-29 00:00:00")),
+        ("2024-02-29T00:00:00+05:30", [1.0, 2.0], pd.Timestamp("2024-02-29 00:00:00")),
+        (datetime(2024, 2, 29, 0, 0), [1.0, 2.0], pd.Timestamp("2024-02-29 00:00:00")),
+        (pd.Timestamp("2024-02-29 00:00:00"), [1.0, 2.0], pd.Timestamp("2024-02-29 00:00:00")),
+    ]
+    with (
+        wrislib.WrisClient(sleep_fn=lambda _: None) as client,
+        patch.object(client, "post_dataset", side_effect=_mock_post(rows)),
+    ):
+        for end_val, expected_depths, expected_max in cases:
+            for opts in ({"cache": False}, {}, {"offline": True}):
+                df = wrislib.groundwater(
+                    district="Nagpur",
+                    state="Maharashtra",
+                    agency="CGWB",
+                    start="2024-02-28T23:00",
+                    end=end_val,
+                    client=client,
+                    cache_dir=tmp_path,
+                    progress=False,
+                    **opts,
+                )
+                assert df["depth_m"].tolist() == expected_depths
+                assert df["datetime"].max() == expected_max
+
+
+def test_explicit_midnight_end_vs_date_only_end_reservoir_operations(tmp_path: Path) -> None:
+    station = get_ffs_registry().list_stations()[0]
+    raw_entries = [
+        {
+            "id": {
+                "dataTime": ts,
+                "datatypeCode": "HHS",
+                "stationCode": station.station_code_raw,
+            },
+            "dataValidatedValue": val,
+            "dataValue": val,
+        }
+        for ts, val in (
+            ("2024-02-28T23:00:00", 101.0),
+            ("2024-02-29T00:00:00", 102.0),
+            ("2024-02-29T06:00:00", 103.0),
+            ("2024-02-29T18:00:00", 104.0),
+            ("2024-03-01T00:00:00", 105.0),
+        )
+    ]
+
+    def _fetch_entries(
+        _station_code_raw: str,
+        start_dt: pd.Timestamp,
+        end_dt_exclusive: pd.Timestamp,
+        *,
+        page_size: int = 500,
+    ) -> list[dict[str, Any]]:
+        matched: list[dict[str, Any]] = []
+        for entry in raw_entries:
+            dt = pd.Timestamp(entry["id"]["dataTime"])
+            if pd.Timestamp(start_dt) <= dt < pd.Timestamp(end_dt_exclusive):
+                matched.append(entry)
+        return matched
+
+    cases: list[tuple[Any, list[float], pd.Timestamp]] = [
+        ("2024-02-29", [101.0, 102.0, 103.0, 104.0], pd.Timestamp("2024-02-29 18:00:00")),
+        (date(2024, 2, 29), [101.0, 102.0, 103.0, 104.0], pd.Timestamp("2024-02-29 18:00:00")),
+        ("2024-02-29T00:00:00", [101.0, 102.0], pd.Timestamp("2024-02-29 00:00:00")),
+        ("2024-02-28T18:30:00Z", [101.0, 102.0], pd.Timestamp("2024-02-29 00:00:00")),
+        (datetime(2024, 2, 29, 0, 0), [101.0, 102.0], pd.Timestamp("2024-02-29 00:00:00")),
+        (pd.Timestamp("2024-02-29 00:00:00"), [101.0, 102.0], pd.Timestamp("2024-02-29 00:00:00")),
+    ]
+    with (
+        FfsClient(sleep_fn=lambda _: None) as client,
+        patch.object(client, "fetch_station_entries", side_effect=_fetch_entries),
+    ):
+        for end_val, expected_levels, expected_max in cases:
+            for opts in ({"cache": False}, {}, {"offline": True}):
+                df = wrislib.reservoir_operations(
+                    station_code=station.station_code,
+                    start="2024-02-28T23:00",
+                    end=end_val,
+                    client=client,
+                    cache_dir=tmp_path,
+                    progress=False,
+                    **opts,
+                )
+                assert df["level_m"].tolist() == expected_levels
+                assert df["datetime"].max() == expected_max

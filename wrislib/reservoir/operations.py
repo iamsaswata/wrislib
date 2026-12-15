@@ -1113,6 +1113,7 @@ def fetch_reservoir_operations(
     validated_near = validate_near(near) if near is not None else None
     validated_bbox = validate_bbox(bbox) if bbox is not None else None
     start_ts, end_ts = _resolve_operations_bounds(start, end)
+    end_inclusive_day = _is_date_only_input(end)
 
     names = normalize_str_or_iterable(name, "name")
     station_codes = normalize_str_or_iterable(
@@ -1258,10 +1259,13 @@ def fetch_reservoir_operations(
                     subset=_FFS_DEDUP_KEYS,
                     keep="last",
                 )
-                mask = (station_raw["datetime"] >= start_ts) & (
-                    station_raw["datetime"] <= end_ts
-                )
-                station_raw = station_raw.loc[mask].reset_index(drop=True)
+                station_raw = clip_date_range(
+                    station_raw,
+                    "datetime",
+                    start_ts,
+                    end_ts,
+                    end_inclusive_day=end_inclusive_day,
+                ).reset_index(drop=True)
             else:
                 station_raw = adapter.empty_raw_frame()
 

@@ -27,7 +27,7 @@ from ..core.cache import (
     warn_offline_incomplete_periods,
 )
 from ..core.client import RETRY_DELAYS, WrisClient
-from ..core.dates import parse_timestamps
+from ..core.dates import is_date_only_input, parse_timestamps
 from ..core.inputs import normalize_str_or_iterable
 from ..core.locations import get_registry
 from ..core.progress import ProgressBar
@@ -1247,6 +1247,7 @@ def _fetch_non_cwc_wris(
     sub_basins: list[str] | None,
     start_ts: pd.Timestamp,
     end_ts: pd.Timestamp,
+    end_inclusive_day: bool = True,
     freq_norm: str,
     source_norm: str,
     cache: bool,
@@ -1436,10 +1437,14 @@ def _fetch_non_cwc_wris(
         return adapter.empty_frame(), chunks_cached, chunks_fetched
 
     if freq_norm == "daily":
-        result = clip_date_range(combined, "date", start_ts, end_ts).reset_index(drop=True)
+        result = clip_date_range(
+            combined, "date", start_ts, end_ts, end_inclusive_day=end_inclusive_day
+        ).reset_index(drop=True)
     else:
         weekly = _harmonize_wris_to_weekly(combined)
-        result = clip_date_range(weekly, "date", start_ts, end_ts).reset_index(drop=True)
+        result = clip_date_range(
+            weekly, "date", start_ts, end_ts, end_inclusive_day=end_inclusive_day
+        ).reset_index(drop=True)
 
     return result, chunks_cached, chunks_fetched
 
@@ -1569,6 +1574,7 @@ def fetch_reservoir(
         return result
 
     start_ts, end_ts = _resolve_date_bounds(start, end)
+    end_inclusive_day = is_date_only_input(end)
     cfg = get_config()
     show_progress = cfg.progress if progress is None else bool(progress)
     chunk_cache = ChunkCache(cache_dir=cache_dir) if cache else None
@@ -1598,6 +1604,7 @@ def fetch_reservoir(
                 sub_basins=sub_basins,
                 start_ts=start_ts,
                 end_ts=end_ts,
+                end_inclusive_day=end_inclusive_day,
                 freq_norm=freq_norm,
                 source_norm=source_norm,
                 cache=cache,
@@ -1754,8 +1761,13 @@ def fetch_reservoir(
         if freq_norm == "daily":
             combined_daily = _stitch_frames(wris_daily_frames)
             daily_clip_end = min(end_ts, WRIS_ABSOLUTE_END)
+            daily_end_inclusive = end_inclusive_day or end_ts > WRIS_ABSOLUTE_END
             result = clip_date_range(
-                combined_daily, "date", start_ts, daily_clip_end
+                combined_daily,
+                "date",
+                start_ts,
+                daily_clip_end,
+                end_inclusive_day=daily_end_inclusive,
             ).reset_index(drop=True)
             if result.empty:
                 if start_ts >= WRIS_BLACKOUT_START and end_ts <= WRIS_BLACKOUT_END:
@@ -1791,7 +1803,11 @@ def fetch_reservoir(
             wris_weekly = _harmonize_wris_to_weekly(_stitch_frames(wris_daily_frames))
             stitched_weekly = _stitch_frames([wris_weekly, bulletin_df])
             result = clip_date_range(
-                stitched_weekly, "date", start_ts, end_ts
+                stitched_weekly,
+                "date",
+                start_ts,
+                end_ts,
+                end_inclusive_day=end_inclusive_day,
             ).reset_index(drop=True)
             if result.empty:
                 if bulletin_max_date is not None and start_ts > bulletin_max_date:

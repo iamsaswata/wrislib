@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from datetime import date, datetime
 from typing import Any
 
 import pandas as pd
 
-from ..core.dates import IST, parse_timestamps
+from ..core.dates import IST, is_date_only_input, parse_timestamps
 
 
 def _coerce_timestamp(value: Any, target_tz: Any) -> pd.Timestamp:
@@ -24,6 +25,8 @@ def clip_date_range(
     datetime_col: str,
     start: pd.Timestamp | None,
     end: pd.Timestamp | None,
+    *,
+    end_inclusive_day: bool | None = None,
 ) -> pd.DataFrame:
     if df.empty or datetime_col not in df.columns:
         return df
@@ -40,8 +43,17 @@ def clip_date_range(
 
     if end is not None:
         end_ts = _coerce_timestamp(end, target_tz)
-        if end_ts == end_ts.normalize():
-            mask &= dt_series < (end_ts + pd.Timedelta(days=1))
+        if end_inclusive_day is None:
+            if isinstance(end, (str, int)) or (
+                isinstance(end, date) and not isinstance(end, datetime)
+            ):
+                inclusive_day = is_date_only_input(end)
+            else:
+                inclusive_day = end_ts == end_ts.normalize()
+        else:
+            inclusive_day = end_inclusive_day
+        if inclusive_day:
+            mask &= dt_series < (end_ts.normalize() + pd.Timedelta(days=1))
         else:
             mask &= dt_series <= end_ts
 

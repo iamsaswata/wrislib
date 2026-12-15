@@ -883,6 +883,7 @@ def _apply_groundwater_read_filters(
     *,
     start: pd.Timestamp,
     end: pd.Timestamp,
+    end_inclusive_day: bool | None = None,
     mode: str = "all",
     normalize_sign: bool = True,
     include_elevation: bool = False,
@@ -897,7 +898,9 @@ def _apply_groundwater_read_filters(
     work = repair_cached_modes(work)
     normalized_mode = _gw_validate_mode(mode)
     work = _gw_filter_rows(work, mode=normalized_mode, include_elevation=include_elevation)
-    work = clip_date_range(work, "datetime", start, end)
+    work = clip_date_range(
+        work, "datetime", start, end, end_inclusive_day=end_inclusive_day
+    )
     if work.empty:
         return adapter.empty_frame()
     if not normalize_sign:
@@ -916,6 +919,7 @@ def _apply_chunk_filters(
     *,
     start: pd.Timestamp,
     end: pd.Timestamp,
+    end_inclusive_day: bool | None = None,
     options: dict[str, Any],
 ) -> pd.DataFrame:
     if df.empty:
@@ -926,6 +930,7 @@ def _apply_chunk_filters(
             adapter,
             start=start,
             end=end,
+            end_inclusive_day=end_inclusive_day,
             mode=options.get("mode", "all"),
             normalize_sign=bool(options.get("normalize_sign", True)),
             include_elevation=bool(options.get("include_elevation", False)),
@@ -933,7 +938,9 @@ def _apply_chunk_filters(
     work = df.copy()
     if "datetime" in work.columns:
         work["datetime"] = parse_timestamps(work["datetime"])
-        work = clip_date_range(work, "datetime", start, end)
+        work = clip_date_range(
+            work, "datetime", start, end, end_inclusive_day=end_inclusive_day
+        )
     return work.reset_index(drop=True)
 
 
@@ -1185,6 +1192,7 @@ class _FetchContext:
     obs_key_cols: list[str]
     parquet_sink: _StreamingParquetSink | None
     stream_chunks: bool
+    end_inclusive_day: bool = True
     cache_dir: str | Path | None = None
     catalog_url: str | Path | None = None
     proxy: str | None = None
@@ -1371,7 +1379,12 @@ def _process_chunk(
     if on_raw is not None:
         raw_chunk = on_raw(raw_chunk)
     filtered = _apply_chunk_filters(
-        raw_chunk, ctx.adapter, start=ctx.start_ts, end=ctx.end_ts, options=ctx.adapter_options
+        raw_chunk,
+        ctx.adapter,
+        start=ctx.start_ts,
+        end=ctx.end_ts,
+        end_inclusive_day=ctx.end_inclusive_day,
+        options=ctx.adapter_options,
     )
     if on_filtered is not None:
         filtered = on_filtered(filtered)
@@ -1828,6 +1841,7 @@ def fetch(
     is_gw = isinstance(adapter, GroundwaterAdapter)
     requested_mode = _gw_validate_mode(adapter_options.get("mode", "all")) if is_gw else "all"
     start_ts, end_ts = _resolve_date_bounds(start, end)
+    end_inclusive_day = is_date_only_input(end)
 
     has_station = station is not None
     has_admin = state is not None or district is not None
@@ -1896,6 +1910,7 @@ def fetch(
                 obs_key_cols=list(_GW_DEDUP_KEYS) if is_gw else [],
                 parquet_sink=parquet_sink,
                 stream_chunks=stream_chunks,
+                end_inclusive_day=end_inclusive_day,
                 cache_dir=cache_dir,
                 catalog_url=catalog_url,
                 proxy=proxy,
