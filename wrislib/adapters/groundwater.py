@@ -127,41 +127,76 @@ def _clean_sentinel_value(value: Any) -> Any:
     return value
 
 
-def _infer_station_mode(datatype_code: Any) -> str | None:
-    if not isinstance(datatype_code, str):
+def _normalize_fallback_mode(value: Any) -> str | None:
+    if value is None or pd.isna(value):
         return None
-    code = datatype_code.strip().upper()
-    if code.startswith("GG") or code == "MS4":
-        return "Telemetric"
-    if code.startswith("HG") or code == "MSL":
+    text = str(value).strip()
+    if not text:
+        return None
+    lowered = text.lower()
+    if lowered == "manual":
         return "Manual"
-    return None
+    if lowered == "telemetric":
+        return "Telemetric"
+    return text
 
 
 def _normalized_code(df: pd.DataFrame) -> pd.Series:
+    if "datatype_code" not in df.columns:
+        return pd.Series([""] * len(df), index=df.index, dtype="object")
     return df["datatype_code"].fillna("").astype(str).str.strip().str.upper()
 
 
-def _normalized_mode_col(df: pd.DataFrame) -> pd.Series:
-    return df["mode"].fillna("").astype(str).str.strip().str.lower()
+def resolve_groundwater_mode(df: pd.DataFrame) -> pd.Series:
+    if df.empty:
+        return pd.Series(dtype="object", index=df.index)
+    codes = _normalized_code(df)
+    is_tele = (codes.str.startswith("GG") | (codes == "MS4")).to_numpy(dtype=bool, copy=False)
+    is_manual = (codes.str.startswith("HG") | (codes == "MSL")).to_numpy(dtype=bool, copy=False)
+    if "mode" in df.columns:
+        fallback = np.array(
+            [_normalize_fallback_mode(v) for v in df["mode"].tolist()],
+            dtype=object,
+        )
+    else:
+        fallback = np.full(len(df), None, dtype=object)
+    resolved = np.where(is_tele, "Telemetric", np.where(is_manual, "Manual", fallback))
+    return pd.Series(resolved, index=df.index, dtype="object")
+
+
+def _same_mode_values(left: list[Any], right: list[Any]) -> bool:
+    for current, expected in zip(left, right):
+        if current is None:
+            if expected is not None:
+                return False
+        elif pd.isna(current):
+            return False
+        elif expected is None or current != expected:
+            return False
+    return True
+
+
+def repair_cached_modes(frame: pd.DataFrame) -> pd.DataFrame:
+    if frame.empty:
+        return frame
+    resolved = resolve_groundwater_mode(frame)
+    if "mode" in frame.columns and _same_mode_values(frame["mode"].tolist(), resolved.tolist()):
+        return frame
+    repaired = frame.copy()
+    repaired["mode"] = resolved
+    return repaired
+
+
+def _canonical_mode_col(df: pd.DataFrame) -> pd.Series:
+    return resolve_groundwater_mode(df).fillna("").astype(str).str.strip().str.lower()
 
 
 def _is_telemetric_depth_mask(df: pd.DataFrame) -> pd.Series:
-    codes = _normalized_code(df)
-    modes = _normalized_mode_col(df)
-    non_depth = _is_non_depth_mask(df)
-    is_gg = codes.str.startswith("GG")
-    is_hg = codes.str.startswith("HG")
-    return ~non_depth & (is_gg | (~is_hg & (modes == "telemetric")))
+    return ~_is_non_depth_mask(df) & (_canonical_mode_col(df) == "telemetric")
 
 
 def _is_manual_depth_mask(df: pd.DataFrame) -> pd.Series:
-    codes = _normalized_code(df)
-    modes = _normalized_mode_col(df)
-    non_depth = _is_non_depth_mask(df)
-    is_gg = codes.str.startswith("GG")
-    is_hg = codes.str.startswith("HG")
-    return ~non_depth & (is_hg | (~is_gg & (modes == "manual")))
+    return ~_is_non_depth_mask(df) & (_canonical_mode_col(df) == "manual")
 
 
 def _is_ggz_mask(df: pd.DataFrame) -> pd.Series:
@@ -308,25 +343,15 @@ def _existing_invalid_coords_mask(df: pd.DataFrame) -> pd.Series:
 
 
 def _is_telemetric_mask(df: pd.DataFrame, *, include_elevation: bool) -> pd.Series:
-    codes = _normalized_code(df)
-    modes = _normalized_mode_col(df)
-    non_depth = _is_non_depth_mask(df)
-    telemetric_depth = _is_telemetric_depth_mask(df)
     if include_elevation:
-        telemetric_elev = non_depth & ((codes == "MS4") | ((codes != "MSL") & (modes == "telemetric")))
-        return telemetric_depth | telemetric_elev
-    return telemetric_depth
+        return _canonical_mode_col(df) == "telemetric"
+    return _is_telemetric_depth_mask(df)
 
 
 def _is_manual_mask(df: pd.DataFrame, *, include_elevation: bool) -> pd.Series:
-    codes = _normalized_code(df)
-    modes = _normalized_mode_col(df)
-    non_depth = _is_non_depth_mask(df)
-    manual_depth = _is_manual_depth_mask(df)
     if include_elevation:
-        manual_elev = non_depth & (codes != "MS4") & ((codes == "MSL") | (modes != "telemetric"))
-        return manual_depth | manual_elev
-    return manual_depth
+        return _canonical_mode_col(df) == "manual"
+    return _is_manual_depth_mask(df)
 
 
 def _filter_groundwater_rows(
@@ -536,6 +561,7 @@ class GroundwaterAdapter(BaseAdapter):
         df["well_depth_m"] = df["well_depth_m"].mask(df["well_depth_m"] <= 0.0, np.nan)
 
         df["datetime"] = pd.to_datetime(df["datetime"], errors="coerce")
+        df["mode"] = resolve_groundwater_mode(df)
         df["depth_m"] = _compute_depth(df, normalize_sign=normalize_sign)
         df = _filter_groundwater_rows(
             df,
@@ -619,12 +645,6 @@ class GroundwaterAdapter(BaseAdapter):
         for src_key, dst_col in _STATION_FIELD_MAP.items():
             if src_key in raw_df.columns:
                 mapped[dst_col] = raw_df[src_key]
-
-        mapped["mode"] = pd.Series(
-            [_infer_station_mode(v) for v in mapped["datatype_code"]],
-            index=raw_df.index,
-            dtype="object",
-        )
 
         df = pd.DataFrame(mapped, index=raw_df.index)
         return self._finalize_frame(

@@ -13,6 +13,7 @@ All notable changes to `wrislib` are documented in this file.
 - **Documentation Refresh:** Streamlined groundwater, reference, configuration, and discovery documentation to foreground core workflows, remove FAQ-style sections, and document TLS verification, provisional cache rechecks, and station coverage analysis.
 
 ### Fixed
+- **Consistent Groundwater `mode` Classification:** Classified groundwater `mode` canonically from `datatype_code` (`HG*`/`MSL` as `"Manual"`, `GG*`/`MS4` as `"Telemetric"`, falling back to the source acquisition label only when the code is unrecognized) across district queries, station queries, and cached Parquet reads, eliminating conflicting upstream `mode` labels and spurious mixed-mode warnings.
 - **Float32 Sentinel and Well-Depth Boundary QC:** Matched single-precision rounded missing-data placeholders (such as `-999.9990234375`) as `SENTINEL_VALUE` (`depth_m = NaN`, preserving `raw_value`) and tolerated float32 rounding at the `well_depth_m + 0.5 m` boundary for `EXCEEDS_WELL_DEPTH`, applying on both live fetches and cached reads.
 - **Recursive Split `page_size` Reset:** Reset the `page_size` fallback sequence on recursive groundwater date splits so narrowed sub-ranges resume at full page size rather than remaining pinned to a smaller size.
 - **Post-Deduplication Groundwater Parquet Alignment:** Aligned `out="*.parquet"` groundwater exports with the deduplicated, sorted `DataFrame` returned in Python, writing in batches.

@@ -39,6 +39,7 @@ from .base import BaseAdapter, clip_date_range
 from .groundwater import (
     GROUNDWATER_COLUMNS,
     GroundwaterAdapter,
+    repair_cached_modes,
     repair_cached_sentinels,
     repair_cached_well_depth_flags,
     _DEDUP_KEYS as _GW_DEDUP_KEYS,
@@ -321,7 +322,10 @@ def _enrich_station_chunk(
 ) -> pd.DataFrame:
     if df.empty or not meta:
         return df
-    work = df.copy()
+    work = repair_cached_modes(df)
+    mode_repaired = work is not df
+    if not mode_repaired:
+        work = df.copy()
     enriched = False
     for col in _STATION_TEXT_META_COLUMNS:
         val = meta.get(col)
@@ -346,7 +350,7 @@ def _enrich_station_chunk(
             work.loc[missing_mask, col] = num
             enriched = True
     if not enriched:
-        return work
+        return work[GROUNDWATER_COLUMNS] if mode_repaired else df
     work["depth_m"] = _gw_compute_depth(work, normalize_sign=normalize_sign)
     work = _gw_repair_coordinates(work)
     invalid_coords = _gw_invalid_coords_mask(work)
@@ -850,6 +854,7 @@ def _apply_groundwater_read_filters(
         if col not in work.columns:
             work[col] = None
     work["datetime"] = pd.to_datetime(work["datetime"], errors="coerce")
+    work = repair_cached_modes(work)
     normalized_mode = _gw_validate_mode(mode)
     work = _gw_filter_rows(work, mode=normalized_mode, include_elevation=include_elevation)
     work = clip_date_range(work, "datetime", start, end)

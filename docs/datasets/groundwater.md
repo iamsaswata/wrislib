@@ -426,6 +426,8 @@ nagpur_tele = wris.groundwater(
 
 Under default `mode="all"`, 6-hourly telemetric piezometers heavily outweigh quarterly manual wells (in Nagpur during 2023, 11 telemetric wells contributed 98% of readings while 82 manual wells contributed 2%), and `wris.groundwater()` emits a `UserWarning` whenever both modes appear in the result. Filter to a single `mode=` or aggregate per station with `wris.seasonal_summary()` before computing district or basin averages.
 
+Each row's `mode` is classified from `datatype_code` (`HG*` and `MSL` as `"Manual"`, `GG*` and `MS4` as `"Telemetric"`, falling back to the portal acquisition label when the code is unrecognized) so district, station, and cached reads agree. Where a well carries both manual (`HGZ`) and telemetric (`GGZ`) observations at the same timestamp, both records are preserved as separate rows.
+
 ## Working with Results
 
 Filter on `qc_flag` first, then summarize, resample, or export observations using the built-in hydrological transforms.
