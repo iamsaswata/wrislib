@@ -90,7 +90,6 @@ RESERVOIR_OPERATIONS_COLUMNS: list[str] = [
     "latitude",
     "longitude",
     "source",
-    "qc_flag",
 ]
 
 RESERVOIR_OPERATIONS_RAW_COLUMNS: list[str] = [
@@ -111,7 +110,6 @@ RESERVOIR_OPERATIONS_RAW_COLUMNS: list[str] = [
     "latitude",
     "longitude",
     "source",
-    "qc_flag",
 ]
 
 FFS_CATALOG_COLUMNS: list[str] = [
@@ -133,7 +131,6 @@ _DEFAULT_FFS_DATA_PATH: Path = (
     Path(__file__).resolve().parent.parent / "data" / "reservoirs_ffs.json"
 )
 _MIN_VALID_TIMESTAMP: pd.Timestamp = pd.Timestamp("1980-01-01")
-_LEVEL_TOLERANCE_M: float = 0.5
 _CURRENT_MONTH_TTL_HOURS: float = 1.0
 _DEFAULT_LOOKBACK_DAYS: int = 6
 _FFS_DEDUP_KEYS: list[str] = ["ffs_station_code", "datetime", "datatype_code"]
@@ -146,13 +143,6 @@ _HYDROLOGY_VALUE_COLUMNS: tuple[str, ...] = (
     "outflow_fol_cumecs",
     "rainfall_mm",
     "storage_mcm",
-)
-_FLOW_COLUMNS: tuple[str, ...] = (
-    "inflow_cumecs",
-    "outflow_cumecs",
-    "outflow_fou_cumecs",
-    "outflow_fol_cumecs",
-    "rainfall_mm",
 )
 _HYDROLOGY_FLOAT_COLUMNS: tuple[str, ...] = (
     "level_m",
@@ -605,52 +595,6 @@ def _parse_datetime_series(
     return parse_timestamps(series)
 
 
-def _raw_qc_flag(value: float, datatype_code: str, station: FfsStationRecord) -> str | None:
-    if not math.isfinite(value):
-        return "MISSING_VALUE"
-    if datatype_code == "STR" and station.str_unreconciled:
-        return "UNRECONCILED_STORAGE"
-    return None
-
-
-def _compute_hydrology_qc_flag(
-    row: dict[str, Any],
-    station: FfsStationRecord,
-) -> str | None:
-    tokens: list[str] = []
-    level_m = _to_float(row.get("level_m"))
-    storage_mcm = _to_float(row.get("storage_mcm"))
-    flow_vals = [_to_float(row.get(col)) for col in _FLOW_COLUMNS]
-
-    if any(math.isfinite(v) and v < 0.0 for v in flow_vals):
-        tokens.append("NEGATIVE_FLOW")
-    if math.isfinite(storage_mcm) and storage_mcm < 0.0:
-        tokens.append("NEGATIVE_STORAGE")
-    has_valid_mwl = station.mwl_m is not None and (
-        station.frl_m is None or station.mwl_m >= station.frl_m
-    )
-    if (
-        has_valid_mwl
-        and station.mwl_m is not None
-        and math.isfinite(level_m)
-        and level_m > station.mwl_m + _LEVEL_TOLERANCE_M
-    ):
-        tokens.append("ABOVE_MWL")
-    elif (
-        not has_valid_mwl
-        and station.frl_m is not None
-        and math.isfinite(level_m)
-        and level_m > station.frl_m + _LEVEL_TOLERANCE_M
-    ):
-        tokens.append("ABOVE_FRL")
-    if station.str_unreconciled and math.isfinite(storage_mcm):
-        tokens.append("UNRECONCILED_STORAGE")
-    all_vals = [level_m, storage_mcm, *flow_vals]
-    if all(not math.isfinite(v) for v in all_vals):
-        tokens.append("MISSING_VALUE")
-    return ",".join(tokens) if tokens else None
-
-
 class FfsReservoirAdapter:
     def empty_raw_frame(self) -> pd.DataFrame:
         columns: dict[str, pd.Series] = {}
@@ -730,7 +674,6 @@ class FfsReservoirAdapter:
                     "latitude": station.latitude,
                     "longitude": station.longitude,
                     "source": "ffs",
-                    "qc_flag": _raw_qc_flag(value, datatype_code, station),
                 }
             )
 
@@ -754,7 +697,6 @@ class FfsReservoirAdapter:
 
         for col in _RAW_FLOAT_COLUMNS:
             df[col] = pd.to_numeric(df[col], errors="coerce").astype("float64")
-        df["qc_flag"] = df["qc_flag"].astype("object")
         df["datetime"] = df["datetime"].astype("datetime64[ns]")
         df = df.sort_values(
             ["ffs_station_code", "datetime", "datatype_code"],
@@ -816,13 +758,6 @@ class FfsReservoirAdapter:
         pivoted["latitude"] = station.latitude
         pivoted["longitude"] = station.longitude
         pivoted["source"] = "ffs"
-
-        value_records = pivoted[list(_HYDROLOGY_VALUE_COLUMNS)].to_dict(orient="records")
-        pivoted["qc_flag"] = pd.Series(
-            [_compute_hydrology_qc_flag(rec, station) for rec in value_records],
-            index=pivoted.index,
-            dtype="object",
-        )
 
         for col in _HYDROLOGY_FLOAT_COLUMNS:
             pivoted[col] = pd.to_numeric(pivoted[col], errors="coerce").astype("float64")

@@ -26,8 +26,6 @@ from wrislib.reservoir.operations import (
     FfsClient,
     FfsReservoirAdapter,
     FfsReservoirRegistry,
-    FfsStationRecord,
-    _compute_hydrology_qc_flag,
     _resolve_operations_bounds,
     fetch_reservoir_operations,
     get_ffs_registry,
@@ -460,8 +458,8 @@ def test_ffs_adapter_parses_real_tehri_and_almatti_fixtures() -> None:
     assert first_row["outflow_fol_cumecs"] == pytest.approx(36.0)
     assert first_row["storage_mcm"] == pytest.approx(958.92)
     assert np.isnan(first_row["rainfall_mm"])
-    assert almatti_hydro["qc_flag"].isna().all()
-    assert almatti_raw["qc_flag"].isna().all()
+    assert "qc_flag" not in almatti_hydro.columns
+    assert "qc_flag" not in almatti_raw.columns
 
     tehri = registry.resolve_station("Tehri")
     tehri_raw = adapter.normalize_raw_records(_FFS_TEHRI_RECORDS, station=tehri)
@@ -477,7 +475,7 @@ def test_ffs_adapter_parses_real_tehri_and_almatti_fixtures() -> None:
     assert tehri_hydro["level_m"].notna().all()
     assert tehri_hydro["inflow_cumecs"].notna().all()
     assert tehri_hydro["storage_mcm"].isna().all()
-    assert tehri_hydro["qc_flag"].isna().all()
+    assert "qc_flag" not in tehri_hydro.columns
 
 
 def test_ffs_adapter_excludes_non_hydrology_codes_and_prefers_validated_value() -> None:
@@ -555,75 +553,6 @@ def test_ffs_adapter_drops_bogus_epoch_timestamps() -> None:
     assert hydro_df["datetime"].iloc[0] == pd.Timestamp("2026-12-05 08:00:00")
 
 
-def test_ffs_adapter_all_qc_flag_tokens() -> None:
-    registry = get_ffs_registry()
-    adapter = FfsReservoirAdapter()
-
-    almatti = registry.resolve_station("Almatti")
-    almatti_records = [
-        _ffs_entry("001-LKDHYD", "2026-12-05T08:00:00", "HHS", 513.5),
-        _ffs_entry("001-LKDHYD", "2026-12-05T08:00:00", "FIN", 50.0),
-        _ffs_entry("001-LKDHYD", "2026-12-05T08:00:00", "STR", 900.0),
-        _ffs_entry("001-LKDHYD", "2026-12-05T09:00:00", "FIN", -12.0),
-        _ffs_entry("001-LKDHYD", "2026-12-05T10:00:00", "STR", -5.5),
-        _ffs_entry("001-LKDHYD", "2026-12-05T11:00:00", "HHS", 520.2),
-        _ffs_entry("001-LKDHYD", "2026-12-05T12:00:00", "HHS", 520.0),
-        _ffs_entry("001-LKDHYD", "2026-12-05T13:00:00", "HHS", None),
-    ]
-    almatti_raw = adapter.normalize_raw_records(almatti_records, station=almatti)
-    almatti_hydro = adapter.pivot_hydrology(almatti_raw, station=almatti)
-    almatti_flags = dict(
-        zip(almatti_hydro["datetime"].dt.strftime("%Y-%m-%d %H:%M"), almatti_hydro["qc_flag"])
-    )
-    assert almatti_flags == {
-        "2026-12-05 08:00": None,
-        "2026-12-05 09:00": "NEGATIVE_FLOW",
-        "2026-12-05 10:00": "NEGATIVE_STORAGE",
-        "2026-12-05 11:00": "ABOVE_MWL",
-        "2026-12-05 12:00": None,
-        "2026-12-05 13:00": "MISSING_VALUE",
-    }
-    raw_missing_row = almatti_raw.loc[
-        almatti_raw["datetime"] == pd.Timestamp("2026-12-05 13:00:00")
-    ].iloc[0]
-    assert raw_missing_row["qc_flag"] == "MISSING_VALUE"
-
-    nagarjuna = registry.get_by_station_code("017-lkdhyd")
-    assert nagarjuna is not None
-    assert nagarjuna.mwl_m is None
-    assert nagarjuna.frl_m == pytest.approx(179.83)
-    ns_records = [
-        _ffs_entry("017-lkdhyd", "2026-12-05T08:00:00", "HHS", 180.5),
-        _ffs_entry("017-lkdhyd", "2026-12-05T09:00:00", "HHS", 180.2),
-    ]
-    ns_hydro = adapter.pivot_hydrology(
-        adapter.normalize_raw_records(ns_records, station=nagarjuna),
-        station=nagarjuna,
-    )
-    assert list(ns_hydro["qc_flag"]) == ["ABOVE_FRL", None]
-
-    tungabhadra = registry.get_by_station_code("010-lkdhyd")
-    assert tungabhadra is not None
-    assert tungabhadra.str_unreconciled is True
-    tb_records = [
-        _ffs_entry("010-lkdhyd", "2026-12-05T08:00:00", "HHS", 495.0),
-        _ffs_entry("010-lkdhyd", "2026-12-05T08:00:00", "STR", 120.0),
-        _ffs_entry("010-lkdhyd", "2026-12-05T09:00:00", "HHS", 495.1),
-    ]
-    tb_raw = adapter.normalize_raw_records(tb_records, station=tungabhadra)
-    raw_str_row = tb_raw.loc[tb_raw["datatype_code"] == "STR"].iloc[0]
-    assert raw_str_row["qc_flag"] == "UNRECONCILED_STORAGE"
-
-    tb_hydro = adapter.pivot_hydrology(tb_raw, station=tungabhadra)
-    tb_flags = dict(
-        zip(tb_hydro["datetime"].dt.strftime("%Y-%m-%d %H:%M"), tb_hydro["qc_flag"])
-    )
-    assert tb_flags == {
-        "2026-12-05 08:00": "UNRECONCILED_STORAGE",
-        "2026-12-05 09:00": None,
-    }
-
-
 def test_reservoir_operations_raw_toggle_reuses_cache_and_sets_attrs(
     tmp_path: Path,
 ) -> None:
@@ -640,6 +569,9 @@ def test_reservoir_operations_raw_toggle_reuses_cache_and_sets_attrs(
         client=client,
     )
     assert list(df_hydro.columns) == RESERVOIR_OPERATIONS_COLUMNS
+    assert len(RESERVOIR_OPERATIONS_COLUMNS) == 20
+    assert "qc_flag" not in RESERVOIR_OPERATIONS_COLUMNS
+    assert "qc_flag" not in df_hydro.columns
     assert len(df_hydro) == 9
     assert len(client.calls) == 1
     assert df_hydro.attrs == {
@@ -663,6 +595,9 @@ def test_reservoir_operations_raw_toggle_reuses_cache_and_sets_attrs(
         client=client,
     )
     assert list(df_raw.columns) == RESERVOIR_OPERATIONS_RAW_COLUMNS
+    assert len(RESERVOIR_OPERATIONS_RAW_COLUMNS) == 17
+    assert "qc_flag" not in RESERVOIR_OPERATIONS_RAW_COLUMNS
+    assert "qc_flag" not in df_raw.columns
     assert len(df_raw) == 27
     assert "HZS" in set(df_raw["datatype_code"])
     assert len(client.calls) == 1
@@ -846,7 +781,7 @@ def test_ffs_stations_frame_sequence_filters_empty_sequence_and_locations_alias(
     )
 
 
-def test_ffs_mwl_lt_frl_sanitized_in_json_and_guarded_in_qc_flag() -> None:
+def test_ffs_mwl_lt_frl_sanitized_in_json() -> None:
     registry = get_ffs_registry()
     sanitized_codes = (
         "43mgd5ptn",
@@ -867,29 +802,8 @@ def test_ffs_mwl_lt_frl_sanitized_in_json_and_guarded_in_qc_flag() -> None:
         if rec.mwl_m is not None and rec.frl_m is not None:
             assert rec.mwl_m >= rec.frl_m
 
-    bad_mwl_station = FfsStationRecord(
-        station_code_raw="TEST-BAD-MWL",
-        station_code="TEST-BAD-MWL",
-        reservoir_id=None,
-        name="Synthetic Bad MWL",
-        ffs_name="Synthetic Bad MWL",
-        state="Jharkhand",
-        district=None,
-        basin="Ganga",
-        river="Barakar",
-        latitude=24.0,
-        longitude=85.0,
-        frl_m=274.39,
-        mwl_m=269.9,
-        str_unreconciled=False,
-        aliases=(),
-    )
-    assert _compute_hydrology_qc_flag({"level_m": 271.5}, bad_mwl_station) is None
-    assert _compute_hydrology_qc_flag({"level_m": 274.8}, bad_mwl_station) is None
-    assert _compute_hydrology_qc_flag({"level_m": 275.0}, bad_mwl_station) == "ABOVE_FRL"
 
-
-def test_ffs_adapter_option_b_outflow_columns_and_negative_flow() -> None:
+def test_ffs_adapter_option_b_outflow_columns() -> None:
     assert "outflow_river_cumecs" not in RESERVOIR_OPERATIONS_COLUMNS
     assert "outflow_canal_cumecs" not in RESERVOIR_OPERATIONS_COLUMNS
     assert FFS_HYDROLOGY_MAP["FOU"] == "outflow_fou_cumecs"
@@ -915,37 +829,34 @@ def test_ffs_adapter_option_b_outflow_columns_and_negative_flow() -> None:
     ]
     raw_df = adapter.normalize_raw_records(records, station=almatti)
     hydro_df = adapter.pivot_hydrology(raw_df, station=almatti)
+    assert "qc_flag" not in raw_df.columns
+    assert "qc_flag" not in hydro_df.columns
     assert len(hydro_df) == 5
 
     r0 = hydro_df.iloc[0]
     assert r0["outflow_cumecs"] == pytest.approx(156.5)
     assert r0["outflow_fou_cumecs"] == pytest.approx(120.5)
     assert r0["outflow_fol_cumecs"] == pytest.approx(36.0)
-    assert r0["qc_flag"] is None
 
     r1 = hydro_df.iloc[1]
     assert r1["outflow_cumecs"] == pytest.approx(80.0)
     assert r1["outflow_fou_cumecs"] == pytest.approx(80.0)
     assert np.isnan(r1["outflow_fol_cumecs"])
-    assert r1["qc_flag"] is None
 
     r2 = hydro_df.iloc[2]
     assert r2["outflow_cumecs"] == pytest.approx(25.0)
     assert np.isnan(r2["outflow_fou_cumecs"])
     assert r2["outflow_fol_cumecs"] == pytest.approx(25.0)
-    assert r2["qc_flag"] is None
 
     r3 = hydro_df.iloc[3]
     assert np.isnan(r3["outflow_cumecs"])
     assert np.isnan(r3["outflow_fou_cumecs"])
     assert np.isnan(r3["outflow_fol_cumecs"])
-    assert r3["qc_flag"] is None
 
     r4 = hydro_df.iloc[4]
     assert r4["outflow_cumecs"] == pytest.approx(40.0)
     assert r4["outflow_fou_cumecs"] == pytest.approx(50.0)
     assert r4["outflow_fol_cumecs"] == pytest.approx(-10.0)
-    assert r4["qc_flag"] == "NEGATIVE_FLOW"
 
 
 def test_ffs_registry_underscore_river_normalization(tmp_path: Path) -> None:

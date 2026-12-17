@@ -303,6 +303,9 @@ def test_adapter_normalizes_resdnlddata_preserves_null_as_nan_and_computes_pct()
 
     df = adapter.normalize_wris_records(records)
     assert list(df.columns) == RESERVOIR_COLUMNS
+    assert len(RESERVOIR_COLUMNS) == 20
+    assert "qc_flag" not in RESERVOIR_COLUMNS
+    assert "qc_flag" not in df.columns
     assert len(df) == 3
 
     row_ok = df.iloc[0]
@@ -314,7 +317,6 @@ def test_adapter_normalizes_resdnlddata_preserves_null_as_nan_and_computes_pct()
     assert row_ok["storage_pct"] == pytest.approx(50.0)
     assert row_ok["source"] == "wris"
     assert row_ok["cadence"] == "daily"
-    assert row_ok["qc_flag"] is None
 
     for idx, expected_date in ((1, "2024-02-19"), (2, "2024-02-20")):
         row_null = df.iloc[idx]
@@ -322,7 +324,6 @@ def test_adapter_normalizes_resdnlddata_preserves_null_as_nan_and_computes_pct()
         assert np.isnan(row_null["level_m"])
         assert np.isnan(row_null["storage_bcm"])
         assert np.isnan(row_null["storage_pct"])
-        assert row_null["qc_flag"] == "MISSING_VALUE"
 
 
 def test_adapter_handles_non_cwc_agencies_apwrims_and_gujarat() -> None:
@@ -361,6 +362,7 @@ def test_adapter_handles_non_cwc_agencies_apwrims_and_gujarat() -> None:
     ]
 
     df = adapter.normalize_wris_records(records, agency="APWRIMS")
+    assert "qc_flag" not in df.columns
     assert len(df) == 2
 
     ap = df.loc[df["agency"] == "APWRIMS"].iloc[0]
@@ -371,7 +373,6 @@ def test_adapter_handles_non_cwc_agencies_apwrims_and_gujarat() -> None:
     assert ap["storage_pct"] == pytest.approx(50.0)
     assert ap["source"] == "wris"
     assert ap["cadence"] == "daily"
-    assert ap["qc_flag"] is None
 
     gj = df.loc[df["agency"] == "Gujarat"].iloc[0]
     assert pd.isna(gj["reservoir_id"])
@@ -379,204 +380,6 @@ def test_adapter_handles_non_cwc_agencies_apwrims_and_gujarat() -> None:
     assert gj["state"] == "Gujarat"
     assert gj["basin"] == "Brahmaputra"
     assert gj["storage_pct"] == pytest.approx(50.0)
-    assert gj["qc_flag"] is None
-
-
-def test_adapter_qc_flags_all_standard_categories() -> None:
-    adapter = ReservoirAdapter()
-    records = [
-        _wris_reservoir_row(
-            reservoir_name="Gobind Sagar-Bhakra Reservoir",
-            date_str="2024-03-01",
-            level=490.0,
-            storage=4.0,
-            state="Himachal Pradesh",
-        ),
-        _wris_reservoir_row(
-            reservoir_name="Gobind Sagar-Bhakra Reservoir",
-            date_str="2024-03-02",
-            level=None,
-            storage=None,
-            state="Himachal Pradesh",
-        ),
-        _wris_reservoir_row(
-            reservoir_name="Gobind Sagar-Bhakra Reservoir",
-            date_str="2024-03-03",
-            level=460.0,
-            storage=-0.12,
-            state="Himachal Pradesh",
-        ),
-        _wris_reservoir_row(
-            reservoir_name="Gobind Sagar-Bhakra Reservoir",
-            date_str="2024-03-04",
-            level=510.0,
-            storage=6.8,
-            state="Himachal Pradesh",
-        ),
-        _wris_reservoir_row(
-            reservoir_name="Gobind Sagar-Bhakra Reservoir",
-            date_str="2024-03-05",
-            level=513.0,
-            storage=6.0,
-            state="Himachal Pradesh",
-        ),
-        _wris_reservoir_row(
-            reservoir_name="Gobind Sagar-Bhakra Reservoir",
-            date_str="2024-03-06",
-            level=443.0,
-            storage=0.1,
-            state="Himachal Pradesh",
-        ),
-    ]
-
-    df = adapter.normalize_wris_records(records)
-    flags_by_date = dict(zip(df["date"].dt.strftime("%Y-%m-%d"), df["qc_flag"]))
-
-    assert flags_by_date == {
-        "2024-03-01": None,
-        "2024-03-02": "MISSING_VALUE",
-        "2024-03-03": "NEGATIVE_STORAGE",
-        "2024-03-04": "EXCEEDS_CAPACITY",
-        "2024-03-05": "EXCEEDS_FRL",
-        "2024-03-06": "BELOW_DSL",
-    }
-
-
-def test_adapter_qc_flag_storage_curve_step_on_bhadra_and_chaskaman() -> None:
-    adapter = ReservoirAdapter()
-    records = [
-        _wris_reservoir_row(
-            reservoir_name="Bhadra Reservoir",
-            date_str="2025-04-30",
-            level=645.0,
-            storage=0.9,
-            state="Karnataka",
-        ),
-        _wris_reservoir_row(
-            reservoir_name="Bhadra Reservoir",
-            date_str="2025-05-01",
-            level=645.0,
-            storage=0.9,
-            state="Karnataka",
-        ),
-        _wris_reservoir_row(
-            reservoir_name="CHASKAMAN",
-            date_str="2025-04-30",
-            level=640.0,
-            storage=0.1,
-            state="Maharashtra",
-        ),
-        _wris_reservoir_row(
-            reservoir_name="CHASKAMAN",
-            date_str="2025-07-10",
-            level=647.0,
-            storage=0.14,
-            state="Maharashtra",
-        ),
-        _wris_reservoir_row(
-            reservoir_name="CHASKAMAN",
-            date_str="2025-07-11",
-            level=620.0,
-            storage=-0.05,
-            state="Maharashtra",
-        ),
-    ]
-
-    df = adapter.normalize_wris_records(records)
-    by_key = {
-        (row["reservoir_name"], row["date"].strftime("%Y-%m-%d")): row["qc_flag"]
-        for _, row in df.iterrows()
-    }
-    assert by_key[("Bhadra", "2025-04-30")] is None
-    assert by_key[("Bhadra", "2025-05-01")] == "STORAGE_CURVE_STEP"
-    assert by_key[("Chaskaman", "2025-04-30")] is None
-    assert by_key[("Chaskaman", "2025-07-10")] == "STORAGE_CURVE_STEP"
-    assert by_key[("Chaskaman", "2025-07-11")] == "NEGATIVE_STORAGE,BELOW_DSL,STORAGE_CURVE_STEP"
-
-    sample_raw = _SAMPLE_BULLETIN_DF.copy()
-    sample_norm = adapter.normalize_bulletin_frame(sample_raw)
-    bhadra_flags = sample_norm.loc[sample_norm["reservoir_id"] == "D04426", "qc_flag"]
-    chaskaman_flags = sample_norm.loc[sample_norm["reservoir_id"] == "D02987", "qc_flag"]
-    tehri_flags = sample_norm.loc[sample_norm["reservoir_id"] == "D00742", "qc_flag"]
-
-    assert not bhadra_flags.empty
-    assert bhadra_flags.str.contains("STORAGE_CURVE_STEP").all()
-    assert not chaskaman_flags.empty
-    assert chaskaman_flags.str.contains("STORAGE_CURVE_STEP").all()
-    assert tehri_flags.isna().all()
-
-
-def test_adapter_qc_flag_implausible_level_for_dsl_none_dams() -> None:
-    adapter = ReservoirAdapter()
-    records = [
-        _wris_reservoir_row(
-            reservoir_name="Rihand",
-            date_str="2024-03-01",
-            level=250.0,
-            storage=2.0,
-            state="Uttar Pradesh",
-        ),
-        _wris_reservoir_row(
-            reservoir_name="Rihand",
-            date_str="2024-03-02",
-            level=76.0,
-            storage=2.0,
-            state="Uttar Pradesh",
-        ),
-        _wris_reservoir_row(
-            reservoir_name="Rihand",
-            date_str="2024-03-03",
-            level=0.0,
-            storage=0.1,
-            state="Uttar Pradesh",
-        ),
-        _wris_reservoir_row(
-            reservoir_name="Idukki",
-            date_str="2024-03-04",
-            level=103.2,
-            storage=0.5,
-            state="Kerala",
-        ),
-        _wris_reservoir_row(
-            reservoir_name="Balimela",
-            date_str="2024-03-05",
-            level=440.0,
-            storage=1.2,
-            state="Odisha",
-        ),
-        _wris_reservoir_row(
-            reservoir_name="Coastal Tank",
-            date_str="2024-03-06",
-            level=15.0,
-            storage=0.05,
-            agency="APWRIMS",
-            state="Andhra Pradesh",
-            frl=35.0,
-            live_cap=0.1,
-        ),
-        _wris_reservoir_row(
-            reservoir_name="Coastal Tank",
-            date_str="2024-03-07",
-            level=0.0,
-            storage=0.01,
-            agency="APWRIMS",
-            state="Andhra Pradesh",
-            frl=35.0,
-            live_cap=0.1,
-        ),
-    ]
-
-    df = adapter.normalize_wris_records(records)
-    flags_by_date = dict(zip(df["date"].dt.strftime("%Y-%m-%d"), df["qc_flag"]))
-    assert flags_by_date == {
-        "2024-03-01": None,
-        "2024-03-02": "IMPLAUSIBLE_LEVEL",
-        "2024-03-03": "IMPLAUSIBLE_LEVEL",
-        "2024-03-04": "IMPLAUSIBLE_LEVEL",
-        "2024-03-05": None,
-        "2024-03-06": None,
-        "2024-03-07": "IMPLAUSIBLE_LEVEL",
-    }
 
 
 def test_bulletin_store_reads_local_path_and_file_uri(tmp_path: Path) -> None:
@@ -829,6 +632,7 @@ def test_reservoir_latest_snapshot_offline_and_filters() -> None:
     assert len(client.raw_calls) == 0
     assert len(snap) == 178
     assert list(snap.columns) == RESERVOIR_COLUMNS
+    assert "qc_flag" not in snap.columns
     assert snap["date"].nunique() == 1
     assert snap["date"].iloc[0] == pd.Timestamp("2026-12-03")
     assert list(snap["source"].unique()) == ["rsms_bulletin"]

@@ -35,7 +35,6 @@ RESERVOIR_COLUMNS: list[str] = [
     "source",
     "cadence",
     "raw_name",
-    "qc_flag",
 ]
 
 _FLOAT_COLUMNS: tuple[str, ...] = (
@@ -74,11 +73,6 @@ _TEXT_SENTINELS: frozenset[str] = frozenset(
 
 _TRAILING_BASIN_RE = re.compile(r"\s+basin$", re.IGNORECASE)
 _DOT_DATE_RE = re.compile(r"^\d{2}\.\d{2}\.\d{4}$")
-_STORAGE_CURVE_STEP_START = pd.Timestamp("2025-05-01")
-_CAPACITY_TOLERANCE_FACTOR: float = 1.05
-_LEVEL_TOLERANCE_M: float = 0.5
-_LEVEL_FLOOR_RATIO: float = 0.5
-_MIN_FRL_FOR_FLOOR_M: float = 50.0
 
 
 def _clean_text(value: Any) -> str | None:
@@ -193,97 +187,6 @@ def _compute_storage_pct(
     return computed
 
 
-def _compute_qc_flags(
-    df: pd.DataFrame,
-    dsl_m: pd.Series,
-    storage_curve_step: pd.Series,
-) -> pd.Series:
-    level = df["level_m"]
-    storage = df["storage_bcm"]
-    live_cap = df["live_cap_bcm"]
-    frl = df["frl_m"]
-    dates = df["date"]
-    sources = df["source"].fillna("").astype(str).str.strip().str.lower()
-
-    missing_mask = level.isna() & storage.isna()
-    negative_storage_mask = storage.notna() & (storage < 0.0)
-    exceeds_cap_mask = (
-        storage.notna()
-        & live_cap.notna()
-        & (live_cap > 0.0)
-        & (storage > (live_cap * _CAPACITY_TOLERANCE_FACTOR))
-    )
-    exceeds_frl_mask = (
-        level.notna()
-        & frl.notna()
-        & (frl > 0.0)
-        & (level > (frl + _LEVEL_TOLERANCE_M))
-    )
-    has_valid_dsl = (
-        dsl_m.notna()
-        & (dsl_m > 0.0)
-        & (frl.isna() | (dsl_m < frl))
-    )
-    below_dsl_mask = (
-        level.notna()
-        & has_valid_dsl
-        & (level < (dsl_m - _LEVEL_TOLERANCE_M))
-    )
-    implausible_level_mask = (
-        level.notna()
-        & frl.notna()
-        & (frl > 0.0)
-        & (~has_valid_dsl)
-        & (
-            (level <= 0.0)
-            | ((frl >= _MIN_FRL_FOR_FLOOR_M) & (level < (frl * _LEVEL_FLOOR_RATIO)))
-        )
-    )
-    step_mask = (
-        storage_curve_step.fillna(False).astype("bool")
-        & dates.notna()
-        & (dates >= _STORAGE_CURVE_STEP_START)
-        & sources.isin({"rsms_bulletin", "cwc_bulletin", "wris"})
-    )
-
-    flags: list[str | None] = []
-    for (
-        is_missing,
-        is_neg,
-        is_exc_cap,
-        is_exc_frl,
-        is_below_dsl,
-        is_implausible,
-        is_step,
-    ) in zip(
-        missing_mask,
-        negative_storage_mask,
-        exceeds_cap_mask,
-        exceeds_frl_mask,
-        below_dsl_mask,
-        implausible_level_mask,
-        step_mask,
-    ):
-        row_flags: list[str] = []
-        if is_missing:
-            row_flags.append("MISSING_VALUE")
-        if is_neg:
-            row_flags.append("NEGATIVE_STORAGE")
-        if is_exc_cap:
-            row_flags.append("EXCEEDS_CAPACITY")
-        if is_exc_frl:
-            row_flags.append("EXCEEDS_FRL")
-        if is_below_dsl:
-            row_flags.append("BELOW_DSL")
-        if is_implausible:
-            row_flags.append("IMPLAUSIBLE_LEVEL")
-        if is_step:
-            row_flags.append("STORAGE_CURVE_STEP")
-        flags.append(",".join(row_flags) if row_flags else None)
-
-    return pd.Series(flags, index=df.index, dtype="object")
-
-
 def _lookup_registry_for_wris(
     registry: ReservoirRegistry,
     raw_name: str | None,
@@ -344,8 +247,6 @@ class ReservoirAdapter:
         self,
         df: pd.DataFrame,
         *,
-        dsl_m: pd.Series,
-        storage_curve_step: pd.Series,
         start: pd.Timestamp | None,
         end: pd.Timestamp | None,
     ) -> pd.DataFrame:
@@ -357,9 +258,6 @@ class ReservoirAdapter:
         for col in _FLOAT_COLUMNS:
             df[col] = pd.to_numeric(df[col], errors="coerce").astype("float64")
 
-        df["_dsl_m"] = pd.to_numeric(dsl_m, errors="coerce").astype("float64")
-        df["_storage_curve_step"] = storage_curve_step.fillna(False).astype("bool")
-
         df = clip_date_range(df, "date", start, end)
         if df.empty:
             return self.empty_frame()
@@ -367,12 +265,6 @@ class ReservoirAdapter:
         df = df.drop_duplicates(subset=_DEDUP_KEYS, keep="last")
         df = df.sort_values(_SORT_KEYS, kind="mergesort", na_position="last").reset_index(
             drop=True
-        )
-
-        df["qc_flag"] = _compute_qc_flags(
-            df,
-            dsl_m=df["_dsl_m"],
-            storage_curve_step=df["_storage_curve_step"],
         )
         return df[RESERVOIR_COLUMNS]
 
@@ -392,8 +284,6 @@ class ReservoirAdapter:
         default_agency = agency.strip() if isinstance(agency, str) and agency.strip() else "CWC"
 
         normalized_rows: list[dict[str, Any]] = []
-        dsl_values: list[float] = []
-        curve_step_values: list[bool] = []
 
         for raw in records:
             raw_name = _clean_text(
@@ -457,8 +347,6 @@ class ReservoirAdapter:
                 live_cap_bcm = (
                     rec.live_cap_bcm if rec.live_cap_bcm is not None else upstream_live_cap
                 )
-                dsl_val = rec.dsl_m if rec.dsl_m is not None else float("nan")
-                is_step = rec.storage_curve_step
             else:
                 reservoir_id = _clean_text(_first_present(raw, ("reservoir_id",)))
                 reservoir_name = raw_name
@@ -470,8 +358,6 @@ class ReservoirAdapter:
                 longitude = upstream_lon
                 frl_m = upstream_frl
                 live_cap_bcm = upstream_live_cap
-                dsl_val = float("nan")
-                is_step = False
 
             normalized_rows.append(
                 {
@@ -495,11 +381,8 @@ class ReservoirAdapter:
                     "source": "wris",
                     "cadence": "daily",
                     "raw_name": raw_name,
-                    "qc_flag": None,
                 }
             )
-            dsl_values.append(dsl_val)
-            curve_step_values.append(is_step)
 
         df = pd.DataFrame(normalized_rows, columns=RESERVOIR_COLUMNS)
         df["storage_bcm"] = pd.to_numeric(df["storage_bcm"], errors="coerce").astype("float64")
@@ -508,8 +391,6 @@ class ReservoirAdapter:
 
         return self._finalize_frame(
             df,
-            dsl_m=pd.Series(dsl_values, index=df.index, dtype="float64"),
-            storage_curve_step=pd.Series(curve_step_values, index=df.index, dtype="bool"),
             start=start,
             end=end,
         )
@@ -554,8 +435,6 @@ class ReservoirAdapter:
         col_cadence = _pick_column(work, ("cadence",))
 
         rows: list[dict[str, Any]] = []
-        dsl_values: list[float] = []
-        curve_step_values: list[bool] = []
 
         for idx in range(len(work)):
             rid = _clean_text(col_reservoir_id.iat[idx])
@@ -596,11 +475,6 @@ class ReservoirAdapter:
                     frl = rec.frl_m
                 if rec.live_cap_bcm is not None:
                     live_cap = rec.live_cap_bcm
-                dsl_val = rec.dsl_m if rec.dsl_m is not None else float("nan")
-                is_step = rec.storage_curve_step
-            else:
-                dsl_val = float("nan")
-                is_step = False
 
             rows.append(
                 {
@@ -624,11 +498,8 @@ class ReservoirAdapter:
                     "source": source_val,
                     "cadence": cadence_val,
                     "raw_name": raw_name,
-                    "qc_flag": None,
                 }
             )
-            dsl_values.append(dsl_val)
-            curve_step_values.append(is_step)
 
         out = pd.DataFrame(rows, columns=RESERVOIR_COLUMNS)
         out["storage_bcm"] = pd.to_numeric(out["storage_bcm"], errors="coerce").astype("float64")
@@ -641,8 +512,6 @@ class ReservoirAdapter:
 
         return self._finalize_frame(
             out,
-            dsl_m=pd.Series(dsl_values, index=out.index, dtype="float64"),
-            storage_curve_step=pd.Series(curve_step_values, index=out.index, dtype="bool"),
             start=start,
             end=end,
         )

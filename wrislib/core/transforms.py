@@ -793,15 +793,12 @@ def stations_from_dataframe(
             f"Missing required station identifier column; expected one of: {expected}"
         )
 
-    has_qc_flag = "qc_flag" in df.columns
     cols = [col for col in _STATION_METADATA_COLUMNS if col in df.columns]
     if df.empty:
         empty = df[cols].copy()
         empty["n_obs"] = pd.Series(dtype="int64")
         empty["first_date"] = pd.Series(dtype="datetime64[ns]")
         empty["last_date"] = pd.Series(dtype="datetime64[ns]")
-        if has_qc_flag:
-            empty["n_flagged"] = pd.Series(dtype="int64")
         if near is not None or bbox is not None or geometry is not None:
             return filter_spatial(empty, near=near, bbox=bbox, geometry=geometry)
         return empty
@@ -835,31 +832,16 @@ def stations_from_dataframe(
     else:
         stats_input["_ts"] = pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns]")
 
-    if has_qc_flag:
-        qc = df["qc_flag"]
-        flagged = qc.notna() & (qc.astype(str).str.strip() != "")
-        stats_input["_flagged"] = flagged.astype("int64")
-        stats = (
-            stats_input.groupby(subset, dropna=False, sort=False)
-            .agg(
-                n_obs=("_flagged", "size"),
-                first_date=("_ts", "min"),
-                last_date=("_ts", "max"),
-                n_flagged=("_flagged", "sum"),
-            )
-            .reset_index()
+    stats_input["_one"] = 1
+    stats = (
+        stats_input.groupby(subset, dropna=False, sort=False)
+        .agg(
+            n_obs=("_one", "size"),
+            first_date=("_ts", "min"),
+            last_date=("_ts", "max"),
         )
-    else:
-        stats_input["_one"] = 1
-        stats = (
-            stats_input.groupby(subset, dropna=False, sort=False)
-            .agg(
-                n_obs=("_one", "size"),
-                first_date=("_ts", "min"),
-                last_date=("_ts", "max"),
-            )
-            .reset_index()
-        )
+        .reset_index()
+    )
 
     unique_df = unique_df.copy()
     for key_col in subset:
@@ -877,8 +859,6 @@ def stations_from_dataframe(
     unique_df["n_obs"] = unique_df["n_obs"].astype("int64")
     unique_df["first_date"] = parse_timestamps(unique_df["first_date"])
     unique_df["last_date"] = parse_timestamps(unique_df["last_date"])
-    if has_qc_flag:
-        unique_df["n_flagged"] = unique_df["n_flagged"].astype("int64")
 
     unique_df = unique_df.sort_values(
         id_col,

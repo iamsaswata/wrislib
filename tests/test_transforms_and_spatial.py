@@ -787,21 +787,18 @@ def test_stations_from_dataframe_universal_completeness_stats() -> None:
                 "agency": "CGWB",
                 "datetime": pd.Timestamp("2024-01-01 00:00:00"),
                 "depth_m": 5.0,
-                "qc_flag": None,
             },
             {
                 "station_code": "ST1",
                 "agency": "CGWB",
                 "datetime": pd.Timestamp("2024-01-10 00:00:00"),
                 "depth_m": 40.0,
-                "qc_flag": "EXCEEDS_WELL_DEPTH",
             },
             {
                 "station_code": "ST2",
                 "agency": "CGWB",
                 "datetime": pd.Timestamp("2024-02-01 00:00:00"),
                 "depth_m": 6.0,
-                "qc_flag": None,
             },
         ]
     )
@@ -809,13 +806,11 @@ def test_stations_from_dataframe_universal_completeness_stats() -> None:
     assert str(gw_st["n_obs"].dtype) == "int64"
     assert str(gw_st["first_date"].dtype) == "datetime64[ns]"
     assert str(gw_st["last_date"].dtype) == "datetime64[ns]"
-    assert str(gw_st["n_flagged"].dtype) == "int64"
+    assert "n_flagged" not in gw_st.columns
     assert gw_st.loc["ST1", "n_obs"] == 2
     assert gw_st.loc["ST1", "first_date"] == pd.Timestamp("2024-01-01 00:00:00")
     assert gw_st.loc["ST1", "last_date"] == pd.Timestamp("2024-01-10 00:00:00")
-    assert gw_st.loc["ST1", "n_flagged"] == 1
     assert gw_st.loc["ST2", "n_obs"] == 1
-    assert gw_st.loc["ST2", "n_flagged"] == 0
 
     res_df = pd.DataFrame(
         [
@@ -829,20 +824,16 @@ def test_stations_from_dataframe_universal_completeness_stats() -> None:
     assert res_st.loc[0, "last_date"] == pd.Timestamp("2024-07-15")
     assert "n_flagged" not in res_st.columns
 
-    res_flagged_df = res_df.assign(qc_flag=[None, "EXCEEDS_FRL"])
-    res_flagged_st = wrislib.stations.from_dataframe(res_flagged_df)
-    assert res_flagged_st.loc[0, "n_flagged"] == 1
-
     empty_st = wrislib.stations.from_dataframe(gw_df.iloc[0:0])
     assert empty_st.empty
-    assert {"n_obs", "first_date", "last_date", "n_flagged"}.issubset(empty_st.columns)
+    assert {"n_obs", "first_date", "last_date"}.issubset(empty_st.columns)
+    assert "n_flagged" not in empty_st.columns
     assert str(empty_st["n_obs"].dtype) == "int64"
     assert str(empty_st["first_date"].dtype) == "datetime64[ns]"
     assert str(empty_st["last_date"].dtype) == "datetime64[ns]"
-    assert str(empty_st["n_flagged"].dtype) == "int64"
 
-    empty_no_qc = wrislib.stations.from_dataframe(res_df.iloc[0:0])
-    assert "n_flagged" not in empty_no_qc.columns
+    empty_res = wrislib.stations.from_dataframe(res_df.iloc[0:0])
+    assert "n_flagged" not in empty_res.columns
 
 
 def test_to_wide_index_safety_groundwater_duplicate_custom_and_invalid_dates() -> None:
