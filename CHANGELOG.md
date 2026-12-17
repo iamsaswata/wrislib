@@ -4,6 +4,8 @@ All notable changes to `wrislib` are documented in this file.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-17
+
 ### Breaking Changes
 - **Removed `wris.fetch()`:** Use the dataset-specific functions `wris.groundwater()`, `wris.reservoir()`, or `wris.reservoir_operations()` directly.
 - **Removed Quality Flag Columns Across All Datasets:** Removed `qc_flag` and `n_flagged` uniformly from `wris.groundwater()` (14 base columns), `wris.reservoir()` (20 base columns), `wris.reservoir_operations()` (20 default / 17 raw base columns), and `wris.stations.from_dataframe()`, and removed `str_unreconciled` from `wris.reservoirs(operations=True)` (11 columns).
