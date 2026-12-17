@@ -1,15 +1,18 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 _UNSET: Any = object()
+_VERSION_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*$")
 DEFAULT_DATA_RELEASE_BASE_URL: str = (
     "https://github.com/iamsaswata/wrislib/releases/download/data-latest"
 )
+DEFAULT_BOUNDARY_VERSION: str = "2026"
 
 
 def _default_cache_dir() -> Path:
@@ -31,6 +34,8 @@ class WrisConfig:
     cache_dir: Path | None = None
     bulletin_url: str | None = None
     catalog_url: str | None = None
+    boundary_version: str = DEFAULT_BOUNDARY_VERSION
+    boundary_url: str | None = None
     timeout: float = 45.0
     verify_ssl: bool | str | Path = True
     rate_limit: float = 10.0
@@ -40,10 +45,44 @@ class WrisConfig:
 
 
 _CONFIG: WrisConfig = WrisConfig()
+_BOUNDARY_VERSION_CONFIGURED: bool = False
 
 
 def get_config() -> WrisConfig:
     return _CONFIG
+
+
+def validate_boundary_version(version: Any) -> str:
+    if not isinstance(version, str):
+        raise ValueError(
+            f"Invalid boundary version {version!r}. Expected a non-empty string."
+        )
+    cleaned = version.strip()
+    if not cleaned or not _VERSION_RE.fullmatch(cleaned):
+        raise ValueError(
+            f"Invalid boundary version {version!r}. "
+            "Use alphanumeric, hyphen, or underscore characters."
+        )
+    return cleaned
+
+
+def _clean_optional_str(value: Any) -> str | None:
+    if value is None:
+        return None
+    cleaned = str(value).strip()
+    return cleaned or None
+
+
+def _resolve_optional_str(
+    override: Any,
+    configured: str | None,
+    env_var: str,
+) -> str | None:
+    if override is not None:
+        return _clean_optional_str(override)
+    if configured is not None:
+        return configured
+    return _clean_optional_str(os.environ.get(env_var))
 
 
 def _tls_setting(value: Any) -> bool | str:
@@ -61,6 +100,8 @@ def configure(
     cache_dir: Any = _UNSET,
     bulletin_url: Any = _UNSET,
     catalog_url: Any = _UNSET,
+    boundary_version: Any = _UNSET,
+    boundary_url: Any = _UNSET,
     timeout: Any = _UNSET,
     verify_ssl: Any = _UNSET,
     rate_limit: Any = _UNSET,
@@ -71,25 +112,23 @@ def configure(
     if base_url is not _UNSET:
         _CONFIG.base_url = str(base_url).rstrip("/")
     if proxy is not _UNSET:
-        if proxy is None:
-            _CONFIG.proxy = None
-        else:
-            cleaned = str(proxy).strip()
-            _CONFIG.proxy = cleaned or None
+        _CONFIG.proxy = _clean_optional_str(proxy)
     if cache_dir is not _UNSET:
         _CONFIG.cache_dir = None if cache_dir is None else Path(cache_dir).expanduser()
     if bulletin_url is not _UNSET:
-        if bulletin_url is None:
-            _CONFIG.bulletin_url = None
-        else:
-            cleaned = str(bulletin_url).strip()
-            _CONFIG.bulletin_url = cleaned or None
+        _CONFIG.bulletin_url = _clean_optional_str(bulletin_url)
     if catalog_url is not _UNSET:
-        if catalog_url is None:
-            _CONFIG.catalog_url = None
+        _CONFIG.catalog_url = _clean_optional_str(catalog_url)
+    if boundary_version is not _UNSET:
+        global _BOUNDARY_VERSION_CONFIGURED
+        if boundary_version is None:
+            _CONFIG.boundary_version = DEFAULT_BOUNDARY_VERSION
+            _BOUNDARY_VERSION_CONFIGURED = False
         else:
-            cleaned = str(catalog_url).strip()
-            _CONFIG.catalog_url = cleaned or None
+            _CONFIG.boundary_version = validate_boundary_version(boundary_version)
+            _BOUNDARY_VERSION_CONFIGURED = True
+    if boundary_url is not _UNSET:
+        _CONFIG.boundary_url = _clean_optional_str(boundary_url)
     if timeout is not _UNSET:
         timeout_val = float(timeout)
         if timeout_val <= 0:
@@ -118,22 +157,14 @@ def configure(
 
 
 def reset_config() -> WrisConfig:
-    global _CONFIG
+    global _CONFIG, _BOUNDARY_VERSION_CONFIGURED
     _CONFIG = WrisConfig()
+    _BOUNDARY_VERSION_CONFIGURED = False
     return _CONFIG
 
 
 def resolve_proxy(override: str | None = None) -> str | None:
-    if override is not None:
-        cleaned = override.strip()
-        return cleaned or None
-    if _CONFIG.proxy is not None:
-        return _CONFIG.proxy
-    env_proxy = os.environ.get("WRIS_PROXY")
-    if env_proxy is not None:
-        cleaned = env_proxy.strip()
-        return cleaned or None
-    return None
+    return _resolve_optional_str(override, _CONFIG.proxy, "WRIS_PROXY")
 
 
 def resolve_cache_dir(override: str | Path | None = None) -> Path:
@@ -148,26 +179,28 @@ def resolve_cache_dir(override: str | Path | None = None) -> Path:
 
 
 def resolve_bulletin_url(override: str | Path | None = None) -> str | None:
-    if override is not None:
-        cleaned = str(override).strip()
-        return cleaned or None
-    if _CONFIG.bulletin_url is not None:
-        return _CONFIG.bulletin_url
-    env_val = os.environ.get("WRIS_BULLETIN_URL")
-    if env_val is not None:
-        cleaned = env_val.strip()
-        return cleaned or None
-    return None
+    return _resolve_optional_str(override, _CONFIG.bulletin_url, "WRIS_BULLETIN_URL")
 
 
 def resolve_catalog_url(override: str | Path | None = None) -> str | None:
+    return _resolve_optional_str(override, _CONFIG.catalog_url, "WRIS_CATALOG_URL")
+
+
+def resolve_boundary_version(override: str | None = None) -> str:
     if override is not None:
-        cleaned = str(override).strip()
-        return cleaned or None
-    if _CONFIG.catalog_url is not None:
-        return _CONFIG.catalog_url
-    env_val = os.environ.get("WRIS_CATALOG_URL")
+        return validate_boundary_version(override)
+    if _BOUNDARY_VERSION_CONFIGURED or _CONFIG.boundary_version != DEFAULT_BOUNDARY_VERSION:
+        return validate_boundary_version(_CONFIG.boundary_version)
+    env_val = _clean_optional_str(os.environ.get("WRIS_BOUNDARY_VERSION"))
     if env_val is not None:
-        cleaned = env_val.strip()
-        return cleaned or None
-    return None
+        return validate_boundary_version(env_val)
+    return validate_boundary_version(_CONFIG.boundary_version)
+
+
+def resolve_boundary_url(override: str | Path | None = None) -> str:
+    resolved = _resolve_optional_str(
+        override,
+        _CONFIG.boundary_url,
+        "WRIS_BOUNDARY_URL",
+    )
+    return resolved if resolved is not None else DEFAULT_DATA_RELEASE_BASE_URL

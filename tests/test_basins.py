@@ -166,11 +166,6 @@ def test_basin_registry_locations_frame() -> None:
 
 
 def test_api_locations_basins_and_sub_basins() -> None:
-    with pytest.raises(DataNotAvailableError, match="Stage 2"):
-        wrislib.locations("groundwater", "basin")
-    with pytest.raises(DataNotAvailableError, match="Stage 2"):
-        wrislib.locations("groundwater", "sub_basin", basin="Cauvery")
-
     res_subs_all = wrislib.locations("reservoir", "sub_basin")
     assert list(res_subs_all.columns) == ["basin", "sub_basin", "reservoir_count"]
     assert not res_subs_all.empty

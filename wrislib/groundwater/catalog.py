@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import functools
 import json
-import threading
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -17,7 +16,7 @@ from ..core.spatial import (
     validate_geometry,
     validate_near,
 )
-from ..core.store import RemoteParquetStore, resolve_local_path, validate_cache_flags
+from ..core.store import FileMemoCache, RemoteParquetStore
 from ..exceptions import DataNotAvailableError
 from .adapter import validate_mode
 
@@ -47,29 +46,44 @@ _META_VERSION: int = 1
 _LOOKUP_EXCEPTIONS_PATH: Path = (
     Path(__file__).resolve().parent.parent / "data" / "gw_lookup_exceptions.json"
 )
-_CATALOG_MEMO_MAXSIZE: int = 8
-_CATALOG_MEMO_LOCK = threading.Lock()
-_CATALOG_MEMO: dict[tuple[str, int, int], pd.DataFrame] = {}
+_CATALOG_MEMO = FileMemoCache(maxsize=8)
 
 
-def _memo_key(path: Path) -> tuple[str, int, int]:
-    st = path.stat()
-    return (str(path), st.st_mtime_ns, st.st_size)
-
-
-def _memo_get(key: tuple[str, int, int]) -> pd.DataFrame | None:
-    with _CATALOG_MEMO_LOCK:
-        return _CATALOG_MEMO.get(key)
-
-
-def _memo_set(key: tuple[str, int, int], frame: pd.DataFrame) -> None:
-    with _CATALOG_MEMO_LOCK:
-        if key in _CATALOG_MEMO:
-            del _CATALOG_MEMO[key]
-        elif len(_CATALOG_MEMO) >= _CATALOG_MEMO_MAXSIZE:
-            oldest_key = next(iter(_CATALOG_MEMO))
-            del _CATALOG_MEMO[oldest_key]
-        _CATALOG_MEMO[key] = frame
+def attach_boundary_columns(
+    df: pd.DataFrame,
+    boundary_df: pd.DataFrame | None,
+    boundary_cols: list[str],
+) -> pd.DataFrame:
+    if not boundary_cols:
+        return df
+    columns = list(df.columns)
+    insert_at = columns.index("agency") + 1 if "agency" in columns else 1
+    out_cols = [
+        *columns[:insert_at],
+        *boundary_cols,
+        *[col for col in columns[insert_at:] if col not in boundary_cols],
+    ]
+    if df.empty:
+        out = df.copy()
+        for col in boundary_cols:
+            out[col] = pd.Series(dtype="object")
+        return out[out_cols]
+    work = df.copy()
+    if boundary_df is None or boundary_df.empty:
+        for col in boundary_cols:
+            work[col] = pd.Series([None] * len(work), index=work.index, dtype="object")
+        return work[out_cols]
+    lookup = (
+        boundary_df[["station_code", *boundary_cols]]
+        .drop_duplicates(subset=["station_code"], keep="first")
+        .set_index("station_code")
+    )
+    codes = work["station_code"].fillna("").astype(str).str.strip()
+    for col in boundary_cols:
+        mapped = codes.map(lookup[col])
+        na_mask = mapped.isna()
+        work[col] = mapped.astype(str).astype("object").where(~na_mask, None)
+    return work[out_cols].reset_index(drop=True)
 
 
 def _read_lookup_exceptions(path: Path) -> dict[str, str]:
@@ -147,7 +161,7 @@ def _normalize_catalog_frame(df: pd.DataFrame | None) -> pd.DataFrame:
         else:
             series = work[col]
             na_mask = series.isna()
-            work[col] = series.astype(str).astype("object").where(~na_mask, None)
+            work[col] = series.astype(str).str.strip().astype("object").where(~na_mask, None)
     return work[CATALOG_COLUMNS].reset_index(drop=True)
 
 
@@ -170,6 +184,7 @@ class GroundwaterCatalog(RemoteParquetStore):
             cache_dir=cache_dir,
             ttl_hours=ttl_hours,
             timeout=timeout,
+            memo=_CATALOG_MEMO,
         )
         self._catalog_url_override: str | Path | None = catalog_url
 
@@ -201,24 +216,6 @@ class GroundwaterCatalog(RemoteParquetStore):
                 f"Invalid groundwater catalog from {url!r}: no row with station_code."
             )
 
-    def _read_local_memoized(
-        self,
-        path: Path,
-        *,
-        use_memo: bool,
-        update_memo: bool,
-    ) -> pd.DataFrame:
-        resolved = path.resolve()
-        key = _memo_key(resolved)
-        if use_memo:
-            cached_frame = _memo_get(key)
-            if cached_frame is not None:
-                return cached_frame
-        frame = self._normalize_frame(pd.read_parquet(resolved))
-        if update_memo:
-            _memo_set(key, frame)
-        return frame
-
     def _load_frame(
         self,
         *,
@@ -228,45 +225,13 @@ class GroundwaterCatalog(RemoteParquetStore):
         proxies: dict[str, str] | None = None,
         session: Any | None = None,
     ) -> pd.DataFrame:
-        validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
-        url = self._resolve_url()
-        local_path = resolve_local_path(url)
-        if local_path is not None:
-            if not local_path.is_file():
-                raise DataNotAvailableError(
-                    f"Local {self._resource_label} parquet not found: {local_path}"
-                )
-            return self._read_local_memoized(
-                local_path,
-                use_memo=cache and not refresh,
-                update_memo=cache,
-            )
-
-        cached = self.parquet_path
-        if offline:
-            if cached.is_file():
-                source = (self._load_meta() or {}).get("url")
-                if isinstance(source, str) and source.strip() and source != url:
-                    raise DataNotAvailableError(
-                        f"The saved {self._resource_label} came from a different source. "
-                        f"Use the original {self._source_noun} URL or download the selected "
-                        f"{self._source_noun} online first."
-                    )
-                return self._read_local_memoized(cached, use_memo=True, update_memo=True)
-            raise DataNotAvailableError(
-                f"No cached {self._resource_label} parquet available at {cached} while offline=True."
-            )
-
-        if not cache:
-            return self._download(url, write_cache=False, proxies=proxies, session=session)
-
-        if not refresh and self._is_cache_fresh(url):
-            return self._read_local_memoized(cached, use_memo=True, update_memo=True)
-
-        frame = self._download(url, write_cache=True, proxies=proxies, session=session)
-        if cached.is_file():
-            _memo_set(_memo_key(cached.resolve()), frame)
-        return frame
+        return super().load(
+            cache=cache,
+            offline=offline,
+            refresh=refresh,
+            proxies=proxies,
+            session=session,
+        )
 
     def load(
         self,
@@ -305,6 +270,8 @@ class GroundwaterCatalog(RemoteParquetStore):
         validated_near = validate_near(near) if near is not None else None
         validated_bbox = validate_bbox(bbox) if bbox is not None else None
         validated_geom = validate_geometry(geometry) if geometry is not None else None
+        if search is not None and not isinstance(search, str):
+            raise TypeError(f"Unsupported search type: {type(search).__name__}")
 
         target_codes = extract_station_codes(station)
         agency_items = normalize_str_or_iterable(agency, "agency")
@@ -334,35 +301,22 @@ class GroundwaterCatalog(RemoteParquetStore):
         mask = pd.Series(True, index=work.index, dtype="bool")
 
         if target_codes is not None:
-            code_norm = work["station_code"].fillna("").astype(str).str.strip()
-            mask &= code_norm.isin(set(target_codes))
+            mask &= work["station_code"].isin(set(target_codes))
 
         if target_agencies is not None:
-            ag_norm = work["agency"].fillna("").astype(str).str.strip().str.lower()
-            mask &= ag_norm.isin(target_agencies)
+            mask &= work["agency"].str.lower().isin(target_agencies)
 
         if target_mode is not None:
-            mode_norm = work["mode"].fillna("").astype(str).str.strip().str.lower()
-            mask &= mode_norm == target_mode
+            mask &= work["mode"].str.lower().eq(target_mode)
 
         if search is not None:
-            if not isinstance(search, str):
-                raise TypeError(f"Unsupported search type: {type(search).__name__}")
             needle = search.strip().lower()
             if needle:
-                name_match = (
-                    work["station_name"]
-                    .fillna("")
-                    .astype(str)
-                    .str.lower()
-                    .str.contains(needle, regex=False)
+                name_match = work["station_name"].str.lower().str.contains(
+                    needle, regex=False, na=False
                 )
-                code_match = (
-                    work["station_code"]
-                    .fillna("")
-                    .astype(str)
-                    .str.lower()
-                    .str.contains(needle, regex=False)
+                code_match = work["station_code"].str.lower().str.contains(
+                    needle, regex=False, na=False
                 )
                 mask &= name_match | code_match
 

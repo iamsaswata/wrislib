@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from .agencies import AGENCY_COLUMNS, AgencyRecord, AgencyRegistry, get_agency_registry
 from .basins import BasinRecord, BasinRegistry, get_basin_registry
+from .boundaries import BoundaryPlugin
 from .cache import ChunkCache
 from .client import WrisClient
 from .datasets import DatasetSpec, get_dataset, list_datasets
@@ -29,6 +30,7 @@ __all__ = [
     "AgencyRegistry",
     "BasinRecord",
     "BasinRegistry",
+    "BoundaryPlugin",
     "ChunkCache",
     "DatasetSpec",
     "LocationRegistry",

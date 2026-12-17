@@ -42,6 +42,8 @@ def isolate_offline_environment(
         "WRIS_CACHE_DIR",
         "WRIS_BULLETIN_URL",
         "WRIS_CATALOG_URL",
+        "WRIS_BOUNDARY_VERSION",
+        "WRIS_BOUNDARY_URL",
         "HTTPS_PROXY",
         "https_proxy",
         "HTTP_PROXY",

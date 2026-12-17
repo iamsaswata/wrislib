@@ -476,17 +476,8 @@ def test_reservoir_operations_near_and_bbox_hydrology_raw_and_empty(
         wrislib.reservoir_operations(bbox=(75.0, 20.0, 78.0, 10.0), client=empty_client)
 
 
-def test_groundwater_stations_reject_admin_filters_and_dates(tmp_path: Path) -> None:
+def test_groundwater_stations_reject_dates(tmp_path: Path) -> None:
     catalog_path = _sample_gw_catalog_parquet(tmp_path / "gw_validation_cat.parquet")
-    for kw in (
-        {"state": "Maharashtra"},
-        {"district": "Nagpur"},
-        {"basin": "Cauvery"},
-        {"sub_basin": "Cauvery Upper"},
-    ):
-        with pytest.raises(ValueError, match="spatial filters"):
-            wrislib.stations("groundwater", catalog_url=catalog_path, **kw)
-
     with pytest.raises(ValueError, match="start or end"):
         wrislib.stations("groundwater", catalog_url=catalog_path, start=2024)
     with pytest.raises(ValueError, match="start or end"):

@@ -211,9 +211,6 @@ def test_ambiguous_district_requires_state() -> None:
 
 def test_locations_dataframe_api_and_search() -> None:
     registry = get_registry()
-    with pytest.raises(DataNotAvailableError, match="Stage 2"):
-        wrislib.locations("groundwater")
-
     states_df = registry.locations_frame("state")
     assert list(states_df.columns) == ["state", "state_code", "district_count"]
     assert len(states_df) == 32

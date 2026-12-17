@@ -10,6 +10,7 @@ import pandas as pd
 
 from .config import configure
 from .core.agencies import get_agency_registry
+from .core.boundaries import BoundaryPlugin
 from .core.cache import validate_cache_flags
 from .core.client import WrisClient
 from .core.datasets import get_dataset
@@ -67,7 +68,15 @@ def locations(
     state: str | None = None,
     basin: str | None = None,
     search: str | None = None,
+    boundary: str | None = None,
+    boundary_url: str | Path | None = None,
+    cache: bool = True,
+    cache_dir: str | Path | None = None,
+    offline: bool = False,
+    refresh: bool = False,
+    proxy: str | None = None,
 ) -> pd.DataFrame:
+    validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
     spec = get_dataset(dataset)
     if spec.name == "reservoir_operations":
         resolved_level = _resolve_location_level(
@@ -83,9 +92,26 @@ def locations(
             search=search,
         )
     if spec.name == "groundwater":
-        raise DataNotAvailableError(
-            "Groundwater uses station coordinates and spatial filters; "
-            "versioned boundary plugins are coming in Stage 2."
+        resolved_level = _resolve_location_level(
+            level,
+            state=state,
+            basin=basin,
+            basin_child="sub_basin",
+        )
+        plugin = BoundaryPlugin(
+            version=boundary,
+            base_url=boundary_url,
+            cache_dir=cache_dir,
+        )
+        return plugin.locations_frame(
+            level=resolved_level,
+            state=state,
+            basin=basin,
+            search=search,
+            cache=cache,
+            offline=offline,
+            refresh=refresh,
+            proxy=proxy,
         )
     if spec.name == "reservoir":
         resolved_level = _resolve_location_level(
@@ -154,6 +180,8 @@ def stations(
     near: tuple[float, float, float] | None = None,
     bbox: tuple[float, float, float, float] | None = None,
     geometry: Any = None,
+    boundary: str | None = None,
+    boundary_url: str | Path | None = None,
     cache: bool = True,
     cache_dir: str | Path | None = None,
     catalog_url: str | Path | None = None,
@@ -197,12 +225,6 @@ def stations(
             operations=True,
         )
     if spec.name == "groundwater":
-        if any(param is not None for param in (state, district, basin, sub_basin)):
-            raise ValueError(
-                "Groundwater station search uses spatial filters (near, bbox, geometry) "
-                "or station codes; administrative boundaries will be provided as versioned "
-                "boundary plugins."
-            )
         if start is not None or end is not None:
             raise ValueError(
                 "Groundwater station searches do not accept start or end; "
@@ -210,12 +232,18 @@ def stations(
             )
         return discover_groundwater_stations(
             station=station,
+            state=state,
+            district=district,
+            basin=basin,
+            sub_basin=sub_basin,
             agency=agency,
             mode=mode,
             search=search,
             near=near,
             bbox=bbox,
             geometry=geometry,
+            boundary=boundary,
+            boundary_url=boundary_url,
             cache=cache,
             cache_dir=cache_dir,
             catalog_url=catalog_url,
@@ -333,12 +361,18 @@ def groundwater(
     bbox: tuple[float, float, float, float] | None = None,
     geometry: Any = None,
     *,
+    state: str | Iterable[str] | None = None,
+    district: str | Iterable[str] | None = None,
+    basin: str | Iterable[str] | None = None,
+    sub_basin: str | Iterable[str] | None = None,
     start: str | int | date | datetime | pd.Timestamp,
     end: str | int | date | datetime | pd.Timestamp | None = None,
     agency: str | Iterable[str] | None = None,
     mode: str = "all",
     include_elevation: bool = False,
     max_workers: int | None = None,
+    boundary: str | None = None,
+    boundary_url: str | Path | None = None,
     cache: bool = True,
     cache_dir: str | Path | None = None,
     catalog_url: str | Path | None = None,
@@ -352,6 +386,10 @@ def groundwater(
     validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
     return fetch_groundwater(
         station=station,
+        state=state,
+        district=district,
+        basin=basin,
+        sub_basin=sub_basin,
         near=near,
         bbox=bbox,
         geometry=geometry,
@@ -361,6 +399,8 @@ def groundwater(
         mode=mode,
         include_elevation=include_elevation,
         max_workers=max_workers,
+        boundary=boundary,
+        boundary_url=boundary_url,
         cache=cache,
         cache_dir=cache_dir,
         catalog_url=catalog_url,

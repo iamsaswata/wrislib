@@ -9,7 +9,8 @@ from typing import Any
 
 import pandas as pd
 
-from ..config import get_config
+from ..config import get_config, validate_boundary_version
+from ..core.boundaries import BoundaryPlugin
 from ..core.cache import ChunkCache, ist_today, validate_cache_flags
 from ..core.client import ClientScope, WrisClient, build_proxy_dict
 from ..core.dates import _resolve_date_bounds, is_date_only_input
@@ -26,6 +27,7 @@ from .adapter import (
 )
 from .catalog import (
     GroundwaterCatalog,
+    attach_boundary_columns,
     extract_station_codes,
     load_lookup_exceptions,
     resolve_api_station_code,
@@ -34,15 +36,55 @@ from .catalog import (
 STATION_ENDPOINT: str = "/CommonDataSetMasterAPI/getCommonDataSetByStationCode"
 
 
+def _query_boundary_stations(
+    *,
+    state: str | Iterable[str] | None,
+    district: str | Iterable[str] | None,
+    basin: str | Iterable[str] | None,
+    sub_basin: str | Iterable[str] | None,
+    boundary: str | None,
+    boundary_url: str | Path | None,
+    cache: bool,
+    cache_dir: str | Path | None,
+    offline: bool,
+    refresh: bool,
+    proxy: str | None,
+) -> tuple[pd.DataFrame | None, list[str], str | None]:
+    if not any(p is not None for p in (state, district, basin, sub_basin)):
+        return None, [], None
+    plugin = BoundaryPlugin(
+        version=boundary,
+        base_url=boundary_url,
+        cache_dir=cache_dir,
+    )
+    boundary_df, boundary_cols = plugin.query_stations(
+        state=state,
+        district=district,
+        basin=basin,
+        sub_basin=sub_basin,
+        cache=cache,
+        offline=offline,
+        refresh=refresh,
+        proxy=proxy,
+    )
+    return boundary_df, boundary_cols, plugin.version
+
+
 def discover_groundwater_stations(
     *,
     station: str | Iterable[str] | pd.DataFrame | None = None,
+    state: str | Iterable[str] | None = None,
+    district: str | Iterable[str] | None = None,
+    basin: str | Iterable[str] | None = None,
+    sub_basin: str | Iterable[str] | None = None,
     agency: str | Iterable[str] | None = None,
     mode: str = "all",
     search: str | None = None,
     near: tuple[float, float, float] | None = None,
     bbox: tuple[float, float, float, float] | None = None,
     geometry: Any = None,
+    boundary: str | None = None,
+    boundary_url: str | Path | None = None,
     cache: bool = True,
     cache_dir: str | Path | None = None,
     catalog_url: str | Path | None = None,
@@ -51,9 +93,60 @@ def discover_groundwater_stations(
     proxy: str | None = None,
 ) -> pd.DataFrame:
     validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
+    if boundary is not None:
+        validate_boundary_version(boundary)
+    requested_codes = extract_station_codes(station)
     catalog = GroundwaterCatalog(cache_dir=cache_dir, catalog_url=catalog_url)
-    return catalog.query(
-        station=station,
+    boundary_df, boundary_cols, _ = _query_boundary_stations(
+        state=state,
+        district=district,
+        basin=basin,
+        sub_basin=sub_basin,
+        boundary=boundary,
+        boundary_url=boundary_url,
+        cache=cache,
+        cache_dir=cache_dir,
+        offline=offline,
+        refresh=refresh,
+        proxy=proxy,
+    )
+    if boundary_df is None:
+        return catalog.query(
+            station=requested_codes,
+            agency=agency,
+            mode=mode,
+            search=search,
+            near=near,
+            bbox=bbox,
+            geometry=geometry,
+            cache=cache,
+            offline=offline,
+            refresh=refresh,
+            proxies=build_proxy_dict(proxy),
+        )
+
+    boundary_codes = boundary_df["station_code"].tolist()
+    if requested_codes is not None:
+        boundary_set = set(boundary_codes)
+        effective_codes = [code for code in requested_codes if code in boundary_set]
+    else:
+        effective_codes = boundary_codes
+
+    if not effective_codes:
+        empty = catalog.query(
+            df=catalog.empty_frame(),
+            agency=agency,
+            mode=mode,
+            search=search,
+            near=near,
+            bbox=bbox,
+            geometry=geometry,
+            _normalized=True,
+        )
+        return attach_boundary_columns(empty, boundary_df, boundary_cols)
+
+    matched = catalog.query(
+        station=effective_codes,
         agency=agency,
         mode=mode,
         search=search,
@@ -65,6 +158,7 @@ def discover_groundwater_stations(
         refresh=refresh,
         proxies=build_proxy_dict(proxy),
     )
+    return attach_boundary_columns(matched, boundary_df, boundary_cols)
 
 
 def _fetch_span_bounds(
@@ -88,25 +182,58 @@ def _fetch_span_bounds(
 
 def _resolve_targets(
     *,
-    station: str | Iterable[str] | pd.DataFrame | None,
+    requested_codes: list[str] | None,
+    state: str | Iterable[str] | None,
+    district: str | Iterable[str] | None,
+    basin: str | Iterable[str] | None,
+    sub_basin: str | Iterable[str] | None,
     near: tuple[float, float, float] | None,
     bbox: tuple[float, float, float, float] | None,
     geometry: Any,
     agency: str | Iterable[str] | None,
     normalized_mode: str,
+    boundary: str | None,
+    boundary_url: str | Path | None,
     cache: bool,
     cache_dir: str | Path | None,
     catalog_url: str | Path | None,
     offline: bool,
     refresh: bool,
     proxy: str | None,
-) -> tuple[list[str], pd.DataFrame | None]:
+) -> tuple[list[str], pd.DataFrame | None, pd.DataFrame | None, list[str], str | None]:
     proxies = build_proxy_dict(proxy)
     catalog = GroundwaterCatalog(cache_dir=cache_dir, catalog_url=catalog_url)
 
-    if station is not None:
-        station_codes = extract_station_codes(station)
-        assert station_codes is not None
+    boundary_df, boundary_cols, boundary_version = _query_boundary_stations(
+        state=state,
+        district=district,
+        basin=basin,
+        sub_basin=sub_basin,
+        boundary=boundary,
+        boundary_url=boundary_url,
+        cache=cache,
+        cache_dir=cache_dir,
+        offline=offline,
+        refresh=refresh,
+        proxy=proxy,
+    )
+    boundary_codes: list[str] | None = None
+    if boundary_df is not None:
+        if boundary_df.empty:
+            raise DataNotAvailableError(
+                "No groundwater stations matched the requested filters."
+            )
+        boundary_codes = boundary_df["station_code"].tolist()
+
+    if requested_codes is not None:
+        station_codes = requested_codes
+        if boundary_codes is not None:
+            boundary_set = set(boundary_codes)
+            station_codes = [code for code in station_codes if code in boundary_set]
+            if not station_codes:
+                raise DataNotAvailableError(
+                    "No groundwater stations matched the requested filters."
+                )
         has_extra_catalog_filter = (
             agency is not None or near is not None or bbox is not None or geometry is not None
         )
@@ -120,7 +247,7 @@ def _resolve_targets(
         except Exception:
             if has_extra_catalog_filter:
                 raise
-            return station_codes, None
+            return station_codes, None, boundary_df, boundary_cols, boundary_version
 
         if has_extra_catalog_filter:
             matched = catalog.query(
@@ -138,16 +265,17 @@ def _resolve_targets(
                 )
             matched_set = set(matched["station_code"].dropna().astype(str).str.strip())
             ordered = [code for code in station_codes if code in matched_set]
-            return ordered, matched
+            return ordered, matched, boundary_df, boundary_cols, boundary_version
 
         matched_meta = catalog.query(
             df=full_catalog,
             station=station_codes,
             _normalized=True,
         )
-        return station_codes, matched_meta
+        return station_codes, matched_meta, boundary_df, boundary_cols, boundary_version
 
     matched = catalog.query(
+        station=boundary_codes,
         agency=agency,
         mode=normalized_mode,
         near=near,
@@ -162,7 +290,7 @@ def _resolve_targets(
         raise DataNotAvailableError("No groundwater stations matched the requested filters.")
     station_codes = extract_station_codes(matched)
     assert station_codes is not None
-    return station_codes, matched
+    return station_codes, matched, boundary_df, boundary_cols, boundary_version
 
 
 def _extract_fallback_modes(catalog_df: pd.DataFrame | None) -> dict[str, str | None]:
@@ -381,6 +509,9 @@ def _assemble_groundwater_result(
     collected: list[pd.DataFrame],
     *,
     catalog_df: pd.DataFrame | None,
+    boundary_df: pd.DataFrame | None,
+    boundary_cols: list[str],
+    boundary_version: str | None,
     station_codes: list[str],
     fetch_jobs_count: int,
     start_ts: pd.Timestamp,
@@ -412,7 +543,8 @@ def _assemble_groundwater_result(
         )
 
     result = attach_catalog_metadata(filtered, catalog_df)
-    result.attrs = {
+    result = attach_boundary_columns(result, boundary_df, boundary_cols)
+    attrs: dict[str, Any] = {
         "dataset": "groundwater",
         "source": "indiawris.gov.in",
         "start": str(start_ts.date()),
@@ -421,6 +553,9 @@ def _assemble_groundwater_result(
         "stations_fetched": fetch_jobs_count,
         "stations_cached": len(station_codes) - fetch_jobs_count,
     }
+    if boundary_version is not None:
+        attrs["boundary_version"] = boundary_version
+    result.attrs = attrs
     if out_path is not None:
         export(result, out_path)
     return result
@@ -429,6 +564,10 @@ def _assemble_groundwater_result(
 def fetch_groundwater(
     station: str | Iterable[str] | pd.DataFrame | None = None,
     *,
+    state: str | Iterable[str] | None = None,
+    district: str | Iterable[str] | None = None,
+    basin: str | Iterable[str] | None = None,
+    sub_basin: str | Iterable[str] | None = None,
     near: tuple[float, float, float] | None = None,
     bbox: tuple[float, float, float, float] | None = None,
     geometry: Any = None,
@@ -438,6 +577,8 @@ def fetch_groundwater(
     mode: str = "all",
     include_elevation: bool = False,
     max_workers: int | None = None,
+    boundary: str | None = None,
+    boundary_url: str | Path | None = None,
     cache: bool = True,
     cache_dir: str | Path | None = None,
     catalog_url: str | Path | None = None,
@@ -451,11 +592,24 @@ def fetch_groundwater(
     validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
     normalized_mode = validate_mode(mode)
     out_path = _validate_out_path(out)
+    if boundary is not None:
+        validate_boundary_version(boundary)
 
-    if station is None and near is None and bbox is None and geometry is None:
+    if (
+        station is None
+        and state is None
+        and district is None
+        and basin is None
+        and sub_basin is None
+        and near is None
+        and bbox is None
+        and geometry is None
+    ):
         raise ValueError(
-            "Specify at least one selector: station, near, bbox, or geometry."
+            "Specify at least one selector: station, state, district, basin, "
+            "sub_basin, near, bbox, or geometry."
         )
+    requested_codes = extract_station_codes(station)
     validated_near = validate_near(near) if near is not None else None
     validated_bbox = validate_bbox(bbox) if bbox is not None else None
     validated_geom = validate_geometry(geometry) if geometry is not None else None
@@ -467,13 +621,25 @@ def fetch_groundwater(
 
     start_ts, end_ts = _resolve_date_bounds(start, end)
     end_inclusive_day = is_date_only_input(end)
-    station_codes, catalog_df = _resolve_targets(
-        station=station,
+    (
+        station_codes,
+        catalog_df,
+        boundary_df,
+        boundary_cols,
+        boundary_version,
+    ) = _resolve_targets(
+        requested_codes=requested_codes,
+        state=state,
+        district=district,
+        basin=basin,
+        sub_basin=sub_basin,
         near=validated_near,
         bbox=validated_bbox,
         geometry=validated_geom,
         agency=agency,
         normalized_mode=normalized_mode,
+        boundary=boundary,
+        boundary_url=boundary_url,
         cache=cache,
         cache_dir=cache_dir,
         catalog_url=catalog_url,
@@ -510,6 +676,9 @@ def fetch_groundwater(
     return _assemble_groundwater_result(
         collected,
         catalog_df=catalog_df,
+        boundary_df=boundary_df,
+        boundary_cols=boundary_cols,
+        boundary_version=boundary_version,
         station_codes=station_codes,
         fetch_jobs_count=len(fetch_jobs),
         start_ts=start_ts,

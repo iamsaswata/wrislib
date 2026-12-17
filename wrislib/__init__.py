@@ -13,6 +13,7 @@ from .api import (
 )
 from .config import get_config, reset_config
 from .core import cache
+from .core.boundaries import BoundaryPlugin
 from .core.client import WrisClient
 from .core.datasets import list_datasets
 from .core.transforms import (
@@ -55,6 +56,7 @@ __all__ = [
     "export",
     "list_datasets",
     "cache",
+    "BoundaryPlugin",
     "GroundwaterCatalog",
     "WrisClient",
     "FfsClient",
