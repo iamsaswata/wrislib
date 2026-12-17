@@ -448,6 +448,7 @@ window.WrisExplorer = (function () {
       this.polyDragStart = null;
       this.radiusTipEl = null;
       this.sourceDirty = { clustered: false, raw: false };
+      this.sourcePopulated = { clustered: false, raw: false };
       this._parentThemeObserver = null;
     }
 
@@ -521,7 +522,7 @@ window.WrisExplorer = (function () {
             data: EMPTY_FC,
             cluster: true,
             clusterRadius: 58,
-            clusterMaxZoom: 9,
+            clusterMaxZoom: 10,
           },
           "stations-raw": { type: "geojson", data: EMPTY_FC },
           "stations-selected": { type: "geojson", data: EMPTY_FC },
@@ -686,23 +687,23 @@ window.WrisExplorer = (function () {
                 "step",
                 ["get", "point_count"],
                 c.cluster0,
-                50,
+                100,
                 c.cluster1,
-                250,
+                500,
                 c.cluster2,
-                1000,
+                2500,
                 c.cluster3,
               ],
               "circle-radius": [
                 "step",
                 ["get", "point_count"],
                 14,
-                50,
+                100,
                 17,
-                250,
-                20,
-                1000,
-                23.5,
+                500,
+                20.5,
+                2500,
+                24.5,
               ],
               "circle-opacity": 0.22,
             },
@@ -718,23 +719,23 @@ window.WrisExplorer = (function () {
                 "step",
                 ["get", "point_count"],
                 c.cluster0,
-                50,
+                100,
                 c.cluster1,
-                250,
+                500,
                 c.cluster2,
-                1000,
+                2500,
                 c.cluster3,
               ],
               "circle-radius": [
                 "step",
                 ["get", "point_count"],
                 10,
-                50,
+                100,
                 13,
-                250,
-                16,
-                1000,
-                19,
+                500,
+                16.5,
+                2500,
+                20,
               ],
               "circle-stroke-color": c.stroke,
               "circle-stroke-width": 1.5,
@@ -749,7 +750,7 @@ window.WrisExplorer = (function () {
               visibility: "none",
               "text-field": ["get", "point_count_abbreviated"],
               "text-font": ["Open Sans Semibold"],
-              "text-size": ["step", ["get", "point_count"], 10, 50, 10.5, 250, 11, 1000, 11.5],
+              "text-size": ["step", ["get", "point_count"], 10, 100, 10.5, 500, 11, 2500, 11.5],
               "text-allow-overlap": true,
             },
             paint: {
@@ -757,7 +758,7 @@ window.WrisExplorer = (function () {
                 "step",
                 ["get", "point_count"],
                 c.clusterText0,
-                50,
+                100,
                 c.clusterTextRest,
               ],
             },
@@ -1076,12 +1077,19 @@ window.WrisExplorer = (function () {
       const showCluster = dense && this.viewMode === "clusters";
       const showPoints = !dense || this.viewMode === "dots";
 
+      if (!dense && this.sourcePopulated.clustered) {
+        this.map.getSource("stations-clustered").setData(EMPTY_FC);
+        this.sourcePopulated.clustered = false;
+        this.sourceDirty.clustered = true;
+      }
       if (showCluster && this.sourceDirty.clustered) {
         this.map.getSource("stations-clustered").setData(this._buildFilteredGeoJson());
+        this.sourcePopulated.clustered = true;
         this.sourceDirty.clustered = false;
       }
       if (showPoints && this.sourceDirty.raw) {
         this.map.getSource("stations-raw").setData(this._buildFilteredGeoJson());
+        this.sourcePopulated.raw = true;
         this.sourceDirty.raw = false;
       }
 
@@ -1210,11 +1218,11 @@ window.WrisExplorer = (function () {
           "step",
           ["get", "point_count"],
           c.cluster0,
-          50,
+          100,
           c.cluster1,
-          250,
+          500,
           c.cluster2,
-          1000,
+          2500,
           c.cluster3,
         ];
         this.map.setPaintProperty("stations-cluster-halo", "circle-color", stepColor);
@@ -1224,7 +1232,7 @@ window.WrisExplorer = (function () {
           "step",
           ["get", "point_count"],
           c.clusterText0,
-          50,
+          100,
           c.clusterTextRest,
         ]);
         this.map.setPaintProperty("stations-unclustered", "circle-stroke-color", c.stroke);
@@ -1950,6 +1958,23 @@ window.WrisExplorer = (function () {
       return ["start=2020", "end=2025"];
     }
 
+    _closedPolygonRing() {
+      if (!this.spatialQuery || this.spatialQuery.type !== "polygon") return [];
+      const raw = this.spatialQuery.ring || [];
+      if (!raw.length) return [];
+      const ring = raw.map((pt) => [Number(pt[0].toFixed(4)), Number(pt[1].toFixed(4))]);
+      const first = ring[0];
+      const last = ring[ring.length - 1];
+      if (first[0] !== last[0] || first[1] !== last[1]) {
+        ring.push([first[0], first[1]]);
+      }
+      return ring;
+    }
+
+    isLargePolygon() {
+      return this._closedPolygonRing().length > 20;
+    }
+
     generatePython() {
       const ds = this.dataset;
       if (!ds) return "";
@@ -1962,12 +1987,36 @@ window.WrisExplorer = (function () {
       if (this.spatialQuery && this.spatialQuery.type === "bbox") {
         const [a, b, c, d] = this.spatialQuery.bounds;
         args.push(`bbox=(${a.toFixed(3)}, ${b.toFixed(3)}, ${c.toFixed(3)}, ${d.toFixed(3)})`);
+        if (this.filters.basin) args.push(`basin=${JSON.stringify(this.filters.basin)}`);
+        if (this.filters.state) args.push(`state=${JSON.stringify(this.filters.state)}`);
         if (ds.id === "groundwater" && this.filters.category) {
           args.push(`mode=${JSON.stringify(this.filters.category.toLowerCase())}`);
         }
       } else if (this.spatialQuery && this.spatialQuery.type === "near") {
         const q = this.spatialQuery;
         args.push(`near=(${q.lat.toFixed(4)}, ${q.lon.toFixed(4)}, ${q.radiusKm})`);
+        if (this.filters.basin) args.push(`basin=${JSON.stringify(this.filters.basin)}`);
+        if (this.filters.state) args.push(`state=${JSON.stringify(this.filters.state)}`);
+        if (ds.id === "groundwater" && this.filters.category) {
+          args.push(`mode=${JSON.stringify(this.filters.category.toLowerCase())}`);
+        }
+      } else if (this.spatialQuery && this.spatialQuery.type === "polygon") {
+        const ring = this._closedPolygonRing();
+        if (ring.length > 20) {
+          args.push('geometry="wris_polygon.geojson"');
+        } else {
+          lines.unshift("from shapely.geometry import Polygon");
+          lines.push("");
+          const tuples = ring.map((pt) => `(${pt[0].toFixed(4)}, ${pt[1].toFixed(4)})`);
+          lines.push("poly = Polygon([");
+          for (let i = 0; i < tuples.length; i += 3) {
+            lines.push("    " + tuples.slice(i, i + 3).join(", ") + ",");
+          }
+          lines.push("])");
+          args.push("geometry=poly");
+        }
+        if (this.filters.basin) args.push(`basin=${JSON.stringify(this.filters.basin)}`);
+        if (this.filters.state) args.push(`state=${JSON.stringify(this.filters.state)}`);
         if (ds.id === "groundwater" && this.filters.category) {
           args.push(`mode=${JSON.stringify(this.filters.category.toLowerCase())}`);
         }
@@ -1975,7 +2024,9 @@ window.WrisExplorer = (function () {
         const fname = `wris_${ds.id}_${selIdx.length}.csv`;
         lines.unshift("import pandas as pd");
         lines.push("");
-        lines.push(`stations = pd.read_csv(${JSON.stringify(fname)})["id"].tolist()`);
+        lines.push(
+          `stations = pd.read_csv(${JSON.stringify(fname)}, dtype={"id": str})["id"].tolist()`
+        );
         if (ds.id_kwarg) {
           args.push(`${ds.id_kwarg}=stations`);
         } else {
@@ -2052,6 +2103,27 @@ window.WrisExplorer = (function () {
       }
       const fname = `wris_${this.dataset.id}_${list.length}.csv`;
       triggerDownload(fname, rows.join("\n"), "text/csv;charset=utf-8");
+      showToast(`Downloaded ${fname}`);
+    }
+
+    downloadPolygonGeoJson() {
+      const ring = this._closedPolygonRing();
+      if (ring.length < 4) {
+        showToast("No polygon to export");
+        return;
+      }
+      const fc = {
+        type: "FeatureCollection",
+        features: [
+          {
+            type: "Feature",
+            properties: {},
+            geometry: { type: "Polygon", coordinates: [ring] },
+          },
+        ],
+      };
+      const fname = "wris_polygon.geojson";
+      triggerDownload(fname, JSON.stringify(fc, null, 2), "application/geo+json");
       showToast(`Downloaded ${fname}`);
     }
 
@@ -2311,10 +2383,24 @@ window.WrisExplorer = (function () {
           document.getElementById("near-val").textContent = engine.spatialQuery.radiusKm + " km";
         }
         document.getElementById("code-pre").textContent = engine.generatePython();
-        const showCsvNote =
-          selCount > 25 &&
-          (!engine.spatialQuery || engine.spatialQuery.type === "polygon");
-        document.getElementById("code-pop-note").classList.toggle("show", showCsvNote);
+        const isLargePoly =
+          Boolean(engine.spatialQuery && engine.spatialQuery.type === "polygon") &&
+          engine.isLargePolygon();
+        const showCsvNote = selCount > 25 && !engine.spatialQuery;
+        const noteEl = document.getElementById("code-pop-note");
+        const noteTextEl = document.getElementById("code-pop-note-text");
+        const noteBtnEl = document.getElementById("btn-note-csv");
+        if (isLargePoly) {
+          noteTextEl.textContent = "Polygon has >20 vertices — export GeoJSON so the code stays clean.";
+          noteBtnEl.textContent = "Download Polygon";
+          noteEl.classList.add("show");
+        } else if (showCsvNote) {
+          noteTextEl.textContent = "Large selection uses your exported station CSV so the code stays clean.";
+          noteBtnEl.textContent = "Download CSV";
+          noteEl.classList.add("show");
+        } else {
+          noteEl.classList.remove("show");
+        }
       }
 
       document.querySelectorAll("#date-presets button").forEach((b) => {
@@ -2360,7 +2446,8 @@ window.WrisExplorer = (function () {
     document.getElementById("filter-search").addEventListener("input", (e) => {
       const val = e.target.value;
       clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => engine.setFilter("search", val, false), 120);
+      const delay = engine.isDense() ? 250 : 120;
+      searchTimer = setTimeout(() => engine.setFilter("search", val, false), delay);
     });
     document.getElementById("btn-clear-filters").addEventListener("click", () => {
       document.getElementById("filter-search").value = "";
@@ -2388,7 +2475,13 @@ window.WrisExplorer = (function () {
       btn.addEventListener("click", () => engine.setDatePreset(btn.dataset.preset));
     });
     document.getElementById("btn-csv").addEventListener("click", () => engine.downloadCsv());
-    document.getElementById("btn-note-csv").addEventListener("click", () => engine.downloadCsv());
+    document.getElementById("btn-note-csv").addEventListener("click", () => {
+      if (engine.spatialQuery && engine.spatialQuery.type === "polygon" && engine.isLargePolygon()) {
+        engine.downloadPolygonGeoJson();
+      } else {
+        engine.downloadCsv();
+      }
+    });
     document.getElementById("btn-geo").addEventListener("click", () => engine.downloadGeoJson());
     document.getElementById("btn-clear-sel").addEventListener("click", () => engine.clearSelection());
 

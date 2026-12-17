@@ -26,22 +26,22 @@ _FFS_PATH: Path = _PACKAGE_DATA_DIR / "reservoirs_ffs.json"
 _DEFAULT_OUT_DIR: Path = _REPO_ROOT / "docs" / "explorer" / "data"
 
 STATE_CODE_NAMES: dict[str, str] = {
-    "AN": "Andaman & Nicobar",
+    "AN": "Andaman and Nicobar Islands",
     "AP": "Andhra Pradesh",
     "AR": "Arunachal Pradesh",
     "AS": "Assam",
     "BR": "Bihar",
     "CG": "Chhattisgarh",
     "CH": "Chandigarh",
-    "DD": "Daman & Diu",
+    "DD": "The Dadra and Nagar Haveli and Daman and Diu",
     "DL": "Delhi",
-    "DN": "Dadra & Nagar Haveli",
+    "DN": "The Dadra and Nagar Haveli and Daman and Diu",
     "GA": "Goa",
     "GJ": "Gujarat",
     "HP": "Himachal Pradesh",
     "HR": "Haryana",
     "JH": "Jharkhand",
-    "JK": "Jammu & Kashmir",
+    "JK": "Jammu and Kashmir",
     "KA": "Karnataka",
     "KL": "Kerala",
     "LD": "Lakshadweep",
@@ -63,6 +63,19 @@ STATE_CODE_NAMES: dict[str, str] = {
     "UK": "Uttarakhand",
     "UP": "Uttar Pradesh",
     "WB": "West Bengal",
+}
+
+STATE_NAME_ALIASES: dict[str, str] = {
+    "andaman & nicobar": "Andaman and Nicobar Islands",
+    "andaman & nicobar islands": "Andaman and Nicobar Islands",
+    "andaman and nicobar": "Andaman and Nicobar Islands",
+    "jammu & kashmir": "Jammu and Kashmir",
+    "dadra & nagar haveli": "The Dadra and Nagar Haveli and Daman and Diu",
+    "dadra and nagar haveli": "The Dadra and Nagar Haveli and Daman and Diu",
+    "daman & diu": "The Dadra and Nagar Haveli and Daman and Diu",
+    "daman and diu": "The Dadra and Nagar Haveli and Daman and Diu",
+    "dadra and nagar haveli and daman and diu": "The Dadra and Nagar Haveli and Daman and Diu",
+    "dadra & nagar haveli and daman & diu": "The Dadra and Nagar Haveli and Daman and Diu",
 }
 
 
@@ -235,7 +248,7 @@ def build_states_and_outline(
     with open(source_path, "r", encoding="utf-8") as fh:
         raw = json.load(fh)
 
-    parsed: list[tuple[str, str | None, Any, dict[str, Any]]] = []
+    grouped: dict[str, list[tuple[str | None, Any, dict[str, Any], bool]]] = defaultdict(list)
     for feat in raw.get("features", []):
         props = feat.get("properties") or {}
         raw_state = clean_str(props.get("state"))
@@ -247,7 +260,13 @@ def build_states_and_outline(
             state_name = STATE_CODE_NAMES[raw_state]
             needs_simplify = raw_code is None
         else:
-            state_name = raw_state
+            alias = STATE_NAME_ALIASES.get(raw_state.lower())
+            if alias is not None:
+                state_name = alias
+            elif raw_code and raw_code in STATE_CODE_NAMES:
+                state_name = STATE_CODE_NAMES[raw_code]
+            else:
+                state_name = raw_state
             code = raw_code
             needs_simplify = False
 
@@ -255,22 +274,36 @@ def build_states_and_outline(
         if not geom.is_valid:
             geom = extract_polygonal(make_valid(geom))
 
-        if needs_simplify:
-            simplified = extract_polygonal(geom.simplify(0.03, preserve_topology=True))
-            if simplified.is_empty:
-                simplified = geom
-            geom_dict = mapping(simplified)
-            if "coordinates" in geom_dict:
-                geom_dict["coordinates"] = round_coords(geom_dict["coordinates"], 3)
-            parsed.append((state_name, code, simplified, geom_dict))
-        else:
-            geom_dict = feat["geometry"]
-            parsed.append((state_name, code, geom, geom_dict))
+        grouped[state_name].append((code, geom, feat["geometry"], needs_simplify))
 
-    parsed.sort(key=lambda item: item[0])
     out_features: list[dict[str, Any]] = []
     state_geoms: list[Any] = []
-    for fid, (state_name, code, geom, geom_dict) in enumerate(parsed, start=1):
+    for fid, state_name in enumerate(sorted(grouped.keys()), start=1):
+        items = grouped[state_name]
+        codes = [c for c, _, _, _ in items if c]
+        if len(items) > 1:
+            code = "DN" if "DN" in codes else (codes[0] if codes else None)
+            merged = extract_polygonal(unary_union([item_geom for _, item_geom, _, _ in items]))
+            if any(flag for _, _, _, flag in items):
+                simplified = extract_polygonal(merged.simplify(0.03, preserve_topology=True))
+                if not simplified.is_empty:
+                    merged = simplified
+            geom = merged
+            geom_dict = mapping(geom)
+            if "coordinates" in geom_dict:
+                geom_dict["coordinates"] = round_coords(geom_dict["coordinates"], 3)
+        else:
+            code, geom, raw_geom_dict, needs_simplify = items[0]
+            if needs_simplify:
+                simplified = extract_polygonal(geom.simplify(0.03, preserve_topology=True))
+                if not simplified.is_empty:
+                    geom = simplified
+                geom_dict = mapping(geom)
+                if "coordinates" in geom_dict:
+                    geom_dict["coordinates"] = round_coords(geom_dict["coordinates"], 3)
+            else:
+                geom_dict = raw_geom_dict
+
         state_geoms.append(geom)
         out_features.append(
             {
@@ -408,7 +441,6 @@ def build_reservoir_operations_json(
                 "lon": lon,
                 "frl_m": clean_float(item.get("frl_m"), 2),
                 "mwl_m": clean_float(item.get("mwl_m"), 2),
-                "str_unreconciled": bool(item.get("str_unreconciled")),
             }
         )
     out_path = out_dir / "reservoir_operations.json"
@@ -573,7 +605,7 @@ def build_groundwater_json(
             cols["b"].append(intern_value(basin, dicts["basin"], maps["basin"]))
             cols["sb"].append(intern_value(sub_basin, dicts["sub_basin"], maps["sub_basin"]))
             cols["a"].append(
-                intern_value(clean_str(agency_raw) or "CGWB", dicts["agency"], maps["agency"])
+                intern_value(clean_str(agency_raw), dicts["agency"], maps["agency"])
             )
             cols["m"].append(intern_value(mode_val, dicts["mode"], maps["mode"]))
             cols["wt"].append(intern_value(clean_str(wt_raw), dicts["well_type"], maps["well_type"]))

@@ -1,35 +1,35 @@
 # Groundwater
 
 <p class="page-lead">
-Well water-level observations from India-WRIS across 32 states and union territories and 705 districts, covering the Central Ground Water Board (CGWB) and more than 20 State Ground Water Boards.
+Groundwater-level observations from monitoring wells across India via India-WRIS, combining Central Ground Water Board (CGWB) and state groundwater board networks.
 </p>
 
 <div class="glance-grid">
   <div class="glance-card">
     <span class="glance-label">Metrics</span>
     <span class="glance-value">Depth to water</span>
-    <span class="glance-sub">Positive depths below ground level (m bgl)</span>
+    <span class="glance-sub">Metres below ground level (m bgl)</span>
   </div>
   <div class="glance-card">
     <span class="glance-label">Frequency</span>
     <span class="glance-value">Seasonal and 6&#8209;hourly</span>
-    <span class="glance-sub">Manual wells and DWLR sensors</span>
+    <span class="glance-sub">Manual wells and automated recorders</span>
   </div>
   <div class="glance-card">
     <span class="glance-label">Coverage</span>
-    <span class="glance-value">32 states · 705 districts</span>
-    <span class="glance-sub">25 river basins · 99 sub-basins</span>
+    <span class="glance-value">Pan-India</span>
+    <span class="glance-sub">States, districts, and river basins</span>
   </div>
   <div class="glance-card">
     <span class="glance-label">Source</span>
     <span class="glance-value">India-WRIS</span>
-    <span class="glance-sub">CGWB and 20+ state boards</span>
+    <span class="glance-sub">CGWB and state groundwater boards</span>
   </div>
 </div>
 
 ## Quickstart
 
-Fetch standardized groundwater observations for a district with `wris.groundwater()`. Each row records the depth to water below ground (`depth_m`), well metadata, and quality status for one station at one timestamp:
+Fetch groundwater observations for a district with `wris.groundwater()`. Results include all reporting agencies and modes by default, sorted by well and timestamp:
 
 <div class="io-pair" markdown="1">
 
@@ -38,13 +38,12 @@ import wrislib as wris
 
 nagpur_gw = wris.groundwater(
     district="Nagpur",
-    start="2018-01-01",
-    end="2018-09-30",
-    mode="manual",
+    start="2024-01-01",
+    end="2024-01-15",
 )
 cols = [
-    "station_code", "station_name", "datetime", "depth_m",
-    "mode", "well_type", "well_depth_m", "qc_flag",
+    "station_code", "station_name", "agency", "district",
+    "datetime", "depth_m", "mode",
 ]
 nagpur_gw[cols].head(5)
 ```
@@ -52,7 +51,7 @@ nagpur_gw[cols].head(5)
 <div class="io-output">
   <div class="io-output-bar">
     <span class="io-output-badge">DataFrame</span>
-    <span class="io-output-shape">219 rows × 22 columns · showing 5 × 8</span>
+    <span class="io-output-shape">5,464 rows × 16 columns · showing 5 × 7</span>
   </div>
   <div class="df-wrap">
     <table class="df-table">
@@ -61,69 +60,63 @@ nagpur_gw[cols].head(5)
           <th></th>
           <th>station_code</th>
           <th>station_name</th>
+          <th>agency</th>
+          <th>district</th>
           <th>datetime</th>
           <th class="num">depth_m</th>
           <th>mode</th>
-          <th>well_type</th>
-          <th class="num">well_depth_m</th>
-          <th>qc_flag</th>
         </tr>
       </thead>
       <tbody>
         <tr>
           <td>0</td>
-          <td>204443079041101</td>
-          <td>Singori</td>
-          <td>2018-01-10 06:00:00</td>
-          <td class="num">4.30</td>
-          <td>Manual</td>
-          <td>Dug Well</td>
-          <td class="num">9.5</td>
-          <td><span class="na">None</span></td>
+          <td>204045079094501</td>
+          <td>Sirsi</td>
+          <td>Maharashtra GW</td>
+          <td>Nagpur</td>
+          <td>2024-01-01 00:00:00</td>
+          <td class="num">4.713</td>
+          <td>Telemetric</td>
         </tr>
         <tr>
           <td>1</td>
-          <td>204443079041101</td>
-          <td>Singori</td>
-          <td>2018-05-20 06:00:00</td>
-          <td class="num">6.50</td>
-          <td>Manual</td>
-          <td>Dug Well</td>
-          <td class="num">9.5</td>
-          <td><span class="na">None</span></td>
+          <td>204045079094501</td>
+          <td>Sirsi</td>
+          <td>Maharashtra GW</td>
+          <td>Nagpur</td>
+          <td>2024-01-01 06:00:00</td>
+          <td class="num">5.038</td>
+          <td>Telemetric</td>
         </tr>
         <tr>
           <td>2</td>
-          <td>204443079041101</td>
-          <td>Singori</td>
-          <td>2018-08-25 00:00:00</td>
-          <td class="num">1.05</td>
-          <td>Manual</td>
-          <td>Dug Well</td>
-          <td class="num">9.5</td>
-          <td><span class="na">None</span></td>
+          <td>204045079094501</td>
+          <td>Sirsi</td>
+          <td>Maharashtra GW</td>
+          <td>Nagpur</td>
+          <td>2024-01-01 12:00:00</td>
+          <td class="num">4.975</td>
+          <td>Telemetric</td>
         </tr>
         <tr>
           <td>3</td>
-          <td>204559079305901</td>
-          <td>Bhiwapur</td>
-          <td>2018-01-10 06:00:00</td>
-          <td class="num">5.50</td>
-          <td>Manual</td>
-          <td>Dug Well</td>
-          <td class="num">16.8</td>
-          <td><span class="na">None</span></td>
+          <td>204045079094501</td>
+          <td>Sirsi</td>
+          <td>Maharashtra GW</td>
+          <td>Nagpur</td>
+          <td>2024-01-01 18:00:00</td>
+          <td class="num">4.821</td>
+          <td>Telemetric</td>
         </tr>
         <tr>
           <td>4</td>
-          <td>204559079305901</td>
-          <td>Bhiwapur</td>
-          <td>2018-05-20 06:00:00</td>
-          <td class="num">9.90</td>
-          <td>Manual</td>
-          <td>Dug Well</td>
-          <td class="num">16.8</td>
-          <td><span class="na">None</span></td>
+          <td>204045079094501</td>
+          <td>Sirsi</td>
+          <td>Maharashtra GW</td>
+          <td>Nagpur</td>
+          <td>2024-01-02 00:00:00</td>
+          <td class="num">5.202</td>
+          <td>Telemetric</td>
         </tr>
       </tbody>
     </table>
@@ -134,10 +127,10 @@ nagpur_gw[cols].head(5)
 
 ## Depth Conventions
 
-Groundwater levels in `wrislib` follow the standard hydrogeological convention of **metres below ground level** (<span class="unit-pill">m bgl</span>), measured positive downward from the land surface. Larger values in `depth_m` represent a deeper water table, while smaller values indicate shallower water following recharge.
+`depth_m` is the depth from the ground surface to the water table in metres (<span class="unit-pill">m bgl</span>). Larger values indicate a deeper water table; smaller values indicate a shallower water table (for example, after monsoon recharge).
 
 <figure class="diagram-figure">
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 300" role="img" aria-label="Groundwater depth below ground level datum and sign normalization">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 300" role="img" aria-label="Groundwater depth below ground level datum and sign convention">
   <defs>
     <marker id="gw-arrow-down" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M 1 1 L 9 5 L 1 9 Z" fill="var(--ed-water, #0284c7)"/>
@@ -162,7 +155,7 @@ Groundwater levels in `wrislib` follow the standard hydrogeological convention o
   <line x1="49" y1="147" x2="59" y2="147" stroke="var(--ed-water, #0284c7)" stroke-width="1.2"/>
 
   <text x="36" y="166" font-family="Inter, sans-serif" font-size="11.5" font-weight="600" fill="var(--ed-water, #0284c7)">Water table</text>
-  <text x="36" y="264" font-family="Inter, sans-serif" font-size="11" fill="var(--ed-muted, #64748b)">Screened aquifer</text>
+  <text x="36" y="264" font-family="Inter, sans-serif" font-size="11" fill="var(--ed-muted, #64748b)">Saturated zone</text>
 
   <rect x="144" y="54" width="32" height="10" rx="2" fill="var(--ed-dam-fill, #e2e8f0)" stroke="var(--ed-dam-stroke, #64748b)" stroke-width="1.4"/>
   <rect x="150" y="64" width="20" height="74" fill="var(--ed-surface, #ffffff)"/>
@@ -176,7 +169,7 @@ Groundwater levels in `wrislib` follow the standard hydrogeological convention o
   <line x1="184" y1="64" x2="198" y2="64" stroke="var(--ed-water, #0284c7)" stroke-width="1.2"/>
   <line x1="184" y1="138" x2="198" y2="138" stroke="var(--ed-water, #0284c7)" stroke-width="1.2"/>
   <line x1="191" y1="66" x2="191" y2="134" stroke="var(--ed-water, #0284c7)" stroke-width="1.8" marker-end="url(#gw-arrow-down)"/>
-  <text x="204" y="96" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="600" fill="var(--ed-water, #0284c7)">depth_m = +3.90 m bgl</text>
+  <text x="204" y="96" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="600" fill="var(--ed-water, #0284c7)">depth_m = 3.90 m bgl</text>
   <text x="204" y="114" font-family="Inter, sans-serif" font-size="10.5" fill="var(--ed-muted, #64748b)">Positive downward from ground</text>
 
   <line x1="170" y1="248" x2="196" y2="248" stroke="var(--ed-muted, #64748b)" stroke-width="1.2" stroke-dasharray="3 2"/>
@@ -184,12 +177,12 @@ Groundwater levels in `wrislib` follow the standard hydrogeological convention o
   <text x="204" y="246" font-family="JetBrains Mono, monospace" font-size="11" font-weight="600" fill="var(--ed-text-strong, #0f172a)">well_depth_m = 32.3 m</text>
   <text x="204" y="262" font-family="Inter, sans-serif" font-size="10.5" fill="var(--ed-muted, #64748b)">Total borehole depth</text>
 
-  <text x="428" y="34" font-family="Inter, sans-serif" font-size="10" font-weight="700" letter-spacing="0.08em" fill="var(--ed-muted, #64748b)">SIGN NORMALIZATION (DEFAULT)</text>
+  <text x="428" y="34" font-family="Inter, sans-serif" font-size="10" font-weight="700" letter-spacing="0.08em" fill="var(--ed-muted, #64748b)">SIGN CONVENTION (depth_m)</text>
 
   <rect x="428" y="46" width="328" height="86" rx="8" fill="var(--ed-surface-alt, #f8fafc)" stroke="var(--ed-border, #e2e8f0)" stroke-width="1"/>
   <rect x="442" y="58" width="58" height="20" rx="10" fill="var(--ed-accent-soft, #eef5fb)"/>
   <text x="471" y="72" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" font-weight="600" fill="var(--ed-accent, #0f4c81)">Manual</text>
-  <text x="510" y="72" font-family="JetBrains Mono, monospace" font-size="10.5" fill="var(--ed-muted, #64748b)">HG* · quarterly</text>
+  <text x="510" y="72" font-family="JetBrains Mono, monospace" font-size="10.5" fill="var(--ed-muted, #64748b)">HG* · seasonal</text>
 
   <rect x="442" y="88" width="114" height="30" rx="5" fill="var(--ed-surface, #ffffff)" stroke="var(--ed-border, #e2e8f0)" stroke-width="1"/>
   <text x="499" y="107" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="var(--ed-text, #1e293b)">raw +4.30</text>
@@ -212,17 +205,12 @@ Groundwater levels in `wrislib` follow the standard hydrogeological convention o
   <rect x="428" y="250" width="328" height="28" rx="6" fill="var(--ed-surface-alt, #f8fafc)" stroke="var(--ed-border, #e2e8f0)" stroke-width="1" stroke-dasharray="4 3"/>
   <text x="592" y="268" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" fill="var(--ed-muted, #64748b)">MSL / MS4 (elevation above sea level) excluded by default</text>
 </svg>
-<figcaption>India-WRIS typically encodes manual depth readings (<code>HG*</code>) as positive values and CGWB telemetric piezometer readings (<code>GG*</code>, including West Bengal <code>GGD</code> and <code>GGS</code>) as negative values, though negative raw telemetry is common rather than universal. By default, <code>wrislib</code> converts telemetric readings to positive depths below ground level (m bgl) while preserving negative manual readings as true artesian heads above ground and keeping the upstream sign in <code>raw_value</code>.</figcaption>
+<figcaption>India-WRIS reports manual readings (<code>HG*</code>) as positive depths and telemetric readings (<code>GG*</code>) as negative values on most networks. <code>wrislib</code> converts telemetric depths to positive values in <code>depth_m</code>, preserves negative manual artesian heads, and keeps the reported number in <code>raw_value</code>.</figcaption>
 </figure>
-
-Two normalization safeguards run automatically on every query:
-
-- **Positive-downward depth (`normalize_sign=True`):** Manual monitoring wells (`HG*`) and state boards generally report positive depths, whereas telemetric Digital Water Level Recorders (`GG*`, including West Bengal `GGD` and `GGS`, falling back to the `mode` column when codes are absent) commonly—rather than universally—report negative depths, and some stations report positive or mixed signs in `raw_value`. `wrislib` converts telemetric readings to positive depths below ground level (m bgl) while preserving negative manual readings as true artesian heads above ground (`NEGATIVE_DEPTH`); use `raw_value` to inspect source signs without inferring a physical cause from sign alone. Inspect `raw_value` across periods before combining multi-year telemetric series, as some stations exhibit unexplained upstream sign transitions.
-- **Sea-level elevation exclusion (`include_elevation=False`):** Stations reporting hydraulic head above Mean Sea Level (`MSL` or `MS4`) are excluded by default so sea-level elevations never mix into depth-to-water statistics.
 
 ## Discovery
 
-Browse valid administrative names and river basins offline with `wris.locations()`, or list monitoring wells with `wris.stations()` before requesting time-series data.
+Browse states, districts, and river basins with `wris.locations()`, or list monitoring wells with `wris.stations()` before downloading observations.
 
 === "States and Districts"
 
@@ -231,7 +219,11 @@ Browse valid administrative names and river basins offline with `wris.locations(
 
     all_states = wris.locations("groundwater")
     mh_districts = wris.locations("groundwater", state="Maharashtra")
-    nagpur_matches = wris.locations("groundwater", "district", search="nagpur")
+    nagpur_matches = wris.locations(
+        "groundwater",
+        level="district",
+        search="nagpur",
+    )
     ```
 
 === "Basins and Sub-Basins"
@@ -254,16 +246,23 @@ Browse valid administrative names and river basins offline with `wris.locations(
 
     nagpur_wells = wris.stations("groundwater", district="Nagpur")
     cauvery_wells = wris.stations("groundwater", basin="Cauvery")
-    nearby_wells = wris.stations("groundwater", near=(21.1458, 79.0882, 25.0))
-    goa_wells = wris.stations("groundwater", state="Goa", mode="telemetric")
+    nearby_wells = wris.stations(
+        "groundwater",
+        near=(21.1458, 79.0882, 25.0),
+    )
+    goa_wells = wris.stations(
+        "groundwater",
+        state="Goa",
+        mode="telemetric",
+    )
     ```
 
-`wris.locations()` runs offline. Preview of `wris.locations("groundwater").head(5)`:
+Preview of `wris.locations("groundwater").head(5)`:
 
 <div class="io-output">
   <div class="io-output-bar">
     <span class="io-output-badge">DataFrame</span>
-    <span class="io-output-shape">32 rows × 3 columns · showing 5 × 3</span>
+    <span class="io-output-shape">36 rows × 2 columns · showing 5 × 2</span>
   </div>
   <div class="df-wrap">
     <table class="df-table">
@@ -271,69 +270,69 @@ Browse valid administrative names and river basins offline with `wris.locations(
         <tr>
           <th></th>
           <th>state</th>
-          <th>state_code</th>
           <th class="num">district_count</th>
         </tr>
       </thead>
       <tbody>
         <tr>
           <td>0</td>
-          <td>Andaman &amp; Nicobar</td>
-          <td>41</td>
-          <td class="num">2</td>
+          <td>Andaman and Nicobar Islands</td>
+          <td class="num">3</td>
         </tr>
         <tr>
           <td>1</td>
           <td>Andhra Pradesh</td>
-          <td>01</td>
-          <td class="num">20</td>
+          <td class="num">28</td>
         </tr>
         <tr>
           <td>2</td>
           <td>Arunachal Pradesh</td>
-          <td>02</td>
-          <td class="num">8</td>
+          <td class="num">27</td>
         </tr>
         <tr>
           <td>3</td>
           <td>Assam</td>
-          <td>03</td>
-          <td class="num">28</td>
+          <td class="num">35</td>
         </tr>
         <tr>
           <td>4</td>
           <td>Bihar</td>
-          <td>04</td>
-          <td class="num">41</td>
+          <td class="num">38</td>
         </tr>
       </tbody>
     </table>
   </div>
 </div>
 
-Use `wris.locations()` for states, districts, and river basins, and `wris.stations()` to list monitoring wells. If you already have an observations table, extract unique wells with `wris.stations.from_dataframe(df)`. See [Discovery](../user-guide/discovery.md) for full lookup options, or browse wells visually in the [Explorer](../explorer.md).
+`wris.stations("groundwater", ...)` returns well metadata (coordinates, agency, mode, well depth, aquifer type, plus administrative or basin columns when queried by area). See [Discovery](../user-guide/discovery.md) for lookup options, or browse wells in the [Explorer](../explorer.md).
 
 ## Querying Data
 
-`wris.groundwater()` accepts administrative boundaries, river basins, geographic coordinates, or explicit station codes. Pass an explicit `end=` to bound a fixed historical window; omitting `end=` fetches through today (see [Date Inputs](../user-guide/index.md#date-inputs)).
+`wris.groundwater()` accepts administrative boundaries, river basins, geographic coordinates, custom polygons, or station codes. Omit `end=` to fetch up to today (see [Date Inputs](../user-guide/index.md#date-inputs)).
 
-=== "State / District"
+=== "State and District"
 
     ```python
     import wrislib as wris
 
-    single_district = wris.groundwater(district="Nagpur", start=2023, end=2023)
+    single_district = wris.groundwater(
+        district="Nagpur", start=2023, end=2023,
+    )
     multi_district = wris.groundwater(
         state="Maharashtra",
-        district=["Nagpur", "Amravati"],
-        start="2022-01-01",
+        district=["Nagpur", "Wardha"],
+        start="2023-01-01",
         end="2023-12-31",
+        mode="manual",
     )
-    whole_state = wris.groundwater(state="Goa", start=2023, end=2023)
+    whole_state = wris.groundwater(
+        state="Goa", start=2023, end=2023, mode="manual",
+    )
     multi_state = wris.groundwater(
-        state=["Goa", "Karnataka"],
+        state=["Goa", "Puducherry"],
         start=2023,
         end=2023,
+        mode="manual",
     )
     ```
 
@@ -347,9 +346,9 @@ Use `wris.locations()` for states, districts, and river basins, and `wris.statio
         start="2024-01-01",
         end="2024-01-15",
     )
-    krishna_maharashtra = wris.groundwater(
-        basin="Krishna",
-        state="Maharashtra",
+    cauvery_kerala = wris.groundwater(
+        basin="Cauvery",
+        state="Kerala",
         start="2024-01-01",
         end="2024-01-15",
     )
@@ -366,9 +365,26 @@ Use `wris.locations()` for states, districts, and river basins, and `wris.statio
         end="2024-01-15",
     )
     within_box = wris.groundwater(
-        bbox=(76.0, 11.5, 77.5, 13.0),
+        bbox=(78.9, 21.0, 79.2, 21.25),
         start="2024-01-01",
         end="2024-01-15",
+    )
+    ```
+
+=== "Custom Polygon"
+
+    ```python
+    import wrislib as wris
+
+    watershed_wells = wris.stations(
+        "groundwater",
+        geometry="watershed.geojson",
+    )
+    watershed_gw = wris.groundwater(
+        geometry="watershed.geojson",
+        start="2024-01-01",
+        end="2024-01-15",
+        mode="telemetric",
     )
     ```
 
@@ -377,39 +393,39 @@ Use `wris.locations()` for states, districts, and river basins, and `wris.statio
     ```python
     import wrislib as wris
 
+    single_well = wris.groundwater(
+        station="CGWBNG0558",
+        start="2024-01-01",
+        end="2024-01-15",
+    )
     nagpur_wells = wris.stations("groundwater", district="Nagpur")
-    station_series = wris.groundwater(
-        station=nagpur_wells["station_code"].head(2),
+    from_table = wris.groundwater(
+        station=nagpur_wells.head(3),
         start=2023,
         end=2023,
     )
     ```
 
-`state=`, `district=`, `basin=`, `sub_basin=`, and `station=` accept a single name, a list, or a pandas `Series`, and alternate spellings such as `"Orissa"`, `"Burdwan"`, `"Prayagraj"`, and `"Bengaluru Urban"` resolve automatically.
+`state=`, `district=`, `basin=`, `sub_basin=`, and `station=` accept a single value, a list, or a pandas `Series`, and `station=` also accepts a station `DataFrame` (reading its `station_code` column), such as output from `wris.stations()`. Pass `near=(lat, lon, radius_km)` for a circular radius in kilometres, or `bbox=(min_lon, min_lat, max_lon, max_lat)` for a WGS84 bounding box. `geometry=` accepts a `.geojson`, `.shp`, or `.gpkg` file path, a `GeoDataFrame`, a `GeoSeries`, or a Shapely polygon, reprojecting to WGS84 as needed.
 
-Watershed (`basin=`, `sub_basin=`) and spatial (`near=`, `bbox=`) filters can be combined with `state=` or `district=` and append `basin` and `sub_basin` (plus `distance_km` for `near=`).
-
-`station=` cannot be combined with area or spatial filters and ignores `agency=`. Location, agency, and well details are filled in from the station catalog whenever the station is listed (leaving `tehsil`, `block`, and `village` blank, or all details blank if the station is absent from the catalog).
-
-Error handling follows a uniform rule across all location filters: unknown or misspelled names raise `LocationNotFoundError`, ambiguous district names raise `AmbiguousLocationError` (pass `state=` to disambiguate), valid filters with zero matching wells raise `DataNotAvailableError`, and matched wells with no readings in the requested date window return an empty `DataFrame`.
+Common alternate spellings such as `"Poona"`, `"Allahabad"`, and `"Kaveri"` resolve to their current names. Ambiguous or split names such as `"Aurangabad"`, `"Bilaspur"`, or `"Bengaluru"` raise `AmbiguousLocationError`, requiring `state=` or the full district name (such as `"Bengaluru Urban"`). Unknown names raise `LocationNotFoundError`, and queries with no matching wells or observations raise `DataNotAvailableError`.
 
 ### Modes and Agencies
 
-India-WRIS combines two distinct groundwater monitoring networks under each agency: manual dug wells and piezometers measured roughly four times per year (`mode="manual"`), and telemetric Digital Water Level Recorders reporting every six hours (`mode="telemetric"`).
+India-WRIS combines two groundwater monitoring networks from CGWB and state boards: manual dug wells and piezometers measured seasonally (`mode="manual"`), and telemetric Digital Water Level Recorders (DWLRs) reporting every six hours (`mode="telemetric"`).
 
 | Parameter | Default | Accepted Values | Behavior |
 | --- | --- | --- | --- |
-| `agency` | `"CGWB"` | Single name, list of names, or `"all"` | Selects reporting agencies; for district and state queries, `"all"` discovers every active agency India-WRIS lists for each district |
-| `mode` | `"all"` | `"all"`, `"manual"`, `"telemetric"` | Filters quarterly manual observations, 6-hourly DWLR telemetry, or both |
-| `normalize_sign` | `True` | `True`, `False` | Converts telemetric (`GG*`) readings to positive depths below ground level (m bgl) while preserving negative manual (`HG*`) artesian heads; `False` retains raw upstream signs |
-| `include_elevation` | `False` | `False`, `True` | Excludes Mean Sea Level (`MSL`/`MS4`) gauges by default; `True` retains them with `depth_m = NaN` |
-
-When India-WRIS returns no agency list for a district under `agency="all"`, `wrislib` emits a `UserWarning` and falls back to `CGWB` alongside any explicitly named agencies. Offline district and state queries require explicit agency names rather than `agency="all"`.
+| `agency` | `None` | `None`, agency name, or list of names | Default returns all reporting agencies; pass `"CGWB"` or `["CGWB", "Maharashtra GW"]` to filter (list names with `wris.agencies("groundwater")`) |
+| `mode` | `"all"` | `"all"`, `"manual"`, `"telemetric"` | Filters seasonal manual observations, 6-hourly DWLR telemetry, or both |
+| `include_elevation` | `False` | `False`, `True` | Excludes Mean Sea Level (`MSL`/`MS4`) gauges by default; `True` retains them with `depth_m = NaN` and elevation in `raw_value` |
 
 ```python
 import wrislib as wris
 
-goa_all = wris.groundwater(state="Goa", start=2023, end=2023, agency="all")
+nagpur_cgwb = wris.groundwater(
+    district="Nagpur", start=2023, end=2023, agency="CGWB",
+)
 nagpur_multi = wris.groundwater(
     district="Nagpur",
     start=2023,
@@ -424,42 +440,41 @@ nagpur_tele = wris.groundwater(
 )
 ```
 
-Under default `mode="all"`, 6-hourly telemetric piezometers heavily outweigh quarterly manual wells (in Nagpur during 2023, 11 telemetric wells contributed 98% of readings while 82 manual wells contributed 2%), and `wris.groundwater()` emits a `UserWarning` whenever both modes appear in the result. Filter to a single `mode=` or aggregate per station with `wris.seasonal_summary()` before computing district or basin averages.
+Under default `mode="all"`, 6-hourly DWLRs generate up to ~1,460 rows per well per year compared to roughly four seasonal manual readings, so telemetric wells dominate raw row counts. Filter to a single `mode=` or aggregate to per-well seasonal means with `wris.seasonal_summary()` before computing district or basin averages.
 
-Each row's `mode` is classified from `datatype_code` (`HG*` and `MSL` as `"Manual"`, `GG*` and `MS4` as `"Telemetric"`, falling back to the portal acquisition label when the code is unrecognized) so district, spatial, station, and cached reads agree. Where a well carries both manual (`HGZ`) and telemetric (`GGZ`) observations at the same timestamp, both records are preserved as separate rows; separate `mode` (e.g., `mode="manual"` or `mode="telemetric"`) before reshaping into a wide station × time matrix with `wris.to_wide()`.
+Each row's `mode` comes from `datatype_code` (`HG*` as `"Manual"`, `GG*` as `"Telemetric"`). Where a well has both manual and telemetric observations at the same timestamp, both rows are kept; filter to one `mode` before calling `wris.to_wide()` so they are not averaged together.
 
 ## Working with Results
 
-Filter on `qc_flag` first, then summarize, resample, or export observations using the built-in hydrological transforms.
+Summarize observations by season, check station continuity, plot hydrographs, or export to GIS formats.
 
 ### Seasonal Summary
 
-`wris.seasonal_summary()` aggregates observations into the four India Meteorological Department (IMD) hydrological seasons (`winter`, `pre_monsoon`, `monsoon`, `post_monsoon`) per station. Setting `pivot=True` arranges observed seasons as chronologically ordered columns—ideal for measuring pre-monsoon depletion and monsoon recharge across a monitoring network.
+`wris.seasonal_summary()` computes seasonal mean depth (`m bgl`) per station across the four India Meteorological Department (IMD) seasons: `winter` (Jan–Feb), `pre_monsoon` (Mar–May), `monsoon` (Jun–Sep), and `post_monsoon` (Oct–Dec). With `pivot=True`, each `<year>_<season>` mean becomes a chronological column—for example, across manual wells in Goa during 2023:
 
 <div class="io-pair" markdown="1">
 
 ```python
 import wrislib as wris
 
-nagpur_2018 = wris.groundwater(
-    district="Nagpur",
-    start="2018-01-01",
-    end="2018-09-30",
+goa_2023 = wris.groundwater(
+    state="Goa",
+    start=2023,
+    end=2023,
     mode="manual",
 )
-unflagged = nagpur_2018[nagpur_2018["qc_flag"].isna()]
-seasonal_table = wris.seasonal_summary(unflagged, pivot=True)
+seasonal_table = wris.seasonal_summary(goa_2023, pivot=True)
 cols = [
     "station_code", "station_name", "district",
-    "2018_winter", "2018_pre_monsoon", "2018_monsoon",
+    "2023_winter", "2023_pre_monsoon", "2023_monsoon",
 ]
-seasonal_table[cols].head(5)
+seasonal_table[cols].round(2).head(5)
 ```
 
 <div class="io-output">
   <div class="io-output-bar">
     <span class="io-output-badge">DataFrame</span>
-    <span class="io-output-shape">74 rows × 11 columns · showing 5 × 6</span>
+    <span class="io-output-shape">148 rows × 12 columns · showing 5 × 6</span>
   </div>
   <div class="df-wrap">
     <table class="df-table">
@@ -469,56 +484,56 @@ seasonal_table[cols].head(5)
           <th>station_code</th>
           <th>station_name</th>
           <th>district</th>
-          <th class="num">2018_winter</th>
-          <th class="num">2018_pre_monsoon</th>
-          <th class="num">2018_monsoon</th>
+          <th class="num">2023_winter</th>
+          <th class="num">2023_pre_monsoon</th>
+          <th class="num">2023_monsoon</th>
         </tr>
       </thead>
       <tbody>
         <tr>
           <td>0</td>
-          <td>204443079041101</td>
-          <td>Singori</td>
-          <td>Nagpur</td>
-          <td class="num">4.3</td>
-          <td class="num">6.5</td>
-          <td class="num">1.05</td>
-        </tr>
-        <tr>
-          <td>1</td>
-          <td>204559079305901</td>
-          <td>Bhiwapur</td>
-          <td>Nagpur</td>
-          <td class="num">5.5</td>
-          <td class="num">9.9</td>
-          <td class="num">1.20</td>
-        </tr>
-        <tr>
-          <td>2</td>
-          <td>204630079004501</td>
-          <td>Bela_Pz</td>
-          <td>Nagpur</td>
-          <td class="num">4.3</td>
-          <td class="num">7.5</td>
+          <td>145439074051101</td>
+          <td>Polem(polen)</td>
+          <td>Kushavati</td>
+          <td class="num">2.47</td>
+          <td class="num">5.53</td>
           <td class="num">1.80</td>
         </tr>
         <tr>
+          <td>1</td>
+          <td>145656074032201</td>
+          <td>Daptamol Lolien</td>
+          <td>Kushavati</td>
+          <td class="num">15.74</td>
+          <td class="num">15.92</td>
+          <td class="num">15.81</td>
+        </tr>
+        <tr>
+          <td>2</td>
+          <td>145831074054301</td>
+          <td>Ponquini</td>
+          <td>Kushavati</td>
+          <td class="num">9.30</td>
+          <td class="num">9.54</td>
+          <td class="num">9.01</td>
+        </tr>
+        <tr>
           <td>3</td>
-          <td>204810079254301</td>
-          <td>Nawegaon (Deshmukh)</td>
-          <td>Nagpur</td>
-          <td class="num">7.8</td>
-          <td class="num">11.1</td>
-          <td class="num">2.15</td>
+          <td>145900074063301</td>
+          <td>Hattipal Poinguinem</td>
+          <td>Kushavati</td>
+          <td class="num">16.31</td>
+          <td class="num">8.79</td>
+          <td class="num">6.80</td>
         </tr>
         <tr>
           <td>4</td>
-          <td>204959079155601</td>
-          <td>Pipaldol</td>
-          <td>Nagpur</td>
-          <td class="num">3.0</td>
-          <td class="num">5.5</td>
-          <td class="num">1.40</td>
+          <td>145924074090001</td>
+          <td>Dabel_1</td>
+          <td>Kushavati</td>
+          <td class="num">10.81</td>
+          <td class="num">12.49</td>
+          <td class="num">9.05</td>
         </tr>
       </tbody>
     </table>
@@ -529,23 +544,22 @@ seasonal_table[cols].head(5)
 
 ### Station Coverage
 
-Individual wells enter and leave the monitoring network over multi-year spans (for instance, in Nagpur, manual well `204443079041101` [Singori] and telemetric piezometer `CGWBNG0568` [Narkhed_1] overlap only in 2023), so multi-year district comparisons should verify per-station continuity first. Use `wris.to_wide(..., freq="YS", agg="count")` to count valid readings per well and year:
+Individual wells enter and leave the monitoring network over multi-year periods, so check per-station continuity before comparing trends across years. Use `wris.to_wide(..., freq="YS", agg="count")` on a single mode to count valid readings per well and year, then tally how many years each well reported:
 
 ```python
 import wrislib as wris
 
-nagpur = wris.groundwater(district="Nagpur", start=2022, end=2024)
-unflagged = nagpur[nagpur["qc_flag"].isna()]
-annual_counts = wris.to_wide(unflagged, freq="YS", agg="count")
+nagpur = wris.groundwater(
+    district="Nagpur", start=2020, end=2023, mode="manual",
+)
+annual_counts = wris.to_wide(nagpur, freq="YS", agg="count")
 years_per_well = annual_counts.gt(0).sum()
 years_per_well.nlargest(5)
 ```
 
-When India-WRIS returns no observations for a requested period after retries, the affected periods are listed in `df.attrs.get("unconfirmed_periods", ())` and rechecked automatically on later online queries (see [Local Cache](../user-guide/caching-config.md#local-cache)).
-
 ### Well Hydrograph
 
-Because `depth_m` increases downward, groundwater hydrographs invert the y-axis (`ax.invert_yaxis()`) so the ground surface sits at the top and a falling water table drops downward. Telemetric stations suit continuous daily resampling with `wris.to_wide(..., freq="D")`, while quarterly manual wells are plotted as discrete seasonal points.
+Use `wris.to_wide(..., freq="D")` to resample 6-hourly telemetric series to daily means, or plot seasonal manual readings as discrete points.
 
 === "Telemetric"
 
@@ -560,12 +574,11 @@ Because `depth_m` increases downward, groundwater hydrographs invert the y-axis 
         start="2024-01-01",
         end="2024-05-08",
     )
-    unflagged = well[well["qc_flag"].isna()]
-    daily = wris.to_wide(unflagged, freq="D")
+    daily = wris.to_wide(well, freq="D")
 
     fig, ax = plt.subplots(figsize=(7.6, 3.4))
     ax.plot(
-        unflagged["datetime"], unflagged["depth_m"],
+        well["datetime"], well["depth_m"],
         alpha=0.35, lw=0.9, label="6-hourly",
     )
     ax.plot(
@@ -603,9 +616,8 @@ Because `depth_m` increases downward, groundwater hydrographs invert the y-axis 
         end="2018-09-30",
         mode="manual",
     )
-    unflagged = nagpur[nagpur["qc_flag"].isna()]
     wells = ["Singori", "Bhiwapur", "Bela_Pz"]
-    subset = unflagged[unflagged["station_name"].isin(wells)]
+    subset = nagpur[nagpur["station_name"].isin(wells)]
     wide = wris.to_wide(subset, columns_col="station_name")
 
     fig, ax = plt.subplots(figsize=(7.6, 3.4))
@@ -632,29 +644,23 @@ Because `depth_m` increases downward, groundwater hydrographs invert the y-axis 
 
 ### GIS and Export
 
-Subset downloaded observations spatially with `wris.filter_spatial()`, collapse to unique wells with `wris.stations.from_dataframe()`, and convert directly to a `GeoDataFrame` in `EPSG:4326`:
+Fetch observations within 25 km of a point, summarize to one row per reporting well with `wris.stations.from_dataframe()` (keeping 9 well-metadata columns plus `n_obs`, `first_date`, and `last_date`), and append WGS84 point `geometry` in `EPSG:4326`:
 
 <div class="io-pair" markdown="1">
 
 ```python
 import wrislib as wris
 
-nagpur_gw = wris.groundwater(
-    district="Nagpur",
-    start="2018-01-01",
-    end="2018-09-30",
-    mode="manual",
-)
-unflagged = nagpur_gw[nagpur_gw["qc_flag"].isna()]
-nearby = wris.filter_spatial(
-    unflagged,
+nearby = wris.groundwater(
     near=(21.1458, 79.0882, 25.0),
+    start="2024-01-01",
+    end="2024-01-15",
 )
 stations = wris.stations.from_dataframe(nearby)
 gdf = wris.to_geodataframe(stations)
 cols = [
-    "station_code", "station_name", "well_type",
-    "well_depth_m", "geometry",
+    "station_code", "station_name", "agency",
+    "mode", "geometry",
 ]
 gdf[cols].head(4)
 ```
@@ -662,7 +668,7 @@ gdf[cols].head(4)
 <div class="io-output">
   <div class="io-output-bar">
     <span class="io-output-badge">GeoDataFrame</span>
-    <span class="io-output-shape">27 rows × 20 columns · showing 4 × 5 · EPSG:4326</span>
+    <span class="io-output-shape">16 rows × 13 columns · showing 4 × 5 · EPSG:4326</span>
   </div>
   <div class="df-wrap">
     <table class="df-table">
@@ -671,43 +677,43 @@ gdf[cols].head(4)
           <th></th>
           <th>station_code</th>
           <th>station_name</th>
-          <th>well_type</th>
-          <th class="num">well_depth_m</th>
+          <th>agency</th>
+          <th>mode</th>
           <th>geometry</th>
         </tr>
       </thead>
       <tbody>
         <tr>
           <td>0</td>
-          <td>205930079020001</td>
-          <td>Gumgaon</td>
-          <td>Dug Well</td>
-          <td class="num">10.43</td>
-          <td>POINT (79.0333 20.9917)</td>
+          <td>210510079100301</td>
+          <td>Bahadura</td>
+          <td>Maharashtra GW</td>
+          <td>Telemetric</td>
+          <td>POINT (79.1675 21.08611)</td>
         </tr>
         <tr>
           <td>1</td>
-          <td>205940078553001</td>
-          <td>Amgaon</td>
-          <td>Dug Well</td>
-          <td class="num">8.10</td>
-          <td>POINT (78.925 20.9944)</td>
+          <td>210840079150501</td>
+          <td>Kadholi</td>
+          <td>Maharashtra GW</td>
+          <td>Telemetric</td>
+          <td>POINT (79.25139 21.14444)</td>
         </tr>
         <tr>
           <td>2</td>
-          <td>210112079025501</td>
-          <td>Rui_Gavsi Manapur</td>
-          <td>Dug Well</td>
-          <td class="num">20.00</td>
-          <td>POINT (79.0486 21.02)</td>
+          <td>211547079073401</td>
+          <td>Bhanegaon_1</td>
+          <td>Maharashtra GW</td>
+          <td>Telemetric</td>
+          <td>POINT (79.12609 21.2631)</td>
         </tr>
         <tr>
           <td>3</td>
-          <td>210200079100001</td>
-          <td>Panchgaon</td>
-          <td>Dug Well</td>
-          <td class="num">9.00</td>
-          <td>POINT (79.1667 21.0333)</td>
+          <td>211550079094901</td>
+          <td>Bina_1</td>
+          <td>Maharashtra GW</td>
+          <td>Telemetric</td>
+          <td>POINT (79.16361 21.2638)</td>
         </tr>
       </tbody>
     </table>
@@ -716,13 +722,15 @@ gdf[cols].head(4)
 
 </div>
 
-Pass `out=` directly to `wris.groundwater()` to save results to disk: for `.parquet`, `wrislib` writes deduplicated, sorted rows in batches matching the returned `DataFrame`, while Python still holds the returned `DataFrame` in memory. Use `wris.export()` to write additional formats afterward:
+Pass `out=` directly to `wris.groundwater()` to save results to disk (`.parquet`, `.csv`, `.json`, or `.geojson`), or use `wris.export()` to write additional formats afterward:
 
 ```python
 import wrislib as wris
 
 nagpur_gw = wris.groundwater(
-    district="Nagpur", start=2020, end=2024,
+    district="Nagpur",
+    start="2024-01-01",
+    end="2024-01-15",
     out="outputs/nagpur_gw.parquet",
 )
 wris.export(nagpur_gw, "outputs/nagpur_gw.geojson")
@@ -730,158 +738,68 @@ wris.export(nagpur_gw, "outputs/nagpur_gw.geojson")
 
 ## Output Columns
 
-`wris.groundwater()` returns a 22-column `pandas.DataFrame` sorted by `station_code` and `datetime`. Most workflows rely on eight core columns:
+`wris.groundwater()` returns a 14-column `pandas.DataFrame` sorted by `station_code`, `datetime`, and `datatype_code`. Queries by `state=` or `district=` attach `state` and `district` (16 columns, as in the Quickstart), and queries by `basin=` or `sub_basin=` attach `basin` and `sub_basin`. Most workflows use eight core columns:
 
 | Column | Type | Unit | Description |
 | --- | --- | --- | --- |
 | `station_code` | `str` | — | Unique India-WRIS well identifier |
-| `station_name` | `str` | — | Monitoring station or village name |
-| `datetime` | `datetime64[ns]` | <span class="unit-pill">IST</span> | Observation time (IST, no timezone offset) |
-| `depth_m` | `float64` | <span class="unit-pill">m bgl</span> | Standardized depth to water level below ground |
-| `mode` | `str` | — | `"Manual"` (quarterly) or `"Telemetric"` (6-hourly DWLR) |
-| `well_depth_m` | `float64` | <span class="unit-pill">m</span> | Total constructed well or borehole depth (values `<= 0` converted to `NaN`) |
-| `aquifer_type` | `str` | — | Aquifer classification (e.g., `Unconfined`, `Semi-Confined`, `Confined`) |
-| `qc_flag` | <code>str &#124; None</code> | — | `None` (unflagged) or comma-separated [Quality Flags](#quality-flags) |
+| `station_name` | <code>str &#124; None</code> | — | Monitoring station or village name |
+| `agency` | <code>str &#124; None</code> | — | Reporting agency (e.g., `CGWB`, `Maharashtra GW`) |
+| `datetime` | `datetime64[ns]` | <span class="unit-pill">IST</span> | Observation timestamp (India Standard Time) |
+| `depth_m` | `float64` | <span class="unit-pill">m bgl</span> | Depth to water level below ground |
+| `mode` | <code>str &#124; None</code> | — | `"Manual"` (seasonal) or `"Telemetric"` (6-hourly DWLR) |
+| `well_depth_m` | `float64` | <span class="unit-pill">m</span> | Total constructed well or borehole depth |
+| `aquifer_type` | <code>str &#124; None</code> | — | Aquifer classification (e.g., `Unconfined`, `Semi-Confined`, `Confined`) |
 
-??? info "Full Output Schema (22 columns + spatial extensions)"
+??? info "Full Output Schema (14 base columns + area extensions)"
 
-    <p class="schema-group-title">Identifiers and Time</p>
+    <p class="schema-group-title">Identifiers and Agency</p>
 
     | Column | Type | Description |
     | --- | --- | --- |
     | `station_code` | `str` | Unique India-WRIS well identifier |
-    | `station_name` | `str` | Monitoring station or village name |
-    | `datetime` | `datetime64[ns]` | Observation timestamp in IST (no timezone offset) |
+    | `station_name` | <code>str &#124; None</code> | Monitoring station or village name |
+    | `agency` | <code>str &#124; None</code> | Reporting agency (e.g., `CGWB`, `Maharashtra GW`) |
+    | `datetime` | `datetime64[ns]` | Observation timestamp (India Standard Time) |
 
     <p class="schema-group-title">Measurements and Mode</p>
 
     | Column | Type | Description |
     | --- | --- | --- |
-    | `depth_m` | `float64` | Depth to water level in <span class="unit-pill">m bgl</span> (`NaN` for missing-data placeholders and elevation gauges) |
-    | `raw_value` | `float64` | Unmodified numeric value returned by India-WRIS |
-    | `unit` | `str` | Unit string reported upstream (typically `m`) |
-    | `mode` | `str` | Acquisition mode: `"Manual"` or `"Telemetric"` |
-    | `datatype_code` | `str` | Upstream code (`GG*` such as `GGZ` and West Bengal `GGD`/`GGS`, `HG*` such as `HGZ`, `MSL`, `MS4`) |
-    | `description` | `str` | Upstream datatype description |
-    | `qc_flag` | <code>str &#124; None</code> | `None` (unflagged) or comma-separated diagnostic codes |
+    | `depth_m` | `float64` | Depth to water level in <span class="unit-pill">m bgl</span> (`NaN` for missing placeholders and elevation gauges) |
+    | `raw_value` | `float64` | Original numeric value returned by India-WRIS |
+    | `unit` | <code>str &#124; None</code> | Unit reported by India-WRIS (typically `m`) |
+    | `datatype_code` | <code>str &#124; None</code> | India-WRIS data-type code (`GG*` for telemetric depth, `HG*` for manual depth, `MSL`/`MS4` for elevation) |
+    | `mode` | <code>str &#124; None</code> | Acquisition mode: `"Manual"` or `"Telemetric"` |
 
-    <p class="schema-group-title">Location and Well Metadata</p>
+    <p class="schema-group-title">Coordinates and Well Metadata</p>
 
     | Column | Type | Description |
     | --- | --- | --- |
-    | `state` | `str` | State or union territory name |
-    | `district` | `str` | District name |
-    | `tehsil` | `str` | Tehsil or taluka (`None` when upstream placeholder is blank) |
-    | `block` | `str` | Administrative block |
-    | `village` | `str` | Village name |
     | `latitude` | `float64` | Latitude in decimal degrees (<span class="unit-pill">WGS84</span>) |
     | `longitude` | `float64` | Longitude in decimal degrees (<span class="unit-pill">WGS84</span>) |
-    | `well_type` | `str` | Structure type (`Dug Well`, `Piezometer`, `Bore Well`, etc.) |
-    | `well_depth_m` | `float64` | Total constructed well depth in <span class="unit-pill">m</span> (values `<= 0` converted to `NaN`) |
-    | `aquifer_type` | `str` | Aquifer classification (`Unconfined`, `Semi-Confined`, `Confined`) |
+    | `well_type` | <code>str &#124; None</code> | Structure type (`Dug Well`, `Piezometer`, `Bore Well`, etc.) |
+    | `well_depth_m` | `float64` | Total constructed well depth in <span class="unit-pill">m</span> |
+    | `aquifer_type` | <code>str &#124; None</code> | Aquifer classification (`Unconfined`, `Semi-Confined`, `Confined`) |
 
-    <p class="schema-group-title">Source and Spatial Extensions</p>
+    <p class="schema-group-title">Area Extensions (attached when queried)</p>
 
     | Column | Type | Description |
     | --- | --- | --- |
-    | `agency` | `str` | Reporting agency (e.g., `CGWB`, `Maharashtra GW`) |
-    | `station_status` | `str` | Operational status (`Active`, `Closed`, etc.) |
-    | `basin` | `str` | Attached on `basin=`, `sub_basin=`, `near=`, or `bbox=` queries |
-    | `sub_basin` | `str` | Attached on `basin=`, `sub_basin=`, `near=`, or `bbox=` queries |
-    | `distance_km` | `float64` | Great-circle distance in <span class="unit-pill">km</span> attached on `near=` queries |
+    | `state` | <code>str &#124; None</code> | Attached on `state=` or `district=` queries |
+    | `district` | <code>str &#124; None</code> | Attached on `state=` or `district=` queries |
+    | `basin` | <code>str &#124; None</code> | Attached on `basin=` or `sub_basin=` queries |
+    | `sub_basin` | <code>str &#124; None</code> | Attached on `basin=` or `sub_basin=` queries |
 
-See [Data Sources](../reference/data-sources.md) and [Configuration](../user-guide/caching-config.md) for portal details, caching behavior, and query metadata (`df.attrs`).
+Query metadata (date bounds and station counts) is stored in `df.attrs`; see [Data Sources](../reference/data-sources.md) and [Configuration](../user-guide/caching-config.md) for portal and caching details.
 
-## Quality Flags
+## Data Handling
 
-Original readings are kept and issues are marked as comma-separated codes in `qc_flag` (for example, `EXCEEDS_WELL_DEPTH,FLATLINE`) rather than discarding rows.
+`wrislib` applies three mechanical adjustments when loading India-WRIS groundwater observations:
 
-Missing-data placeholders become `NaN` in `depth_m` (preserving `raw_value`), `(0.0, 0.0)` coordinates become `NaN` in `latitude`/`longitude`, and blank text placeholders are cleaned to `None`.
-
-| Flag | Condition | Value Handling |
-| --- | --- | --- |
-| <span class="na">None</span> | Unflagged — no structural rule triggered (not a guarantee of field accuracy) | Preserved |
-| <span class="flag-pill flag-warn">NON_DEPTH_DATATYPE</span> | Sea-level elevation (`MSL`, `MS4`, or `"AMSL"` in description), not depth below ground | `depth_m = NaN` (`raw_value` kept); excluded by default |
-| <span class="flag-pill flag-err">SENTINEL_VALUE</span> | Missing-data placeholder (`-99.9`, `-99.99`, `-999`, `-999.999`, `-9999`, `999`, `9999`) | `depth_m = NaN` (`raw_value` kept) |
-| <span class="flag-pill flag-warn">MISSING_VALUE</span> | Missing or unreadable reading | Preserved as `NaN` |
-| <span class="flag-pill flag-warn">INVALID_COORDS</span> | Coordinates are `(0, 0)`, outside India (`6–38°N`, `68–98°E`), or outside the reported state's bounding box | `(0, 0)` set to `NaN`; `depth_m` preserved |
-| <span class="flag-pill flag-warn">NEGATIVE_DEPTH</span> | `depth_m < 0` (manual artesian readings even with `normalize_sign=True`, or telemetric readings when `normalize_sign=False`) | Flag only |
-| <span class="flag-pill flag-warn">EXCEEDS_WELL_DEPTH</span> | `abs(depth_m) > well_depth_m + 0.5 m` (where `well_depth_m > 0`, tolerant of float32 boundary rounding) | Flag only |
-| <span class="flag-pill flag-err">EXTREME_DEPTH</span> | `abs(depth_m) > 500 m` | Flag only |
-| <span class="flag-pill flag-warn">FLATLINE</span> | 28 or more consecutive identical telemetric depth readings within the requested period when intervals do not exceed 48 hours — a quality-screening flag for repeated values rather than proof of instrument failure | Flag only |
-
-- **Keep `INVALID_COORDS` for non-spatial statistics:** Rows flagged solely with `INVALID_COORDS` still carry valid `depth_m` readings; keep them for district time-series averages and exclude them only when mapping or running coordinate-based spatial filters.
-- **Inspect placeholder well depths:** Several state groundwater boards store `well_depth_m = 1.0` m as a metadata placeholder on deeper piezometers, triggering `EXCEEDS_WELL_DEPTH` on otherwise valid readings; check `well_depth_m` before discarding flagged rows.
-- **Float32-rounded placeholders:** Rounded upstream placeholders such as `-999.9990234375` are matched alongside exact sentinels, mapped to `depth_m = NaN` with `SENTINEL_VALUE` while keeping `raw_value` intact, and refreshed automatically when re-running on cached data.
-
-Filter explicitly before computing statistics, or inspect flagged rows to audit well-depth anomalies and stuck sensors:
-
-<div class="io-pair" markdown="1">
-
-```python
-import wrislib as wris
-
-nagpur_gw = wris.groundwater(
-    district="Nagpur",
-    start="2018-01-01",
-    end="2018-09-30",
-    mode="manual",
-)
-unflagged = nagpur_gw[nagpur_gw["qc_flag"].isna()]
-flagged = nagpur_gw[nagpur_gw["qc_flag"].notna()]
-cols = [
-    "station_code", "station_name", "datetime", "depth_m",
-    "well_depth_m", "well_type", "qc_flag",
-]
-flagged[cols]
-```
-
-<div class="io-output">
-  <div class="io-output-bar">
-    <span class="io-output-badge">DataFrame</span>
-    <span class="io-output-shape">2 rows × 22 columns · showing 2 × 7</span>
-  </div>
-  <div class="df-wrap">
-    <table class="df-table">
-      <thead>
-        <tr>
-          <th></th>
-          <th>station_code</th>
-          <th>station_name</th>
-          <th>datetime</th>
-          <th class="num">depth_m</th>
-          <th class="num">well_depth_m</th>
-          <th>well_type</th>
-          <th>qc_flag</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>60</td>
-          <td>210142079181801</td>
-          <td>Mangli1</td>
-          <td>2018-05-20 06:00:00</td>
-          <td class="num">13.1</td>
-          <td class="num">11.95</td>
-          <td>Dug Well</td>
-          <td><span class="flag-pill flag-warn">EXCEEDS_WELL_DEPTH</span></td>
-        </tr>
-        <tr>
-          <td>170</td>
-          <td>211807078450502</td>
-          <td>Ramgiri</td>
-          <td>2018-05-20 06:00:00</td>
-          <td class="num">11.9</td>
-          <td class="num">11.00</td>
-          <td>Dug Well</td>
-          <td><span class="flag-pill flag-warn">EXCEEDS_WELL_DEPTH</span></td>
-        </tr>
-      </tbody>
-    </table>
-  </div>
-</div>
-
-</div>
+- **Depth sign:** Telemetric readings (`GG*`) are converted to positive metres below ground in `depth_m`; manual readings (`HG*`) preserve negative values for artesian heads, and `raw_value` keeps the reported number.
+- **Missing placeholders:** Sentinel values (`-99.9`, `-99.99`, `-999`, `-999.999`, `-9999`, `999`, `9999`) are replaced with `NaN` in `depth_m` while `raw_value` retains the reported value.
+- **Elevation gauges:** Mean Sea Level readings (`MSL`, `MS4`) are excluded by default; pass `include_elevation=True` to include them with `depth_m = NaN` and elevation in `raw_value`.
 
 ## See Also
 
@@ -889,4 +807,4 @@ flagged[cols]
 - [Transforms](../user-guide/transforms-export.md) — reshape into wide matrices, compute IMD seasonal summaries, convert to GeoDataFrames, and export files.
 - [Configuration](../user-guide/caching-config.md) — local cache management, offline mode, and session settings.
 - [API Reference](../reference/api.md#wrisgroundwater) — complete parameter signature, return types, and exceptions for `wris.groundwater()`.
-- [Data Sources](../reference/data-sources.md) — upstream India-WRIS portal coverage, station catalog architecture, and known quirks.
+- [Data Sources](../reference/data-sources.md) — India-WRIS portal coverage and known data notes.

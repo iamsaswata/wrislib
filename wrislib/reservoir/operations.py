@@ -124,7 +124,6 @@ FFS_CATALOG_COLUMNS: list[str] = [
     "mwl_m",
     "latitude",
     "longitude",
-    "str_unreconciled",
 ]
 
 _DEFAULT_FFS_DATA_PATH: Path = (
@@ -189,7 +188,6 @@ class FfsStationRecord:
     longitude: float | None
     frl_m: float | None
     mwl_m: float | None
-    str_unreconciled: bool
     aliases: tuple[str, ...]
 
 
@@ -202,8 +200,6 @@ def _empty_ffs_catalog_frame() -> pd.DataFrame:
     for col in FFS_CATALOG_COLUMNS:
         if col in _CATALOG_FLOAT_COLUMNS:
             columns[col] = pd.Series(dtype="float64")
-        elif col == "str_unreconciled":
-            columns[col] = pd.Series(dtype="bool")
         else:
             columns[col] = pd.Series(dtype="object")
     return pd.DataFrame(columns)
@@ -257,7 +253,6 @@ class FfsReservoirRegistry(BaseReservoirRegistry[FfsStationRecord]):
                 longitude=_to_optional_float(entry.get("longitude")),
                 frl_m=_to_optional_float(entry.get("frl_m")),
                 mwl_m=_to_optional_float(entry.get("mwl_m")),
-                str_unreconciled=bool(entry.get("str_unreconciled", False)),
                 aliases=aliases,
             )
             records.append(record)
@@ -405,14 +400,12 @@ class FfsReservoirRegistry(BaseReservoirRegistry[FfsStationRecord]):
                 "mwl_m": rec.mwl_m,
                 "latitude": rec.latitude,
                 "longitude": rec.longitude,
-                "str_unreconciled": rec.str_unreconciled,
             }
             for rec in records
         ]
         df = pd.DataFrame(rows, columns=FFS_CATALOG_COLUMNS)
         for col in _CATALOG_FLOAT_COLUMNS:
             df[col] = pd.to_numeric(df[col], errors="coerce").astype("float64")
-        df["str_unreconciled"] = df["str_unreconciled"].astype("bool")
         return filter_spatial(df, near=near, bbox=bbox, geometry=geometry)
 
     def locations_frame(

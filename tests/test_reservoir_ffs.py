@@ -128,7 +128,7 @@ def _time_filtered_handler(
     return _handle
 
 
-def test_ffs_registry_loads_145_stations_trailing_whitespace_enriched_frl_and_unreconciled() -> None:
+def test_ffs_registry_loads_145_stations_trailing_whitespace_and_enriched_frl() -> None:
     registry = FfsReservoirRegistry()
     records = registry.list_stations()
     assert len(records) == 145
@@ -164,14 +164,6 @@ def test_ffs_registry_loads_145_stations_trailing_whitespace_enriched_frl_and_un
     dharoi = registry.get_by_station_code("018MAHGAND")
     assert dharoi is not None
     assert dharoi.frl_m == pytest.approx(189.59)
-
-    unreconciled = {rec.station_code for rec in records if rec.str_unreconciled}
-    assert unreconciled == {
-        "50-LGDHYD",
-        "001BOBO-INFLOW",
-        "010-lkdhyd",
-        "031-HDCHENNAI",
-    }
 
     majalgaon = registry.get_by_station_code("035-UGDHYD")
     assert majalgaon is not None
@@ -218,6 +210,19 @@ def test_ffs_registry_resolution_and_stations_frame_filters() -> None:
 
     full_df = registry.stations_frame()
     assert len(full_df) == 145
+    assert FFS_CATALOG_COLUMNS == [
+        "ffs_station_code",
+        "reservoir_id",
+        "reservoir_name",
+        "state",
+        "district",
+        "basin",
+        "river",
+        "frl_m",
+        "mwl_m",
+        "latitude",
+        "longitude",
+    ]
     assert list(full_df.columns) == FFS_CATALOG_COLUMNS
 
     uk_df = registry.stations_frame(state="Uttarakhand")
@@ -885,7 +890,6 @@ def test_ffs_registry_underscore_river_normalization(tmp_path: Path) -> None:
                         "longitude": 84.5,
                         "frl_m": 250.0,
                         "mwl_m": None,
-                        "str_unreconciled": False,
                         "aliases": [],
                     }
                 ]

@@ -1,7 +1,7 @@
 # wrislib
 
 <p class="page-lead">
-<code>wrislib</code> provides programmatic access to Indian hydrological and water-resources observations from official national portals, delivered as analysis-ready tables with consistent units, coordinates, and quality checks.
+<code>wrislib</code> provides programmatic access to Indian hydrological and water-resources observations from official national portals, delivered as analysis-ready tables with consistent units, coordinates, and timestamps.
 </p>
 
 ## Datasets
@@ -11,22 +11,22 @@
 <div class="dataset-card" markdown="1">
 <div class="dataset-card-fn">wris.groundwater()</div>
 <div class="dataset-card-title" markdown="1">[Groundwater](datasets/groundwater.md)</div>
-<p class="dataset-card-desc">Well water-level observations across manual and telemetric monitoring networks nationwide.</p>
-<div class="dataset-card-meta">32 states/UTs · 705 districts · Seasonal and 6‑hourly</div>
+<p class="dataset-card-desc">Depth-to-water observations from Central Ground Water Board (CGWB) and state monitoring wells across India.</p>
+<div class="dataset-card-meta">CGWB and state boards · Seasonal and 6&#8209;hourly</div>
 </div>
 
 <div class="dataset-card" markdown="1">
 <div class="dataset-card-fn">wris.reservoir()</div>
 <div class="dataset-card-title" markdown="1">[Reservoir Storage](datasets/reservoir-storage.md)</div>
-<p class="dataset-card-desc">Multi-decade water surface elevation and live storage across CWC and state reservoirs.</p>
-<div class="dataset-card-meta">178 CWC dams and state agencies · 1991–present · Weekly / daily</div>
+<p class="dataset-card-desc">Multi-decade water surface elevation, live storage, and 10-year normals across Central Water Commission (CWC) and state reservoirs.</p>
+<div class="dataset-card-meta">CWC and state agencies · 1991–present · Weekly and daily</div>
 </div>
 
 <div class="dataset-card" markdown="1">
 <div class="dataset-card-fn">wris.reservoir_operations()</div>
 <div class="dataset-card-title" markdown="1">[Reservoir Operations](datasets/reservoir-operations.md)</div>
-<p class="dataset-card-desc">Hourly water level, inflow, outflows, rainfall, and operational storage across flood-forecast reservoirs.</p>
-<div class="dataset-card-meta">145 CWC FFS stations · ~2014–present · Hourly and daily</div>
+<p class="dataset-card-desc">Hourly and sub-daily water level, inflow, outflow, rainfall, and operational storage at flood-forecast dams.</p>
+<div class="dataset-card-meta">CWC Flood Forecast System · ~2014–present · Hourly and sub&#8209;daily</div>
 </div>
 
 </div>
@@ -38,10 +38,12 @@
     ```python
     import wrislib as wris
 
-    gw = wris.groundwater(
-        district="Nagpur", start=2023, end=2023, mode="manual"
+    nagpur = wris.groundwater(
+        district="Nagpur", start="2024-01-01", end="2024-01-15"
     )
-    unflagged = gw[gw["qc_flag"].isna()]
+    goa_manual = wris.groundwater(
+        state="Goa", start=2023, end=2023, mode="manual"
+    )
     ```
 
 === "Reservoir Storage"
@@ -70,30 +72,30 @@
 
 <div class="compare-card" markdown="1">
 <div class="compare-eyebrow">Physical Consistency</div>
-<div class="compare-title">Standardized units and datums</div>
+<div class="compare-title">Standardized units and coordinates</div>
 
-Consistent physical units, coordinate systems, and depth or elevation datums across every state and agency.
-</div>
-
-<div class="compare-card" markdown="1">
-<div class="compare-eyebrow">Transparent QC</div>
-<div class="compare-title">Quality flags without data loss</div>
-
-Original readings are preserved while suspicious values and data anomalies are flagged for inspection.
+Consistent physical units, WGS84 coordinates, and depth or elevation conventions across every state and agency.
 </div>
 
 <div class="compare-card" markdown="1">
 <div class="compare-eyebrow">Flexible Queries</div>
-<div class="compare-title">Consistent queries across datasets</div>
+<div class="compare-title">One interface across datasets</div>
 
-Query any dataset by name, administrative boundary, river basin, radius, or bounding box using one shared interface.
+Query any dataset by station or reservoir, state, district, river basin, radius, bounding box, or custom polygon (`geometry=`).
 </div>
 
 <div class="compare-card" markdown="1">
 <div class="compare-eyebrow">Ready for Analysis</div>
-<div class="compare-title">Transforms, geospatial tools, and caching</div>
+<div class="compare-title">Transforms, spatial tools, and export</div>
 
-Built-in seasonal summaries, time-series matrices, geospatial conversion, and export—with automatic local caching.
+Built-in seasonal summaries, wide time-series matrices, `GeoDataFrame` conversion, and direct file export.
+</div>
+
+<div class="compare-card" markdown="1">
+<div class="compare-eyebrow">Local Cache</div>
+<div class="compare-title">Fast repeat queries and offline replay</div>
+
+Automatic Parquet caching keeps repeated queries fast and lets cached workflows run offline (`offline=True`).
 </div>
 
 </div>
@@ -101,6 +103,6 @@ Built-in seasonal summaries, time-series matrices, geospatial conversion, and ex
 ## Next Steps
 
 - [Getting Started](getting-started.md) — install `wrislib` and walk through a complete discover, fetch, and export workflow.
-- [User Guide](user-guide/index.md) — date conventions, discovery, quality flags, transforms, and configuration.
+- [User Guide](user-guide/index.md) — date conventions, discovery, transforms, local caching, and configuration.
 - [Explorer](explorer.md) — interactive map to browse stations across all three datasets, draw spatial selections, and copy ready-to-run `wrislib` queries.
 - [API Reference](reference/api.md) — full signatures, parameters, and return schemas for every public function.

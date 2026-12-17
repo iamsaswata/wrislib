@@ -17,7 +17,9 @@ Signatures, parameters, return columns, clients, and exceptions for every public
 <div class="compare-eyebrow">Official Portals</div>
 <div class="compare-title" markdown="1">[Data Sources](data-sources.md)</div>
 
-Coverage, temporal spans, archive delivery, and known upstream quirks across India-WRIS, CWC RSMS, and CWC FFS.
+Coverage, temporal spans, archive delivery, hosted boundaries, and known portal quirks across India-WRIS, CWC RSMS, and CWC FFS.
 </div>
 
 </div>
+
+See [Changelog](changelog.md) for release history and breaking changes.

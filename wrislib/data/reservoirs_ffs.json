@@ -18,7 +18,6 @@
       "frl_m": 519.6,
       "mwl_m": 519.6,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "lal bahadur shastri",
         "lal bahadur shastri sagar",
@@ -40,7 +39,6 @@
       "frl_m": 274.39,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -58,7 +56,6 @@
       "frl_m": 252.44,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -76,7 +73,6 @@
       "frl_m": 346.25,
       "mwl_m": 346.85,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "madikheda",
         "madikhera",
@@ -100,7 +96,6 @@
       "frl_m": 462.07,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": true,
       "aliases": [
         "sileru",
         "Balimela Reservoir",
@@ -122,7 +117,6 @@
       "frl_m": 222.96,
       "mwl_m": 223.3,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -140,7 +134,6 @@
       "frl_m": 341.64,
       "mwl_m": 342.934,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "ban sagar",
         "Bansagar Dam_1"
@@ -161,7 +154,6 @@
       "frl_m": 422.76,
       "mwl_m": 425.7,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "rani avanti bai sagar",
         "rani avantibai sagar",
@@ -184,7 +176,6 @@
       "frl_m": 348.55,
       "mwl_m": 351.45,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "barna",
         "Barna Reservoir"
@@ -205,7 +196,6 @@
       "frl_m": 232.85,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -223,7 +213,6 @@
       "frl_m": 344.4,
       "mwl_m": 345.6,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -241,7 +230,6 @@
       "frl_m": 657.75,
       "mwl_m": 657.75,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Bhadra Reservoir"
       ]
@@ -261,7 +249,6 @@
       "frl_m": null,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -279,7 +266,6 @@
       "frl_m": 496.83,
       "mwl_m": 497.58,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "ujjani",
         "ujjaini",
@@ -304,7 +290,6 @@
       "frl_m": 315.5,
       "mwl_m": 316.345,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Bisalpur Reservoir"
       ]
@@ -324,7 +309,6 @@
       "frl_m": 221.5,
       "mwl_m": 222.5,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -342,7 +326,6 @@
       "frl_m": 189.0,
       "mwl_m": 192.0,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -360,7 +343,6 @@
       "frl_m": 26.03,
       "mwl_m": 26.03,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -378,7 +360,6 @@
       "frl_m": 79.86,
       "mwl_m": 80.6,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "madhuban",
         "madhuban dam",
@@ -400,7 +381,6 @@
       "frl_m": 184.1,
       "mwl_m": 185.06,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Dantiwada Reservoir",
         "Dantiwada Dam"
@@ -421,7 +401,6 @@
       "frl_m": 333.0,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Doyang Hep Reservoir"
       ]
@@ -441,7 +420,6 @@
       "frl_m": null,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -459,7 +437,6 @@
       "frl_m": 94.5,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -477,7 +454,6 @@
       "frl_m": 431.9,
       "mwl_m": 433.4,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -495,7 +471,6 @@
       "frl_m": 110.37,
       "mwl_m": 113.08,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -513,7 +488,6 @@
       "frl_m": 399.9,
       "mwl_m": 399.9,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Gandhi Sagar Reservoir"
       ]
@@ -533,7 +507,6 @@
       "frl_m": 590.06,
       "mwl_m": 590.06,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Getalsud Reservoir"
       ]
@@ -553,7 +526,6 @@
       "frl_m": 662.94,
       "mwl_m": 662.94,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "hidkal",
         "hidkal dam",
@@ -577,7 +549,6 @@
       "frl_m": 183.18,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -595,7 +566,6 @@
       "frl_m": 245.5,
       "mwl_m": 245.7,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -613,7 +583,6 @@
       "frl_m": 38.1,
       "mwl_m": 39.1,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -631,7 +600,6 @@
       "frl_m": 59.21,
       "mwl_m": 59.21,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -649,7 +617,6 @@
       "frl_m": 305.85,
       "mwl_m": 307.39,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -667,7 +634,6 @@
       "frl_m": 871.42,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Harangi Reservoir"
       ]
@@ -687,7 +653,6 @@
       "frl_m": 334.0,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -705,7 +670,6 @@
       "frl_m": 890.63,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Hemavathy Reservoir"
       ]
@@ -725,7 +689,6 @@
       "frl_m": 97.84,
       "mwl_m": 98.75,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Hinglow Dam"
       ]
@@ -745,7 +708,6 @@
       "frl_m": 524.87,
       "mwl_m": 531.4,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -763,7 +725,6 @@
       "frl_m": 192.02,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Hirakud Reservoir"
       ]
@@ -783,7 +744,6 @@
       "frl_m": 644.75,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -801,7 +761,6 @@
       "frl_m": 169.0,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Idamalayar Reservoir"
       ]
@@ -821,7 +780,6 @@
       "frl_m": 732.43,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Idukki Reservoir",
         "Idukki (Eb)/Idukki Arch Reservoir"
@@ -842,7 +800,6 @@
       "frl_m": 262.13,
       "mwl_m": 263.35,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Indira Sagar Reservoir"
       ]
@@ -862,7 +819,6 @@
       "frl_m": 108.23,
       "mwl_m": 108.23,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -880,7 +836,6 @@
       "frl_m": 441.0,
       "mwl_m": 445.3,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Isapur Reservoir"
       ]
@@ -900,7 +855,6 @@
       "frl_m": 298.7,
       "mwl_m": 300.84,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -918,7 +872,6 @@
       "frl_m": 313.4,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "jawai"
       ]
@@ -938,7 +891,6 @@
       "frl_m": 463.91,
       "mwl_m": 465.5,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "nath sagar",
         "nathsagar",
@@ -962,7 +914,6 @@
       "frl_m": 631.5,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -980,7 +931,6 @@
       "frl_m": 696.16,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Kabini Reservoir"
       ]
@@ -1000,7 +950,6 @@
       "frl_m": 127.71,
       "mwl_m": 127.71,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Kadana Reservoir",
         "Kadana Dam"
@@ -1021,7 +970,6 @@
       "frl_m": 213.21,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "kaddam knr",
         "kaddam k.n.r.",
@@ -1044,7 +992,6 @@
       "frl_m": 316.0,
       "mwl_m": 316.0,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -1062,7 +1009,6 @@
       "frl_m": 134.11,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Kangsabati Reservoir"
       ]
@@ -1082,7 +1028,6 @@
       "frl_m": 587.8,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Karanja Dam"
       ]
@@ -1102,7 +1047,6 @@
       "frl_m": 136.8,
       "mwl_m": 138.0,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -1120,7 +1064,6 @@
       "frl_m": 725.0,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Khandong Dam"
       ]
@@ -1140,7 +1083,6 @@
       "frl_m": 200.25,
       "mwl_m": 201.75,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -1158,7 +1100,6 @@
       "frl_m": 427.94,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Konar Reservoir"
       ]
@@ -1178,7 +1119,6 @@
       "frl_m": 74.676,
       "mwl_m": 79.268,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -1196,7 +1136,6 @@
       "frl_m": 260.48,
       "mwl_m": 260.91,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -1214,7 +1153,6 @@
       "frl_m": 659.43,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "koyna",
         "shivaji sagar",
@@ -1238,7 +1176,6 @@
       "frl_m": 483.108,
       "mwl_m": 484.632,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -1256,7 +1193,6 @@
       "frl_m": 752.49,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "krs",
         "krishnaraja sagar",
@@ -1279,7 +1215,6 @@
       "frl_m": 100.0,
       "mwl_m": 102.6,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -1297,7 +1232,6 @@
       "frl_m": 278.892,
       "mwl_m": 280.42,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "bhavanisagar",
         "bhavani sagar",
@@ -1321,7 +1255,6 @@
       "frl_m": 838.2,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "jalaput",
         "jalaput dam",
@@ -1344,7 +1277,6 @@
       "frl_m": 65.0,
       "mwl_m": 65.0,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -1362,7 +1294,6 @@
       "frl_m": 348.7,
       "mwl_m": 350.7,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "ravishankar sagar",
         "ravi shankar sagar",
@@ -1386,7 +1317,6 @@
       "frl_m": 281.5,
       "mwl_m": 281.5,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Mahi Bajaj Sagar Dam"
       ]
@@ -1406,7 +1336,6 @@
       "frl_m": 150.88,
       "mwl_m": 151.79,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Maithon Reservoir"
       ]
@@ -1426,7 +1355,6 @@
       "frl_m": 431.8,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "manjlegaon"
       ]
@@ -1446,7 +1374,6 @@
       "frl_m": 633.83,
       "mwl_m": 633.83,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Malaprabha Reservoir",
         "Malaprabha Dam"
@@ -1467,7 +1394,6 @@
       "frl_m": 109.12,
       "mwl_m": 112.165,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Manimuthar Dam"
       ]
@@ -1487,7 +1413,6 @@
       "frl_m": 308.46,
       "mwl_m": 310.04,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Matatila Reservoir"
       ]
@@ -1507,7 +1432,6 @@
       "frl_m": 121.31,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "massanjore",
         "masanjor",
@@ -1530,7 +1454,6 @@
       "frl_m": 240.79,
       "mwl_m": 242.62,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "stanley",
         "stanley reservoir",
@@ -1552,7 +1475,6 @@
       "frl_m": 318.0,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -1570,7 +1492,6 @@
       "frl_m": 359.66,
       "mwl_m": 363.08,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "hasdeo",
         "hasdeo bango",
@@ -1596,7 +1517,6 @@
       "frl_m": 552.3,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Mula Reservoir",
         "Mula Dam"
@@ -1617,7 +1537,6 @@
       "frl_m": 196.6,
       "mwl_m": 196.6,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "musi",
         "Musi Dam"
@@ -1638,7 +1557,6 @@
       "frl_m": 179.83,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Nagarjuna Sagar Dam"
       ]
@@ -1658,7 +1576,6 @@
       "frl_m": 492.25,
       "mwl_m": 492.25,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "narayanapura",
         "narayanapur",
@@ -1682,7 +1599,6 @@
       "frl_m": 32.77,
       "mwl_m": 32.77,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -1700,7 +1616,6 @@
       "frl_m": 179.07,
       "mwl_m": 181.34,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -1718,7 +1633,6 @@
       "frl_m": 428.24,
       "mwl_m": 428.24,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "nizamsagar",
         "Nizamsagar Reservoir"
@@ -1739,7 +1653,6 @@
       "frl_m": 533.5,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -1757,7 +1670,6 @@
       "frl_m": 196.6,
       "mwl_m": 199.62,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Omkareshwar (NHPC) Reservoir"
       ]
@@ -1777,7 +1689,6 @@
       "frl_m": 127.41,
       "mwl_m": 128.015,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Panam Reservoir",
         "Panam Dam"
@@ -1798,7 +1709,6 @@
       "frl_m": 258.62,
       "mwl_m": 258.62,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -1816,7 +1726,6 @@
       "frl_m": 132.59,
       "mwl_m": 132.59,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "panchet",
         "panchat",
@@ -1839,7 +1748,6 @@
       "frl_m": 245.15,
       "mwl_m": 246.215,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -1857,7 +1765,6 @@
       "frl_m": 490.0,
       "mwl_m": 493.6,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "totladoh",
         "totladoh dam",
@@ -1880,7 +1787,6 @@
       "frl_m": 625.75,
       "mwl_m": 626.97,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -1898,7 +1804,6 @@
       "frl_m": null,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -1916,7 +1821,6 @@
       "frl_m": 42.67,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -1934,7 +1838,6 @@
       "frl_m": 17.39,
       "mwl_m": 18.3,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -1952,7 +1855,6 @@
       "frl_m": 318.52,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "jurala",
         "p.d. jurala",
@@ -1974,7 +1876,6 @@
       "frl_m": 53.34,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "klrs pulichintala",
         "dr klrs pulichintala",
@@ -1996,7 +1897,6 @@
       "frl_m": 83.0,
       "mwl_m": 89.0,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -2014,7 +1914,6 @@
       "frl_m": 371.0,
       "mwl_m": 373.07,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "rajghat"
       ]
@@ -2034,7 +1933,6 @@
       "frl_m": 365.3,
       "mwl_m": 366.2,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "kalagarh",
         "kalagarh dam",
@@ -2056,7 +1954,6 @@
       "frl_m": 352.81,
       "mwl_m": 354.18,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "r.p. sagar",
         "rp sagar",
@@ -2079,7 +1976,6 @@
       "frl_m": 640.0,
       "mwl_m": 641.0,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -2097,7 +1993,6 @@
       "frl_m": 913.8,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -2115,7 +2010,6 @@
       "frl_m": 123.5,
       "mwl_m": 125.4,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Rengali Reservoir"
       ]
@@ -2135,7 +2029,6 @@
       "frl_m": 268.23,
       "mwl_m": 271.27,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "govind ballabh pant sagar",
         "gb pant sagar",
@@ -2158,7 +2051,6 @@
       "frl_m": 913.8,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -2176,7 +2068,6 @@
       "frl_m": 189.59,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "dharoi",
         "dharoi dam",
@@ -2198,7 +2089,6 @@
       "frl_m": 82.3,
       "mwl_m": 83.21,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "salandi",
         "Salandi Reservoir"
@@ -2219,7 +2109,6 @@
       "frl_m": 519.38,
       "mwl_m": 520.6,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "upper wainganga",
         "Sanjay Sarovar (Upper Wainganga)",
@@ -2241,7 +2130,6 @@
       "frl_m": 138.68,
       "mwl_m": 140.21,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "ssp",
         "kevadia",
@@ -2263,7 +2151,6 @@
       "frl_m": 222.2,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": true,
       "aliases": [
         "Sathanur Dam"
       ]
@@ -2283,7 +2170,6 @@
       "frl_m": 55.53,
       "mwl_m": 57.68,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Shetrunji Reservoir",
         "Shetrunji dam"
@@ -2304,7 +2190,6 @@
       "frl_m": 165.22,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -2322,7 +2207,6 @@
       "frl_m": 509.0,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -2340,7 +2224,6 @@
       "frl_m": 523.6,
       "mwl_m": 523.6,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Singur Reservoir"
       ]
@@ -2360,7 +2243,6 @@
       "frl_m": 213.5,
       "mwl_m": 215.5,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Som Kamla Amba Dam"
       ]
@@ -2380,7 +2262,6 @@
       "frl_m": 100.58,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Somasila Reservoir",
         "Somasila Dam"
@@ -2401,7 +2282,6 @@
       "frl_m": 148.0,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -2419,7 +2299,6 @@
       "frl_m": 332.53,
       "mwl_m": 333.15,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "sriram sagar",
         "pochampad",
@@ -2441,7 +2320,6 @@
       "frl_m": 269.75,
       "mwl_m": 269.75,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Srisailam Reservoir"
       ]
@@ -2461,7 +2339,6 @@
       "frl_m": 205.0,
       "mwl_m": 208.25,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -2479,7 +2356,6 @@
       "frl_m": 110.795,
       "mwl_m": 112.85,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -2497,7 +2373,6 @@
       "frl_m": 292.0,
       "mwl_m": 292.7,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -2515,7 +2390,6 @@
       "frl_m": 355.4,
       "mwl_m": 356.692,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Tawa Reservoir"
       ]
@@ -2535,7 +2409,6 @@
       "frl_m": 830.0,
       "mwl_m": 835.0,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Tehri Reservoir",
         "Tehri Dam"
@@ -2556,7 +2429,6 @@
       "frl_m": 268.834,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Tenughat Reservoir"
       ]
@@ -2576,7 +2448,6 @@
       "frl_m": 105.0,
       "mwl_m": 105.0,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -2594,7 +2465,6 @@
       "frl_m": 372.475,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Tilaiya Reservoir"
       ]
@@ -2614,7 +2484,6 @@
       "frl_m": 62.79,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -2632,7 +2501,6 @@
       "frl_m": 90.5,
       "mwl_m": 95.2,
       "ffs_type": "Inflow",
-      "str_unreconciled": true,
       "aliases": [
         "Tuirial Dam_NEEPCO"
       ]
@@ -2652,7 +2520,6 @@
       "frl_m": 497.74,
       "mwl_m": 497.74,
       "ffs_type": "Inflow",
-      "str_unreconciled": true,
       "aliases": [
         "Tungabhadra Reservoir",
         "Tungabhadra Dam"
@@ -2673,7 +2540,6 @@
       "frl_m": 105.156,
       "mwl_m": 105.539,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Ukai Reservoir"
       ]
@@ -2693,7 +2559,6 @@
       "frl_m": 74.4,
       "mwl_m": 76.55,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -2711,7 +2576,6 @@
       "frl_m": 642.0,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "upper indrawati",
         "indravati",
@@ -2734,7 +2598,6 @@
       "frl_m": 858.0,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Upper Kolab Reservoir",
         "Upper Kolab Dam"
@@ -2755,7 +2618,6 @@
       "frl_m": 214.0,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "hatnur",
         "hathnur",
@@ -2777,7 +2639,6 @@
       "frl_m": 588.24,
       "mwl_m": 588.24,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -2795,7 +2656,6 @@
       "frl_m": 342.5,
       "mwl_m": 343.5,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Upper Wardha Reservoir",
         "Upper Wardha Project"
@@ -2816,7 +2676,6 @@
       "frl_m": 279.2,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "vagai",
         "Vagai Reservoir",
@@ -2838,7 +2697,6 @@
       "frl_m": 579.85,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "veer"
       ]
@@ -2858,7 +2716,6 @@
       "frl_m": 626.9,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -2876,7 +2733,6 @@
       "frl_m": 72.54,
       "mwl_m": null,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": []
     },
     {
@@ -2894,7 +2750,6 @@
       "frl_m": 461.772,
       "mwl_m": 462.38,
       "ffs_type": "Inflow",
-      "str_unreconciled": false,
       "aliases": [
         "Yeldari Reservoir"
       ]

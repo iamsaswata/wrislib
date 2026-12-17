@@ -340,3 +340,83 @@ def test_build_explorer_data_requires_and_joins_boundaries_stations(tmp_path: Pa
     assert gw["dict"]["district"] == ["Leh Ladakh"]
     assert gw["dict"]["basin"] == ["Indus (Up to border)"]
     assert gw["dict"]["sub_basin"] == ["Indus Upper"]
+
+
+def test_build_states_normalizes_and_dissolves_2026_canonical_names(tmp_path: Path) -> None:
+    states_path = tmp_path / "states_old.geojson"
+    states_fc = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "properties": {"state": "Andaman & Nicobar", "code": "AN"},
+                "geometry": _make_square(92.0, 11.0, 93.0, 12.0),
+            },
+            {
+                "type": "Feature",
+                "properties": {"state": "Jammu & Kashmir", "code": "JK"},
+                "geometry": _make_square(74.0, 33.0, 75.0, 34.0),
+            },
+            {
+                "type": "Feature",
+                "properties": {"state": "Dadra & Nagar Haveli", "code": "DN"},
+                "geometry": _make_square(72.9, 20.0, 73.1, 20.2),
+            },
+            {
+                "type": "Feature",
+                "properties": {"state": "Daman & Diu", "code": "DD"},
+                "geometry": _make_square(70.8, 20.7, 71.0, 20.8),
+            },
+        ],
+    }
+    states_path.write_text(json.dumps(states_fc), encoding="utf-8")
+
+    out_dir = tmp_path / "out"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path, count, outline_path = build_explorer_data.build_states_and_outline(
+        out_dir, states_path
+    )
+    assert out_path == out_dir / "states.geojson"
+    assert outline_path == out_dir / "india_outline.geojson"
+    assert count == 3
+
+    result = json.loads(out_path.read_text(encoding="utf-8"))
+    props = [(f["properties"]["state"], f["properties"]["code"]) for f in result["features"]]
+    assert props == [
+        ("Andaman and Nicobar Islands", "AN"),
+        ("Jammu and Kashmir", "JK"),
+        ("The Dadra and Nagar Haveli and Daman and Diu", "DN"),
+    ]
+    dnhdd = result["features"][2]
+    assert dnhdd["geometry"]["type"] == "MultiPolygon"
+
+
+def test_build_groundwater_keeps_null_agency(tmp_path: Path) -> None:
+    catalog_path = tmp_path / "gw_null_agency.parquet"
+    pd.DataFrame(
+        [
+            {
+                "station_code": "GW200",
+                "station_name": "Null Agency Well",
+                "agency": None,
+                "state": "Goa",
+                "district": "North Goa",
+                "basin": "West flowing rivers from Tapi to Tadri",
+                "sub_basin": None,
+                "latitude": 15.5,
+                "longitude": 73.8,
+                "mode": "Manual",
+                "well_type": "Dug Well",
+                "well_depth_m": 10.0,
+                "aquifer_type": "Laterite",
+            }
+        ]
+    ).to_parquet(catalog_path, index=False)
+
+    out_dir = tmp_path / "out"
+    summary = build_explorer_data.build_explorer_data(out_dir=out_dir, catalog=catalog_path)
+    assert summary["counts"]["groundwater"] == 1
+    assert summary["counts"]["groundwater_agencies"] == 0
+    gw = json.loads((out_dir / "groundwater.json").read_text(encoding="utf-8"))
+    assert gw["dict"]["agency"] == []
+    assert gw["cols"]["a"] == [-1]

@@ -1,8 +1,65 @@
 # Configuration
 
 <p class="page-lead">
-Configure session defaults, manage the local cache, work offline, and set proxy or connection options.
+Manage the local cache, work offline, adjust session defaults, and configure proxies, HTTPS certificates, or reusable sessions.
 </p>
+
+## Local Cache
+
+Caching is enabled by default (`cache=True`), storing downloaded observations locally as Parquet files so repeated queries return without re-downloading. Groundwater observations are cached per well by calendar year, so overlapping district, basin, polygon, and station queries reuse already-downloaded wells automatically.
+
+Completed calendar years or months stay cached locally, while the current period refreshes automatically (daily for groundwater and reservoir storage, hourly for reservoir operations).
+
+| Setting | Behavior |
+| --- | --- |
+| `cache=True` (default) | Reuse local data when available and fresh |
+| `refresh=True` | Download fresh data and update the local cache |
+| `cache=False` | Download fresh data without reading or updating the cache |
+| `offline=True` | Read strictly from the local cache with no network calls; raises `DataNotAvailableError` if any requested data is missing |
+
+Combining `offline=True` with `refresh=True` or `cache=False`, or combining `refresh=True` with `cache=False`, raises `ValueError`.
+
+These flags apply to `wris.groundwater()`, `wris.reservoir()`, `wris.reservoir_operations()`, and groundwater discovery (`wris.stations()`, `wris.locations("groundwater", ...)`). Once data is cached, subsequent runs can read it offline:
+
+```python
+import wrislib as wris
+
+wris.groundwater(
+    state="Goa",
+    start=2023,
+    end=2023,
+    mode="manual",
+)
+gw = wris.groundwater(
+    state="Goa",
+    start=2023,
+    end=2023,
+    mode="manual",
+    offline=True,
+)
+```
+
+### Inspecting and Clearing
+
+Use `wris.cache` helpers to locate, inspect, or clear cached files:
+
+```python
+import wrislib as wris
+
+cache_dir = wris.cache.get_dir()
+summary = wris.cache.info()
+deleted = wris.cache.clear("groundwater")
+```
+
+`wris.cache.info()` returns the cache path, file count, total size in bytes, and cached datasets. Pass a dataset name, alias (such as `"gw"`), or support store (`"catalog"`, `"boundaries"`, or `"bulletins"`) to `wris.cache.clear()` to remove only that store, or call it with no arguments to clear all cached data. `wris.cache.clear()` returns the number of deleted files and removes only files managed by `wrislib`, leaving any other files in the directory untouched.
+
+Default cache locations:
+
+- **Linux**: `$XDG_CACHE_HOME/wrislib` or `~/.cache/wrislib`
+- **macOS**: `~/Library/Caches/wrislib`
+- **Windows**: `%LOCALAPPDATA%\wrislib\Cache`
+
+See [`wris.cache`](../reference/api.md#wriscache) in the API Reference for full details.
 
 ## Session Settings
 
@@ -13,87 +70,30 @@ import wrislib as wris
 
 wris.configure(
     cache_dir="~/data/wris_cache",
-    timeout=45.0,
+    max_workers=6,
+    timeout=60.0,
     progress=False,
 )
 cfg = wris.get_config()
 wris.reset_config()
 ```
 
-Set `progress=False` to suppress download progress updates and summary lines; warnings and errors still appear.
+`max_workers` controls parallel well downloads in `wris.groundwater()` (default `4`, up to `32`) and can also be passed per call on `wris.groundwater()`. `progress=False` suppresses progress bars while keeping warnings and errors visible. Per-call arguments override `wris.configure()`, which overrides environment variables.
 
-Passing an option directly to a fetch function overrides `wris.configure()` for that call only, and `wris.configure()` overrides environment variables.
+Common environment variables:
 
 | Environment Variable | Equivalent Option | Purpose |
 | --- | --- | --- |
 | `WRIS_CACHE_DIR` | `cache_dir` | Local directory for cached data |
 | `WRIS_PROXY` | `proxy` | Proxy URL for requests from outside India |
 
-See [`wris.configure()`](../reference/api.md#wrisconfigure) for all available options, defaults, and environment variables.
-
-## Local Cache
-
-Caching is enabled by default (`cache=True`). Downloaded data is stored locally in Parquet so repeated queries return without re-downloading. Data saved before a month or year has ended refreshes automatically once after that period finishes; completed periods then remain cached locally. Current-period data refreshes automatically (daily for groundwater and reservoir storage, hourly for reservoir operations). Pass `refresh=True` to check for late upstream uploads or agency revisions to a completed period.
-
-When India-WRIS returns no groundwater readings for a district window, `wrislib` retries up to twice with backoff. If the window remains empty, `wrislib` warns, records the affected period keys in `df.attrs.get("unconfirmed_periods", ())`, and rechecks online with bounded backoff (after 1 hour, then 24 hours, before confirming completed historical periods; pass `refresh=True` to recheck and update immediately, or `cache=False` to check without writing). Pre-v0.2.1 district caches refresh automatically on the next online query, while `offline=True` warns and keeps the existing cached data.
-
-Default cache locations:
-
-- **Linux**: `$XDG_CACHE_HOME/wrislib` or `~/.cache/wrislib`
-- **macOS**: `~/Library/Caches/wrislib`
-- **Windows**: `%LOCALAPPDATA%\wrislib\Cache`
-
-### Inspecting and Clearing
-
-```python
-import wrislib as wris
-
-cache_dir = wris.cache.get_dir()
-summary = wris.cache.info()
-```
-
-`wris.cache.info()` reports the cache location, file count, total size in bytes, and cached datasets. Pass a dataset name from `summary["datasets"]` to `wris.cache.clear()` to remove only that dataset, or call it with no arguments to clear the entire cache:
-
-```python
-import wrislib as wris
-
-deleted = wris.cache.clear("groundwater")
-```
-
-### Offline and Fresh Queries
-
-| Setting | Behavior |
-| --- | --- |
-| Default (`cache=True`) | Reuse saved data when available and fresh |
-| `refresh=True` | Download fresh data and update the saved copy |
-| `cache=False` | Download fresh data without reading or updating the cache |
-
-These flags work uniformly across `wris.groundwater()`, `wris.reservoir()` (including weekly bulletins), `wris.reservoir_operations()`, `wris.stations()`, and `wris.fetch()`. Passing `refresh=True` refreshes the cached year or month chunks covering your requested dates.
-
-- `offline=True` reads strictly from the local cache with no network call, raises `DataNotAvailableError` on a cache miss, and warns if a cached period was saved before that period ended.
-- Combining `offline=True` with `refresh=True` or `cache=False`, or combining `refresh=True` with `cache=False`, raises `ValueError`.
-
-```python
-import wrislib as wris
-
-gw = wris.groundwater(
-    district="Nagpur",
-    start=2023,
-    end=2023,
-    mode="manual",
-    offline=True,
-)
-```
-
-See [`wris.cache`](../reference/api.md#wriscache) for full cache helper details.
+See [`wris.configure()`](../reference/api.md#wrisconfigure) in the API Reference for all available options, defaults, and custom data-source environment variables.
 
 ## Proxy Access
 
-`indiawris.gov.in` and `ffs.india-water.gov.in` restrict direct connections to Indian IP addresses. From outside India, requests time out and raise `GeoBlockError`. Configured proxy settings apply across India-WRIS, CWC FFS, weekly bulletins, and the station catalog.
+`indiawris.gov.in` and the Central Water Commission (CWC) Flood Forecast System (FFS) at `ffs.india-water.gov.in` accept direct connections only from Indian IP addresses; `wrislib` raises `GeoBlockError` when a direct request times out from abroad. Discovery (`wris.locations()`, `wris.agencies()`, `wris.stations()`, `wris.reservoirs()`) and hosted CWC weekly bulletins (`wris.reservoir()` without dates or with `source="bulletin"`) work globally without a proxy.
 
-Offline discovery (`wris.locations()`, `wris.agencies()`, `wris.reservoirs()`), groundwater station lookups (`wris.stations("groundwater", ...)` via the hosted station catalog), and hosted CWC weekly bulletins (`wris.reservoir()` without dates, or `source="bulletin"`) do **not** require an Indian proxy.
-
-Route requests through an Indian proxy in whichever way fits your workflow:
+Route requests through an Indian proxy at the session, environment, or per-call level:
 
 === "Session"
 
@@ -101,8 +101,11 @@ Route requests through an Indian proxy in whichever way fits your workflow:
     import wrislib as wris
 
     wris.configure(proxy="socks5h://host:port")
-    df = wris.groundwater(
-        district="Nagpur", start=2023, end=2023, mode="manual"
+    gw = wris.groundwater(
+        state="Goa",
+        start=2023,
+        end=2023,
+        mode="manual",
     )
     ```
 
@@ -117,8 +120,8 @@ Route requests through an Indian proxy in whichever way fits your workflow:
     ```python
     import wrislib as wris
 
-    df = wris.groundwater(
-        district="Nagpur",
+    gw = wris.groundwater(
+        state="Goa",
         start=2023,
         end=2023,
         mode="manual",
@@ -126,13 +129,11 @@ Route requests through an Indian proxy in whichever way fits your workflow:
     )
     ```
 
-Supported URL formats: `socks5h://host:port` (recommended for SOCKS5), `socks5://host:port`, and `http://host:port` (or `http://user:pass@host:port`). SOCKS5 requires `PySocks` (`pip install "requests[socks]"`).
+Per-call `proxy=` is supported on `wris.groundwater()`, `wris.reservoir()`, `wris.reservoir_operations()`, `wris.stations()`, and `wris.locations()`. Supported URL formats are `socks5h://host:port` (recommended for SOCKS5 because it resolves hostnames through the proxy), `socks5://host:port`, and `http://host:port` (or `http://user:pass@host:port`). SOCKS5 proxies work out of the box with no extra installation.
 
 ## TLS Verification
 
-HTTPS certificate verification is enabled by default (`verify_ssl=True`). Because `indiawris.gov.in` omits an intermediate certificate, `wrislib` bundles the missing Sectigo intermediate for that host while still requiring a trusted root CA.
-
-On institutional or corporate networks using a custom certificate authority, configure a CA bundle before querying:
+Transport Layer Security (TLS) certificate verification is enabled by default (`verify_ssl=True`), and `wrislib` includes a bundled intermediate certificate so `indiawris.gov.in` verifies automatically. On networks using a custom certificate authority (CA), configure a CA bundle path that includes all required certificates:
 
 ```python
 import wrislib as wris
@@ -140,35 +141,34 @@ import wrislib as wris
 wris.configure(verify_ssl="/path/to/ca-bundle.pem")
 ```
 
-The configured CA bundle applies uniformly across India-WRIS, CWC FFS, station catalog, and weekly bulletin downloads, and must include all certificates required by your network. Restore the default setting with `wris.configure(verify_ssl=True)`.
+The configured setting applies across India-WRIS, CWC FFS, and hosted catalog, boundary, and bulletin downloads. Restore the default behavior with `wris.configure(verify_ssl=True)`.
 
 ## Reusable Sessions
 
-When looping over many districts or reservoirs, reuse a client in a `with` block: `WrisClient` for `groundwater()`, `reservoir()`, and non-groundwater India-WRIS queries, and `FfsClient` for `reservoir_operations()`.
+When running multiple queries in a loop, reuse a client in a `with` block to share connections and rate limits: `WrisClient` for `wris.groundwater()` and `wris.reservoir()`, and `FfsClient` for `wris.reservoir_operations()`.
 
-=== "India-WRIS"
+=== "WrisClient"
 
     ```python
     import wrislib as wris
 
     with wris.WrisClient() as client:
-        nagpur = wris.groundwater(
-            district="Nagpur",
+        goa = wris.groundwater(
+            state="Goa",
             start=2023,
             end=2023,
             mode="manual",
             client=client,
         )
-        pune = wris.groundwater(
-            district="Pune",
+        krishna = wris.reservoir(
+            basin="Krishna",
             start=2023,
             end=2023,
-            mode="manual",
             client=client,
         )
     ```
 
-=== "Reservoir Operations"
+=== "FfsClient"
 
     ```python
     import wrislib as wris
@@ -176,16 +176,18 @@ When looping over many districts or reservoirs, reuse a client in a `with` block
     with wris.FfsClient() as client:
         almatti = wris.reservoir_operations(
             "Almatti",
-            start="2026-12-01",
-            end="2026-12-07",
+            start="2025-08-01",
+            end="2025-08-07",
             client=client,
         )
         srisailam = wris.reservoir_operations(
             "Srisailam",
-            start="2026-12-01",
-            end="2026-12-07",
+            start="2025-08-01",
+            end="2025-08-07",
             client=client,
         )
     ```
 
-See [`WrisClient`](../reference/api.md#wrisclient) and [`FfsClient`](../reference/api.md#ffsclient) for client options.
+Clients capture active `wris.configure()` settings when created and are intended for sequential loops; `wris.groundwater()` still runs parallel well downloads safely when given a default `WrisClient`.
+
+See [`WrisClient`](../reference/api.md#wrisclient) and [`FfsClient`](../reference/api.md#ffsclient) in the API Reference for client options.
