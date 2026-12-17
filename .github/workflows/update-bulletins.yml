@@ -24,7 +24,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      WIREPROXY_VERSION: v1.1.3
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -35,35 +34,21 @@ jobs:
           python-version: "3.12"
 
       - name: Install harvest dependencies
-        run: pip install requests PySocks pandas pyarrow cryptography
+        run: pip install requests pandas pyarrow
 
-      - name: Start wireproxy (Indian SOCKS5 proxy)
+      - name: Validate CWC relay configuration
         env:
-          WIREPROXY_CONF: ${{ secrets.WIREPROXY_CONF }}
+          CWC_RELAY_URL: ${{ secrets.CWC_RELAY_URL }}
+          CWC_RELAY_TOKEN: ${{ secrets.CWC_RELAY_TOKEN }}
         run: |
-          if [ -z "$WIREPROXY_CONF" ]; then
-            echo "ERROR: WIREPROXY_CONF secret is not set."
+          if [ -z "$CWC_RELAY_URL" ]; then
+            echo "ERROR: CWC_RELAY_URL secret is not set." >&2
             exit 1
           fi
-          mkdir -p "$RUNNER_TEMP/wp"
-          curl -fsSL "https://github.com/windtf/wireproxy/releases/download/${WIREPROXY_VERSION}/wireproxy_linux_amd64.tar.gz" \
-            | tar -xz -C "$RUNNER_TEMP/wp"
-          printf '%s\n' "$WIREPROXY_CONF" > "$RUNNER_TEMP/wp/wireproxy.conf"
-          chmod 600 "$RUNNER_TEMP/wp/wireproxy.conf"
-          "$RUNNER_TEMP/wp/wireproxy" -c "$RUNNER_TEMP/wp/wireproxy.conf" > "$RUNNER_TEMP/wp/wireproxy.log" 2>&1 &
-          echo $! > "$RUNNER_TEMP/wp/wireproxy.pid"
-          python -c "
-          import socket, sys, time
-          for _ in range(30):
-              try:
-                  with socket.create_connection(('127.0.0.1', 1080), timeout=1):
-                      print('wireproxy listening on 127.0.0.1:1080')
-                      sys.exit(0)
-              except OSError:
-                  time.sleep(0.5)
-          print('ERROR: wireproxy did not start on 127.0.0.1:1080', file=sys.stderr)
-          sys.exit(1)
-          "
+          if [ -z "$CWC_RELAY_TOKEN" ]; then
+            echo "ERROR: CWC_RELAY_TOKEN secret is not set." >&2
+            exit 1
+          fi
 
       - name: Download current release assets
         run: |
@@ -79,6 +64,8 @@ jobs:
       - name: Fetch new CWC weekly bulletins
         env:
           REFETCH_SINCE: ${{ inputs.refetch_since }}
+          CWC_RELAY_URL: ${{ secrets.CWC_RELAY_URL }}
+          CWC_RELAY_TOKEN: ${{ secrets.CWC_RELAY_TOKEN }}
         run: |
           SINCE_DATE="$(python -c "from datetime import date, timedelta; d = (date.today() - timedelta(days=60)).isoformat(); r = '${REFETCH_SINCE}'.strip(); print(min(d, r) if r else d)")"
           ARGS=(
@@ -87,7 +74,7 @@ jobs:
             --since "$SINCE_DATE"
             --out "$RUNNER_TEMP/release/cwc_weekly_bulletins.parquet"
             --log-out "$RUNNER_TEMP/release/bulletin_log.csv"
-            --proxy socks5://127.0.0.1:1080
+            --relay-url "$CWC_RELAY_URL"
           )
           if [ -n "$REFETCH_SINCE" ]; then
             ARGS+=(--refetch-since "$REFETCH_SINCE")
@@ -183,10 +170,7 @@ jobs:
               )
           PY
 
-      - name: Stop wireproxy and remove temp config
+      - name: Clean up temporary files
         if: always()
         run: |
-          if [ -f "$RUNNER_TEMP/wp/wireproxy.pid" ]; then
-            kill "$(cat "$RUNNER_TEMP/wp/wireproxy.pid")" 2>/dev/null || true
-          fi
-          rm -rf "$RUNNER_TEMP/wp" "$RUNNER_TEMP/release" "$RUNNER_TEMP/summary.json"
+          rm -rf "$RUNNER_TEMP/release" "$RUNNER_TEMP/summary.json" "$RUNNER_TEMP/bulletin_log_before.csv"

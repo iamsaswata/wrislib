@@ -1774,6 +1774,141 @@ def _load_existing_parquet_records(
     return existing_rows, existing_dates
 
 
+def fetch_relay_bulletin_catalog(
+    session: requests.Session,
+    relay_url: str,
+    relay_token: str,
+    since: str,
+    *,
+    include_legacy: bool = False,
+    timeout: float = 45.0,
+) -> list[dict[str, str]]:
+    base = relay_url.rstrip("/")
+    params: dict[str, str] = {"since": since}
+    if include_legacy:
+        params["include_legacy"] = "1"
+    resp = session.get(
+        f"{base}/catalog",
+        params=params,
+        headers={"Authorization": f"Bearer {relay_token}"},
+        timeout=timeout,
+    )
+    if resp.status_code in (401, 503):
+        raise RuntimeError(
+            f"Relay authentication/configuration error (HTTP {resp.status_code}) from {resp.url}."
+        )
+    try:
+        payload = resp.json()
+    except ValueError:
+        payload = {}
+    if resp.status_code == 502 and payload.get("http_status") == 401:
+        raise GeoBlockError(
+            str(payload.get("error") or f"HTTP 401 geo-block via relay {resp.url}")
+        )
+    if resp.status_code != 200 or payload.get("ok") is False:
+        err = payload.get("error") or f"HTTP {resp.status_code}"
+        raise RuntimeError(f"Relay catalog failed (HTTP {resp.status_code}): {err}")
+    return list(payload.get("entries") or [])
+
+
+def _fetch_relay_parsed_bulletin(
+    session: requests.Session,
+    relay_url: str,
+    relay_token: str,
+    *,
+    url: str,
+    report_date: str,
+    source: str,
+    timeout: float = 60.0,
+) -> tuple[list[dict[str, Any]] | None, int | None, str | None]:
+    base = relay_url.rstrip("/")
+    resp = session.get(
+        f"{base}/parse",
+        params={"url": url, "date": report_date, "source": source},
+        headers={"Authorization": f"Bearer {relay_token}"},
+        timeout=timeout,
+    )
+    if resp.status_code in (401, 503):
+        raise RuntimeError(
+            f"Relay authentication/configuration error (HTTP {resp.status_code}) from {resp.url}."
+        )
+    try:
+        payload = resp.json()
+    except ValueError:
+        payload = {}
+    if resp.status_code == 200 and payload.get("ok") is True:
+        return (
+            list(payload.get("rows") or []),
+            int(payload.get("http_status") or 200),
+            None,
+        )
+    raw_status = payload.get("http_status")
+    upstream_status: int | None
+    if isinstance(raw_status, int) and not isinstance(raw_status, bool):
+        upstream_status = raw_status
+    elif resp.status_code != 502:
+        upstream_status = resp.status_code
+    else:
+        upstream_status = None
+    upstream_error = str(
+        payload.get("error") or f"HTTP {upstream_status or resp.status_code}"
+    )
+    if upstream_status == 401:
+        raise GeoBlockError(upstream_error)
+    return None, upstream_status, upstream_error
+
+
+def _record_parsed_bulletin(
+    parsed: list[dict[str, Any]],
+    *,
+    b_date: str,
+    source: str,
+    effective_url: str,
+    checked_at: str,
+    is_refetch: bool,
+    is_wayback: bool,
+    by_id: dict[str, dict[str, Any]],
+    by_norm: dict[str, dict[str, Any]],
+    new_records: list[dict[str, Any]],
+    fetched_dates: list[str],
+    refetched_dates: list[str],
+    recovered_dates: list[str],
+    unmatched_by_date: dict[str, list[str]],
+    log_entries: dict[tuple[str, str], dict[str, Any]],
+) -> None:
+    pdf_unmatched = _find_unmatched_names(parsed, by_id, by_norm)
+    if pdf_unmatched:
+        unmatched_by_date[b_date] = sorted(
+            set(unmatched_by_date.get(b_date, [])) | set(pdf_unmatched)
+        )
+        print(
+            f"WARNING: {len(pdf_unmatched)} unmatched reservoir(s) in {source} bulletin {b_date}: {'; '.join(pdf_unmatched)}",
+            file=sys.stderr,
+        )
+    new_records.extend(parsed)
+    fetched_dates.append(b_date)
+    if is_refetch:
+        refetched_dates.append(b_date)
+    if is_wayback:
+        recovered_dates.append(b_date)
+    status = (
+        ("recovered_wayback" if is_wayback else "ok")
+        if len(parsed) > 0
+        else "empty"
+    )
+    log_entries[(b_date, source)] = {
+        "bulletin_date": b_date,
+        "source": source,
+        "status": status,
+        "rows": len(parsed),
+        "unmatched": "; ".join(pdf_unmatched),
+        "http_status": 200,
+        "url": effective_url,
+        "error": "",
+        "checked_at": checked_at,
+    }
+
+
 def run_fetch_live(
     crosswalk_path: Path,
     output_path: Path,
@@ -1783,12 +1918,32 @@ def run_fetch_live(
     timeout: float = 45.0,
     log_path: Path | None = None,
     refetch_since: str | None = None,
+    relay_url: str | None = None,
+    relay_token: str | None = None,
 ) -> dict[str, Any]:
     validated_refetch_since = (
         _validate_iso_date(refetch_since, "refetch_since")
         if refetch_since is not None
         else None
     )
+    clean_relay_url = (
+        relay_url.strip().rstrip("/")
+        if relay_url is not None and relay_url.strip()
+        else None
+    )
+    clean_relay_token = (
+        relay_token.strip()
+        if relay_token is not None and relay_token.strip()
+        else None
+    )
+    if clean_relay_url is not None:
+        if proxy:
+            raise ValueError("Cannot combine --relay-url with --proxy.")
+        if not clean_relay_token:
+            raise ValueError(
+                "CWC_RELAY_TOKEN / --relay-token is required when --relay-url is set."
+            )
+
     crosswalk_entries = _load_crosswalk_entries(Path(crosswalk_path))
     by_id, by_norm = _build_crosswalk_index(crosswalk_entries)
 
@@ -1796,25 +1951,40 @@ def run_fetch_live(
     run_checked_at = _utc_now_iso()
     log_entries = _load_bulletin_log(log_path)
     _seed_bulletin_log_from_existing(log_entries, existing_rows, run_checked_at)
-    session = _make_session(proxy)
+    session = _make_session(None if clean_relay_url else proxy)
 
-    rsms_entries = fetch_rsms_bulletin_catalog(session, since=since, timeout=timeout)
-    rsms_dates = {item["date"] for item in rsms_entries}
-    earliest_rsms = min(rsms_dates) if rsms_dates else None
-
-    cwc_entries: list[dict[str, str]] = []
-    if earliest_rsms is None or since < earliest_rsms:
-        cwc_entries = fetch_cwc_legacy_catalog(
+    if clean_relay_url is not None:
+        assert clean_relay_token is not None
+        catalog_entries = fetch_relay_bulletin_catalog(
             session,
+            clean_relay_url,
+            clean_relay_token,
             since=since,
-            before=earliest_rsms,
+            include_legacy=since < "2024-05-24",
             timeout=timeout,
         )
+        all_targets = sorted(
+            catalog_entries,
+            key=lambda item: (item["date"], SOURCE_PRIORITY.get(item["source"], 99)),
+        )
+    else:
+        rsms_entries = fetch_rsms_bulletin_catalog(session, since=since, timeout=timeout)
+        rsms_dates = {item["date"] for item in rsms_entries}
+        earliest_rsms = min(rsms_dates) if rsms_dates else None
 
-    all_targets = sorted(
-        rsms_entries + cwc_entries,
-        key=lambda item: (item["date"], SOURCE_PRIORITY.get(item["source"], 99)),
-    )
+        cwc_entries: list[dict[str, str]] = []
+        if earliest_rsms is None or since < earliest_rsms:
+            cwc_entries = fetch_cwc_legacy_catalog(
+                session,
+                since=since,
+                before=earliest_rsms,
+                timeout=timeout,
+            )
+
+        all_targets = sorted(
+            rsms_entries + cwc_entries,
+            key=lambda item: (item["date"], SOURCE_PRIORITY.get(item["source"], 99)),
+        )
 
     new_records: list[dict[str, Any]] = []
     fetched_dates: list[str] = []
@@ -1842,6 +2012,118 @@ def run_fetch_live(
             continue
 
         checked_at = _utc_now_iso()
+
+        if clean_relay_url is not None:
+            assert clean_relay_token is not None
+            try:
+                parsed, upstream_status, upstream_error = _fetch_relay_parsed_bulletin(
+                    session,
+                    clean_relay_url,
+                    clean_relay_token,
+                    url=url,
+                    report_date=b_date,
+                    source=source,
+                    timeout=max(timeout, 60.0),
+                )
+            except requests.RequestException as exc:
+                resp_obj = getattr(exc, "response", None)
+                err_msg = str(exc)
+                http_status = getattr(resp_obj, "status_code", None)
+                log_entries[log_key] = {
+                    "bulletin_date": b_date,
+                    "source": source,
+                    "status": "failed",
+                    "rows": 0,
+                    "unmatched": "",
+                    "http_status": _format_int_or_empty(http_status),
+                    "url": url,
+                    "error": err_msg,
+                    "checked_at": checked_at,
+                }
+                failed_dates.append(b_date)
+                print(
+                    f"WARNING: failed to fetch {source} bulletin {b_date} ({err_msg}): {url}",
+                    file=sys.stderr,
+                )
+                continue
+
+            if parsed is not None:
+                _record_parsed_bulletin(
+                    parsed,
+                    b_date=b_date,
+                    source=source,
+                    effective_url=url,
+                    checked_at=checked_at,
+                    is_refetch=is_refetch,
+                    is_wayback=False,
+                    by_id=by_id,
+                    by_norm=by_norm,
+                    new_records=new_records,
+                    fetched_dates=fetched_dates,
+                    refetched_dates=refetched_dates,
+                    recovered_dates=recovered_dates,
+                    unmatched_by_date=unmatched_by_date,
+                    log_entries=log_entries,
+                )
+                continue
+
+            wb_status: int | None = None
+            if upstream_status == 404:
+                wb_bytes, wb_url, wb_status = _fetch_wayback_pdf_bytes(
+                    url,
+                    timeout=timeout,
+                )
+                if wb_bytes is not None and wb_url is not None:
+                    wb_parsed = _parse_bulletin_pdf_by_source(
+                        wb_bytes,
+                        source=source,
+                        report_date=b_date,
+                    )
+                    _record_parsed_bulletin(
+                        wb_parsed,
+                        b_date=b_date,
+                        source=source,
+                        effective_url=wb_url,
+                        checked_at=checked_at,
+                        is_refetch=is_refetch,
+                        is_wayback=True,
+                        by_id=by_id,
+                        by_norm=by_norm,
+                        new_records=new_records,
+                        fetched_dates=fetched_dates,
+                        refetched_dates=refetched_dates,
+                        recovered_dates=recovered_dates,
+                        unmatched_by_date=unmatched_by_date,
+                        log_entries=log_entries,
+                    )
+                    continue
+
+            if upstream_status == 404:
+                if wb_status is not None:
+                    err_msg = f"HTTP 404 (Wayback HTTP {wb_status})"
+                else:
+                    err_msg = "HTTP 404 (no Wayback snapshot)"
+            else:
+                err_msg = upstream_error or f"HTTP {upstream_status}"
+
+            log_entries[log_key] = {
+                "bulletin_date": b_date,
+                "source": source,
+                "status": "failed",
+                "rows": 0,
+                "unmatched": "",
+                "http_status": _format_int_or_empty(upstream_status),
+                "url": url,
+                "error": err_msg,
+                "checked_at": checked_at,
+            }
+            failed_dates.append(b_date)
+            print(
+                f"WARNING: failed to fetch {source} bulletin {b_date} ({err_msg}): {url}",
+                file=sys.stderr,
+            )
+            continue
+
         try:
             resp = session.get(url, timeout=timeout)
         except requests.RequestException as exc:
@@ -1877,33 +2159,26 @@ def run_fetch_live(
                 source=source,
                 report_date=b_date,
             )
-            pdf_unmatched = _find_unmatched_names(parsed, by_id, by_norm)
-            if pdf_unmatched:
-                unmatched_by_date[b_date] = sorted(
-                    set(unmatched_by_date.get(b_date, [])) | set(pdf_unmatched)
-                )
-                print(
-                    f"WARNING: {len(pdf_unmatched)} unmatched reservoir(s) in {source} bulletin {b_date}: {'; '.join(pdf_unmatched)}",
-                    file=sys.stderr,
-                )
-            new_records.extend(parsed)
-            fetched_dates.append(b_date)
-            if is_refetch:
-                refetched_dates.append(b_date)
-            log_entries[log_key] = {
-                "bulletin_date": b_date,
-                "source": source,
-                "status": "ok" if len(parsed) > 0 else "empty",
-                "rows": len(parsed),
-                "unmatched": "; ".join(pdf_unmatched),
-                "http_status": 200,
-                "url": url,
-                "error": "",
-                "checked_at": checked_at,
-            }
+            _record_parsed_bulletin(
+                parsed,
+                b_date=b_date,
+                source=source,
+                effective_url=url,
+                checked_at=checked_at,
+                is_refetch=is_refetch,
+                is_wayback=False,
+                by_id=by_id,
+                by_norm=by_norm,
+                new_records=new_records,
+                fetched_dates=fetched_dates,
+                refetched_dates=refetched_dates,
+                recovered_dates=recovered_dates,
+                unmatched_by_date=unmatched_by_date,
+                log_entries=log_entries,
+            )
             continue
 
-        wb_status: int | None = None
+        wb_status = None
         if resp.status_code == 404:
             wb_bytes, wb_url, wb_status = _fetch_wayback_pdf_bytes(
                 url,
@@ -1915,31 +2190,23 @@ def run_fetch_live(
                     source=source,
                     report_date=b_date,
                 )
-                pdf_unmatched = _find_unmatched_names(parsed, by_id, by_norm)
-                if pdf_unmatched:
-                    unmatched_by_date[b_date] = sorted(
-                        set(unmatched_by_date.get(b_date, [])) | set(pdf_unmatched)
-                    )
-                    print(
-                        f"WARNING: {len(pdf_unmatched)} unmatched reservoir(s) in {source} bulletin {b_date}: {'; '.join(pdf_unmatched)}",
-                        file=sys.stderr,
-                    )
-                new_records.extend(parsed)
-                fetched_dates.append(b_date)
-                if is_refetch:
-                    refetched_dates.append(b_date)
-                recovered_dates.append(b_date)
-                log_entries[log_key] = {
-                    "bulletin_date": b_date,
-                    "source": source,
-                    "status": "recovered_wayback" if len(parsed) > 0 else "empty",
-                    "rows": len(parsed),
-                    "unmatched": "; ".join(pdf_unmatched),
-                    "http_status": 200,
-                    "url": wb_url,
-                    "error": "",
-                    "checked_at": checked_at,
-                }
+                _record_parsed_bulletin(
+                    parsed,
+                    b_date=b_date,
+                    source=source,
+                    effective_url=wb_url,
+                    checked_at=checked_at,
+                    is_refetch=is_refetch,
+                    is_wayback=True,
+                    by_id=by_id,
+                    by_norm=by_norm,
+                    new_records=new_records,
+                    fetched_dates=fetched_dates,
+                    refetched_dates=refetched_dates,
+                    recovered_dates=recovered_dates,
+                    unmatched_by_date=unmatched_by_date,
+                    log_entries=log_entries,
+                )
                 continue
 
         if resp.status_code == 404:
@@ -2051,6 +2318,18 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         help="Optional HTTP/SOCKS5 proxy URL (e.g. socks5://127.0.0.1:1080).",
     )
     parser.add_argument(
+        "--relay-url",
+        type=str,
+        default=os.environ.get("CWC_RELAY_URL") or None,
+        help="Optional CWC relay base URL (defaults to CWC_RELAY_URL env var).",
+    )
+    parser.add_argument(
+        "--relay-token",
+        type=str,
+        default=os.environ.get("CWC_RELAY_TOKEN") or None,
+        help="Bearer token for --relay-url (defaults to CWC_RELAY_TOKEN env var).",
+    )
+    parser.add_argument(
         "--since",
         type=str,
         default="2024-05-24",
@@ -2108,6 +2387,8 @@ def main(argv: list[str] | None = None) -> int:
             compression=args.compression,
             log_path=args.log_out,
             refetch_since=refetch_since_iso,
+            relay_url=args.relay_url,
+            relay_token=args.relay_token,
         )
     print(json.dumps(summary, indent=2))
     return 0

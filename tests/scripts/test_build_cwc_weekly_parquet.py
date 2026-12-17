@@ -1001,3 +1001,331 @@ def test_harmonize_legacy_bulletin_dates_and_cli(tmp_path: Path) -> None:
     assert fixed_parquet.is_file()
     out_df = pd.read_parquet(fixed_parquet)
     assert len(out_df) == 3
+
+
+def test_run_fetch_live_relay_happy_path_and_unmatched(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    crosswalk_path = _write_crosswalk(tmp_path / "crosswalk.json")
+    out_path = tmp_path / "bulletins.parquet"
+    log_path = tmp_path / "bulletin_log.csv"
+    relay_base = "https://wrislib-cwc-relay.vercel.app"
+    token = "test-relay-secret-token"
+
+    builder.build_parquet_from_records(
+        [_sample_record(date_iso="2026-01-01", rsms_name="ALIYAR")],
+        crosswalk_path=crosswalk_path,
+        output_path=out_path,
+    )
+
+    url_01 = "https://rsms.cwc.gov.in/admin/storage/bulletins/01_01_2026.pdf"
+    url_08 = "https://rsms.cwc.gov.in/admin/storage/bulletins/08_01_2026.pdf"
+    url_15 = "https://rsms.cwc.gov.in/admin/storage/bulletins/15_01_2026.pdf"
+
+    def relay_handler(url: str, kwargs: dict[str, Any]) -> FakeResponse:
+        assert kwargs.get("headers") == {"Authorization": f"Bearer {token}"}
+        if url == f"{relay_base}/catalog":
+            assert kwargs.get("params") == {"since": "2026-01-01"}
+            return FakeResponse(
+                status_code=200,
+                url=url,
+                json_data={
+                    "ok": True,
+                    "region": "bom1",
+                    "since": "2026-01-01",
+                    "entries": [
+                        {"date": "2026-01-01", "url": url_01, "source": "rsms_bulletin"},
+                        {"date": "2026-01-08", "url": url_08, "source": "rsms_bulletin"},
+                        {"date": "2026-01-15", "url": url_15, "source": "rsms_bulletin"},
+                    ],
+                },
+            )
+        if url == f"{relay_base}/parse":
+            params = kwargs.get("params") or {}
+            if params["url"] == url_08:
+                assert params == {
+                    "url": url_08,
+                    "date": "2026-01-08",
+                    "source": "rsms_bulletin",
+                }
+                return FakeResponse(
+                    status_code=200,
+                    url=url,
+                    json_data={
+                        "ok": True,
+                        "region": "bom1",
+                        "http_status": 200,
+                        "bytes": 123456,
+                        "rows": [
+                            _sample_record(date_iso="2026-01-08", rsms_name="ALIYAR"),
+                            _sample_record(
+                                date_iso="2026-01-08",
+                                rsms_name="TEHRI",
+                                state="Uttarakhand",
+                                storage_bcm=1.6,
+                            ),
+                        ],
+                    },
+                )
+            if params["url"] == url_15:
+                assert params == {
+                    "url": url_15,
+                    "date": "2026-01-15",
+                    "source": "rsms_bulletin",
+                }
+                return FakeResponse(
+                    status_code=200,
+                    url=url,
+                    json_data={
+                        "ok": True,
+                        "region": "bom1",
+                        "http_status": 200,
+                        "bytes": 98765,
+                        "rows": [
+                            _sample_record(date_iso="2026-01-15", rsms_name="ALIYAR"),
+                            _sample_record(date_iso="2026-01-15", rsms_name="UNKNOWN DAM"),
+                        ],
+                    },
+                )
+            raise AssertionError(f"Unexpected parse URL {params}")
+        raise AssertionError(f"Unexpected relay URL {url}")
+
+    created_sessions: list[FakeSession] = []
+
+    def make_fake_session(proxy: str | None) -> FakeSession:
+        assert proxy is None
+        sess = FakeSession(relay_handler)
+        created_sessions.append(sess)
+        return sess
+
+    monkeypatch.setattr(builder, "_make_session", make_fake_session)
+
+    summary = builder.run_fetch_live(
+        crosswalk_path=crosswalk_path,
+        output_path=out_path,
+        since="2026-01-01",
+        proxy=None,
+        log_path=log_path,
+        relay_url=f"{relay_base}/",
+        relay_token=token,
+    )
+
+    assert len(created_sessions) == 1
+    assert [call[0] for call in created_sessions[0].calls] == [
+        f"{relay_base}/catalog",
+        f"{relay_base}/parse",
+        f"{relay_base}/parse",
+    ]
+    assert summary["rows"] == 4
+    assert summary["unique_dates"] == ["2026-01-01", "2026-01-08", "2026-01-15"]
+    assert summary["skipped_existing_dates_count"] == 1
+    assert summary["fetched_dates_count"] == 2
+    assert summary["failed_dates_count"] == 0
+    assert summary["failed_dates"] == []
+    assert summary["unmatched_by_date"] == {"2026-01-15": ["UNKNOWN DAM"]}
+
+    df = pd.read_parquet(out_path)
+    assert len(df) == 4
+    assert sorted(df["reservoir_id"].unique().tolist()) == ["D00390", "D01001"]
+
+    fieldnames, log_rows = _read_log_csv(log_path)
+    assert fieldnames == list(builder.BULLETIN_LOG_COLUMNS)
+    by_date = {row["bulletin_date"]: row for row in log_rows}
+    assert by_date["2026-01-01"]["status"] == "ok"
+    assert by_date["2026-01-01"]["url"] == url_01
+    assert by_date["2026-01-08"]["status"] == "ok"
+    assert by_date["2026-01-08"]["rows"] == "2"
+    assert by_date["2026-01-08"]["http_status"] == "200"
+    assert by_date["2026-01-15"]["status"] == "ok"
+    assert by_date["2026-01-15"]["rows"] == "2"
+    assert by_date["2026-01-15"]["unmatched"] == "UNKNOWN DAM"
+
+
+def test_run_fetch_live_relay_handles_bulletin_failures(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    crosswalk_path = _write_crosswalk(tmp_path / "crosswalk.json")
+    out_path = tmp_path / "bulletins.parquet"
+    log_path = tmp_path / "bulletin_log.csv"
+    relay_base = "https://wrislib-cwc-relay.vercel.app"
+    token = "test-relay-secret-token"
+
+    url_500 = "https://rsms.cwc.gov.in/admin/storage/bulletins/08_01_2026.pdf"
+    url_404 = "https://rsms.cwc.gov.in/admin/storage/bulletins/15_01_2026.pdf"
+    url_timeout = "https://rsms.cwc.gov.in/admin/storage/bulletins/22_01_2026.pdf"
+    url_ok = "https://rsms.cwc.gov.in/admin/storage/bulletins/29_01_2026.pdf"
+
+    def relay_handler(url: str, kwargs: dict[str, Any]) -> FakeResponse:
+        if url == f"{relay_base}/catalog":
+            return FakeResponse(
+                status_code=200,
+                url=url,
+                json_data={
+                    "ok": True,
+                    "region": "bom1",
+                    "since": "2026-01-01",
+                    "entries": [
+                        {"date": "2026-01-08", "url": url_500, "source": "rsms_bulletin"},
+                        {"date": "2026-01-15", "url": url_404, "source": "rsms_bulletin"},
+                        {"date": "2026-01-22", "url": url_timeout, "source": "rsms_bulletin"},
+                        {"date": "2026-01-29", "url": url_ok, "source": "rsms_bulletin"},
+                    ],
+                },
+            )
+        if url == f"{relay_base}/parse":
+            target = (kwargs.get("params") or {}).get("url")
+            if target == url_500:
+                return FakeResponse(
+                    status_code=502,
+                    url=url,
+                    json_data={
+                        "ok": False,
+                        "region": "bom1",
+                        "http_status": 500,
+                        "error": "HTTP 500",
+                    },
+                )
+            if target == url_404:
+                return FakeResponse(
+                    status_code=502,
+                    url=url,
+                    json_data={
+                        "ok": False,
+                        "region": "bom1",
+                        "http_status": 404,
+                        "error": "HTTP 404",
+                    },
+                )
+            if target == url_timeout:
+                raise requests.ReadTimeout("relay timed out")
+            if target == url_ok:
+                return FakeResponse(
+                    status_code=200,
+                    url=url,
+                    json_data={
+                        "ok": True,
+                        "region": "bom1",
+                        "http_status": 200,
+                        "bytes": 42000,
+                        "rows": [_sample_record(date_iso="2026-01-29", rsms_name="ALIYAR")],
+                    },
+                )
+        raise AssertionError(f"Unexpected call {url} {kwargs}")
+
+    monkeypatch.setattr(builder, "_make_session", lambda proxy: FakeSession(relay_handler))
+    monkeypatch.setattr(
+        builder,
+        "_fetch_wayback_pdf_bytes",
+        lambda url, timeout=30.0: (None, None, None),
+    )
+
+    summary = builder.run_fetch_live(
+        crosswalk_path=crosswalk_path,
+        output_path=out_path,
+        since="2026-01-01",
+        proxy=None,
+        log_path=log_path,
+        relay_url=relay_base,
+        relay_token=token,
+    )
+
+    assert summary["rows"] == 1
+    assert summary["unique_dates"] == ["2026-01-29"]
+    assert summary["failed_dates_count"] == 3
+    assert summary["failed_dates"] == ["2026-01-08", "2026-01-15", "2026-01-22"]
+
+    _, log_rows = _read_log_csv(log_path)
+    by_date = {row["bulletin_date"]: row for row in log_rows}
+    assert by_date["2026-01-08"]["status"] == "failed"
+    assert by_date["2026-01-08"]["http_status"] == "500"
+    assert by_date["2026-01-08"]["error"] == "HTTP 500"
+    assert by_date["2026-01-15"]["status"] == "failed"
+    assert by_date["2026-01-15"]["http_status"] == "404"
+    assert "404" in by_date["2026-01-15"]["error"]
+    assert by_date["2026-01-22"]["status"] == "failed"
+    assert "relay timed out" in by_date["2026-01-22"]["error"]
+    assert by_date["2026-01-29"]["status"] == "ok"
+    assert by_date["2026-01-29"]["rows"] == "1"
+
+
+def test_run_fetch_live_relay_auth_and_geoblock_errors(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    crosswalk_path = _write_crosswalk(tmp_path / "crosswalk.json")
+    out_path = tmp_path / "bulletins.parquet"
+    relay_base = "https://wrislib-cwc-relay.vercel.app"
+
+    monkeypatch.delenv("CWC_RELAY_URL", raising=False)
+    monkeypatch.delenv("CWC_RELAY_TOKEN", raising=False)
+
+    with pytest.raises(ValueError, match="CWC_RELAY_TOKEN"):
+        builder.main(
+            [
+                "--fetch-live",
+                "--crosswalk",
+                str(crosswalk_path),
+                "--out",
+                str(out_path),
+                "--relay-url",
+                relay_base,
+            ]
+        )
+
+    with pytest.raises(ValueError, match="Cannot combine --relay-url with --proxy"):
+        builder.run_fetch_live(
+            crosswalk_path=crosswalk_path,
+            output_path=out_path,
+            since="2026-01-01",
+            proxy="socks5://127.0.0.1:1080",
+            relay_url=relay_base,
+            relay_token="some-token",
+        )
+
+    monkeypatch.setattr(
+        builder,
+        "_make_session",
+        lambda proxy: FakeSession(
+            lambda url, kwargs: FakeResponse(
+                status_code=401,
+                url=url,
+                json_data={"ok": False, "error": "Unauthorized"},
+            )
+        ),
+    )
+    with pytest.raises(RuntimeError, match="HTTP 401"):
+        builder.run_fetch_live(
+            crosswalk_path=crosswalk_path,
+            output_path=out_path,
+            since="2026-01-01",
+            proxy=None,
+            relay_url=relay_base,
+            relay_token="bad-token",
+        )
+
+    monkeypatch.setattr(
+        builder,
+        "_make_session",
+        lambda proxy: FakeSession(
+            lambda url, kwargs: FakeResponse(
+                status_code=502,
+                url=url,
+                json_data={
+                    "ok": False,
+                    "http_status": 401,
+                    "error": "HTTP 401 geo-block from https://rsms.cwc.gov.in/admin/get-secret-keys",
+                },
+            )
+        ),
+    )
+    with pytest.raises(builder.GeoBlockError):
+        builder.run_fetch_live(
+            crosswalk_path=crosswalk_path,
+            output_path=out_path,
+            since="2026-01-01",
+            proxy=None,
+            relay_url=relay_base,
+            relay_token="good-token",
+        )
