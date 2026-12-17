@@ -8,6 +8,7 @@ import warnings
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from .dates import parse_timestamps
@@ -59,6 +60,8 @@ _SUPPORTED_EXPORT_FORMATS: frozenset[str] = frozenset(
 _SUPPORTED_OUT_EXTENSIONS: frozenset[str] = frozenset(
     {".parquet", ".csv", ".json", ".geojson"}
 )
+_GW_DEPTH_CODE_PREFIXES: tuple[str, ...] = ("GG", "HG")
+_GW_ELEVATION_CODES: frozenset[str] = frozenset({"MSL", "MS4"})
 
 
 def _validate_out_path(out: str | Path | None) -> Path | None:
@@ -190,19 +193,43 @@ def to_wide(
             dt_codes = dt_codes.loc[non_empty]
             dt_rows = dt_subset.loc[non_empty]
             if not dt_codes.empty:
+                colliding_codes: list[str] = []
                 if freq is not None:
-                    group_key: Any = dt_rows[resolved_columns_col]
+                    dt_check = dt_rows.assign(_dt_code=dt_codes).set_index(resolved_index_col)
+                    bucket_nunique = (
+                        dt_check.groupby(resolved_columns_col, observed=True)["_dt_code"]
+                        .resample(freq)
+                        .nunique()
+                    )
+                    if (bucket_nunique > 1).any():
+                        colliding_ids = (
+                            bucket_nunique[bucket_nunique > 1]
+                            .index.get_level_values(0)
+                            .unique()
+                        )
+                        sub_check = dt_check.loc[
+                            dt_check[resolved_columns_col].isin(colliding_ids)
+                        ]
+                        colliding_sets = (
+                            sub_check.groupby(resolved_columns_col, observed=True)["_dt_code"]
+                            .resample(freq)
+                            .agg(
+                                lambda s: tuple(sorted(set(s)))
+                                if len(s) > 1 and s.nunique() > 1
+                                else ()
+                            )
+                        )
+                        colliding_codes = sorted(
+                            {code for codes in colliding_sets for code in codes}
+                        )
                 else:
                     group_key = [
                         dt_rows[resolved_columns_col],
                         dt_rows[resolved_index_col],
                     ]
-                counts = dt_codes.groupby(group_key, observed=True).nunique()
-                if (counts > 1).any():
-                    colliding_keys = counts[counts > 1].index
-                    if freq is not None:
-                        colliding_mask = dt_rows[resolved_columns_col].isin(colliding_keys)
-                    else:
+                    counts = dt_codes.groupby(group_key, observed=True).nunique()
+                    if (counts > 1).any():
+                        colliding_keys = counts[counts > 1].index
                         pairs = pd.MultiIndex.from_arrays(
                             [
                                 dt_rows[resolved_columns_col],
@@ -210,7 +237,10 @@ def to_wide(
                             ]
                         )
                         colliding_mask = pairs.isin(colliding_keys)
-                    colliding_codes = sorted(dt_codes.loc[colliding_mask].unique().tolist())
+                        colliding_codes = sorted(
+                            dt_codes.loc[colliding_mask].unique().tolist()
+                        )
+                if colliding_codes:
                     warnings.warn(
                         f"Multiple datatype_code values ({', '.join(colliding_codes)}) collide per "
                         f"{resolved_columns_col}; to_wide() is aggregating them with agg={agg!r}.",
@@ -263,6 +293,41 @@ def to_wide(
     return wide.sort_index()
 
 
+def _validate_seasonal_homogeneity(df: pd.DataFrame, value_col: str) -> None:
+    active = df.loc[df[value_col].notna()]
+    if active.empty:
+        return
+    if "unit" in active.columns:
+        units = sorted({str(u).strip() for u in active["unit"].dropna() if str(u).strip()})
+        if len({u.lower() for u in units}) > 1:
+            raise ValueError(
+                f"seasonal_summary() cannot aggregate mixed units ({', '.join(units)}) "
+                f"in {value_col!r}. Filter datatype_code or unit to a single compatible variable first."
+            )
+    if "variable" in active.columns:
+        variables = sorted(
+            {str(v).strip() for v in active["variable"].dropna() if str(v).strip()}
+        )
+        if len({v.lower() for v in variables}) > 1:
+            raise ValueError(
+                f"seasonal_summary() cannot aggregate mixed variables ({', '.join(variables)}) "
+                f"in {value_col!r}. Filter datatype_code or variable to a single compatible variable first."
+            )
+    if "datatype_code" in active.columns:
+        codes = sorted(
+            {str(c).strip().upper() for c in active["datatype_code"].dropna() if str(c).strip()}
+        )
+        if len(codes) > 1:
+            all_gw_depth = all(code.startswith(_GW_DEPTH_CODE_PREFIXES) for code in codes)
+            all_gw_elev = all(code in _GW_ELEVATION_CODES for code in codes)
+            if not (all_gw_depth or all_gw_elev):
+                raise ValueError(
+                    f"seasonal_summary() cannot aggregate mixed datatype_code values "
+                    f"({', '.join(codes)}) in {value_col!r}. Filter datatype_code to a single "
+                    "compatible variable first."
+                )
+
+
 def seasonal_summary(
     df: pd.DataFrame,
     *,
@@ -283,7 +348,12 @@ def seasonal_summary(
             return pd.DataFrame(columns=list(meta_cols))
         return pd.DataFrame(columns=[*meta_cols, "year", "season", "value", "count"])
 
-    work = df[[*meta_cols, resolved_datetime_col, value_col]].copy()
+    extra_check_cols = [
+        col
+        for col in ("datatype_code", "variable", "unit")
+        if col in df.columns and col not in meta_cols and col not in (resolved_datetime_col, value_col)
+    ]
+    work = df[[*meta_cols, *extra_check_cols, resolved_datetime_col, value_col]].copy()
     work[resolved_datetime_col] = parse_timestamps(work[resolved_datetime_col])
     work = work.dropna(subset=[resolved_datetime_col])
 
@@ -291,6 +361,8 @@ def seasonal_summary(
         if pivot:
             return pd.DataFrame(columns=list(meta_cols))
         return pd.DataFrame(columns=[*meta_cols, "year", "season", "value", "count"])
+
+    _validate_seasonal_homogeneity(work, value_col)
 
     work["year"] = work[resolved_datetime_col].dt.year.astype("int64")
     work["season"] = work[resolved_datetime_col].dt.month.map(SEASON_BY_MONTH)
@@ -348,9 +420,18 @@ def to_geodataframe(
         raise KeyError(f"Missing required coordinate column(s): {missing}")
 
     work = df.copy()
-    lat = pd.to_numeric(work[lat_col], errors="coerce")
-    lon = pd.to_numeric(work[lon_col], errors="coerce")
-    valid = lat.notna() & lon.notna()
+    raw_lat = work[lat_col]
+    raw_lon = work[lon_col]
+    lat_bool = raw_lat.map(lambda v: isinstance(v, (bool, np.bool_)))
+    lon_bool = raw_lon.map(lambda v: isinstance(v, (bool, np.bool_)))
+    lat = pd.to_numeric(raw_lat.mask(lat_bool, np.nan), errors="coerce").astype("float64")
+    lon = pd.to_numeric(raw_lon.mask(lon_bool, np.nan), errors="coerce").astype("float64")
+    valid = pd.Series(
+        np.isfinite(lat.to_numpy(dtype="float64", copy=False))
+        & np.isfinite(lon.to_numpy(dtype="float64", copy=False)),
+        index=work.index,
+        dtype="bool",
+    )
 
     if drop_missing:
         work = work.loc[valid].copy()
@@ -369,6 +450,13 @@ def to_geodataframe(
 def _to_json_scalar(value: Any) -> Any:
     if value is None:
         return None
+    if isinstance(value, np.datetime64):
+        if np.isnat(value):
+            return None
+        scalar_dt = value.item()
+        if isinstance(scalar_dt, (datetime.datetime, datetime.date)):
+            return scalar_dt.isoformat()
+        return pd.Timestamp(value).isoformat()
     if isinstance(value, (pd.Timestamp, datetime.datetime, datetime.date)):
         if pd.isna(value):
             return None
@@ -381,6 +469,12 @@ def _to_json_scalar(value: Any) -> Any:
         return value if math.isfinite(value) else None
     if hasattr(value, "item") and not isinstance(value, (bytes, bytearray)):
         scalar = value.item()
+        if scalar is None:
+            return None
+        if isinstance(scalar, (pd.Timestamp, datetime.datetime, datetime.date)):
+            if pd.isna(scalar):
+                return None
+            return scalar.isoformat()
         if isinstance(scalar, float):
             return scalar if math.isfinite(scalar) else None
         return scalar
@@ -533,26 +627,26 @@ def _write_geojson(
         excluded_cols.add(geom_col)
     prop_cols = [(idx, col) for idx, col in enumerate(columns) if col not in excluded_cols]
 
-    for row in df.itertuples(index=False, name=None):
+    lat_nums = pd.to_numeric(df[lat_col], errors="coerce").to_numpy(dtype="float64", copy=False)
+    lon_nums = pd.to_numeric(df[lon_col], errors="coerce").to_numpy(dtype="float64", copy=False)
+
+    for row_idx, row in enumerate(df.itertuples(index=False, name=None)):
         raw_lat = row[lat_idx]
         raw_lon = row[lon_idx]
-        lat_val = _to_json_scalar(raw_lat)
-        lon_val = _to_json_scalar(raw_lon)
+        lat_f = float(lat_nums[row_idx])
+        lon_f = float(lon_nums[row_idx])
 
         geometry: dict[str, Any] | None = None
         if (
-            isinstance(lat_val, (int, float))
-            and not isinstance(lat_val, bool)
-            and isinstance(lon_val, (int, float))
-            and not isinstance(lon_val, bool)
+            not isinstance(raw_lat, (bool, np.bool_))
+            and not isinstance(raw_lon, (bool, np.bool_))
+            and math.isfinite(lat_f)
+            and math.isfinite(lon_f)
         ):
-            lat_f = float(lat_val)
-            lon_f = float(lon_val)
-            if math.isfinite(lat_f) and math.isfinite(lon_f):
-                geometry = {
-                    "type": "Point",
-                    "coordinates": [lon_f, lat_f],
-                }
+            geometry = {
+                "type": "Point",
+                "coordinates": [lon_f, lat_f],
+            }
 
         properties = {col: _to_json_scalar(row[idx]) for idx, col in prop_cols}
         features.append(
@@ -569,6 +663,67 @@ def _write_geojson(
     }
     with out_path.open("w", encoding="utf-8") as fh:
         json.dump(payload, fh, indent=2, allow_nan=False)
+
+
+def _values_match_column(index_values: pd.Index, column: pd.Series) -> bool:
+    if len(index_values) != len(column):
+        return False
+    try:
+        left = pd.Series(index_values).reset_index(drop=True)
+        right = column.reset_index(drop=True)
+        return bool(((left == right) | (left.isna() & right.isna())).all())
+    except (TypeError, ValueError):
+        return False
+
+
+def _unique_index_col_name(base: Any, taken: set[Any]) -> str:
+    prefix = f"{base}_index"
+    candidate = prefix
+    suffix = 2
+    while candidate in taken:
+        candidate = f"{prefix}_{suffix}"
+        suffix += 1
+    return candidate
+
+
+def _safe_reset_index(df: pd.DataFrame) -> pd.DataFrame:
+    existing = set(df.columns)
+    if not isinstance(df.index, pd.MultiIndex):
+        idx_name = df.index.name
+        target_name = "index" if idx_name is None else idx_name
+        if target_name not in existing:
+            return df.reset_index()
+        if _values_match_column(df.index, df[target_name]):
+            return df.reset_index(drop=True)
+        renamed = _unique_index_col_name(target_name, existing)
+        return df.rename_axis(renamed).reset_index()
+
+    taken = set(existing)
+    drop_levels: list[int] = []
+    new_names: list[Any] = []
+    for level_idx, raw_name in enumerate(df.index.names):
+        effective = f"level_{level_idx}" if raw_name is None else raw_name
+        if effective in existing and _values_match_column(
+            df.index.get_level_values(level_idx), df[effective]
+        ):
+            drop_levels.append(level_idx)
+            new_names.append(raw_name)
+            continue
+        if effective in taken:
+            unique_name = _unique_index_col_name(effective, taken)
+            new_names.append(unique_name)
+            taken.add(unique_name)
+        else:
+            new_names.append(raw_name)
+            taken.add(effective)
+    if len(drop_levels) == df.index.nlevels:
+        return df.reset_index(drop=True)
+    work = df
+    if new_names != list(df.index.names):
+        work = work.rename_axis(new_names)
+    if drop_levels:
+        work = work.droplevel(drop_levels)
+    return work.reset_index()
 
 
 def export(
@@ -592,7 +747,7 @@ def export(
         isinstance(df.index, (pd.DatetimeIndex, pd.MultiIndex))
         or df.index.name is not None
     )
-    work = df.reset_index() if has_meaningful_index else df
+    work = _safe_reset_index(df) if has_meaningful_index else df
 
     if resolved_fmt == "csv":
         work.to_csv(out_path, index=False)

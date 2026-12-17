@@ -1157,3 +1157,97 @@ def test_groundwater_batch_writes_manifest_once_and_skips_empty_parquet_files(
         assert not chunk_cache.has(
             "groundwater", ("station", _station_cache_key("GW 02")), 2018
         )
+
+
+def test_external_session_client_clamps_workers_to_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import requests
+
+    cat_path = _build_catalog(tmp_path / "gw_cat.parquet")
+    store = _station_store()
+    handler = _make_handler(store)
+    seen_threads: set[int] = set()
+    caller_thread = threading.get_ident()
+
+    session = requests.Session()
+
+    def fake_post(url: str, **kwargs: Any) -> requests.Response:
+        seen_threads.add(threading.get_ident())
+        body = kwargs["json"]
+        resp = requests.Response()
+        resp.status_code = 200
+        resp._content = json.dumps(
+            {"statusCode": 200, "message": "ok", "data": handler(STATION_ENDPOINT, body)}
+        ).encode("utf-8")
+        return resp
+
+    monkeypatch.setattr(session, "post", fake_post)
+    client = WrisClient(
+        config=WrisConfig(rate_limit=0.0, max_retries=0),
+        session=session,
+        sleep_fn=lambda _: None,
+    )
+    df = wrislib.groundwater(
+        ["00123", "GW 02", "GWHY35", "21KI06BW040"],
+        start="2024-01-01",
+        end="2024-12-31",
+        max_workers=4,
+        cache=False,
+        catalog_url=cat_path,
+        progress=False,
+        client=client,
+    )
+    assert len(df) == 6
+    assert seen_threads == {caller_thread}
+
+
+def test_groundwater_self_heals_corrupt_parquet_cache(tmp_path: Path) -> None:
+    cat_path = _build_catalog(tmp_path / "gw_cat.parquet")
+    store = _station_store()
+    cache_dir = tmp_path / "corrupt_cache"
+    client = _FakeStationWrisClient(_make_handler(store))
+
+    first = wrislib.groundwater(
+        "00123",
+        start="2024-01-01",
+        end="2024-12-31",
+        cache_dir=cache_dir,
+        catalog_url=cat_path,
+        progress=False,
+        client=client,
+    )
+    assert len(first) == 2
+
+    chunk_path = ChunkCache(cache_dir).chunk_path(
+        "groundwater", ("station", _station_cache_key("00123")), 2024
+    )
+    chunk_path.write_bytes(b"")
+
+    client.calls.clear()
+    healed = wrislib.groundwater(
+        "00123",
+        start="2024-01-01",
+        end="2024-12-31",
+        cache_dir=cache_dir,
+        catalog_url=cat_path,
+        progress=False,
+        client=client,
+    )
+    assert len(client.calls) == 1
+    pd.testing.assert_frame_equal(healed, first)
+
+    chunk_path.write_bytes(b"corrupt")
+    client.calls.clear()
+    healed_refresh = wrislib.groundwater(
+        "00123",
+        start="2024-01-01",
+        end="2024-12-31",
+        refresh=True,
+        cache_dir=cache_dir,
+        catalog_url=cat_path,
+        progress=False,
+        client=client,
+    )
+    assert len(client.calls) == 1
+    pd.testing.assert_frame_equal(healed_refresh, first)

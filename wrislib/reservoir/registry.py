@@ -13,9 +13,15 @@ import pandas as pd
 
 from ..core.basins import get_basin_registry
 from ..core.inputs import normalize_str_or_iterable
-from ..core.locations import DISTRICT_ALIASES, STATE_ALIASES, get_registry, normalize_name
+from ..core.locations import (
+    DISTRICT_ALIASES,
+    STATE_ALIASES,
+    VARIANT_GROUPS,
+    get_registry,
+    normalize_name,
+)
 from ..core.matching import format_suggestions
-from ..core.spatial import filter_spatial
+from ..core.spatial import filter_spatial, validate_bbox, validate_geometry, validate_near
 from ..exceptions import AmbiguousLocationError, LocationNotFoundError
 
 _DEFAULT_RESERVOIR_DATA_PATH = (
@@ -29,9 +35,61 @@ _SEPARATOR_RE = re.compile(r"[\\_]+")
 
 _RESERVOIR_STATE_ALIASES: dict[str, str] = {
     **STATE_ALIASES,
-    "gujrat": "gujarat",
+    "a and n islands": "andaman and nicobar islands",
+    "andaman and nicobar": "andaman and nicobar islands",
+    "andaman and nicobar islands": "andaman and nicobar islands",
+    "andaman nicobar": "andaman and nicobar islands",
     "chattisgarh": "chhattisgarh",
+    "dadra and nagar haveli": "the dadra and nagar haveli and daman and diu",
+    "dadra and nagar haveli and daman and diu": "the dadra and nagar haveli and daman and diu",
+    "dadra nagar haveli": "the dadra and nagar haveli and daman and diu",
+    "daman and diu": "the dadra and nagar haveli and daman and diu",
+    "delhi nct": "delhi",
+    "dnh and dd": "the dadra and nagar haveli and daman and diu",
+    "dnhdd": "the dadra and nagar haveli and daman and diu",
+    "gujrat": "gujarat",
+    "jammu and kasmir": "jammu and kashmir",
+    "national capital territory of delhi": "delhi",
 }
+
+_OFFICIAL_2026_STATE_NAMES: tuple[str, ...] = (
+    "Andaman and Nicobar Islands",
+    "Andhra Pradesh",
+    "Arunachal Pradesh",
+    "Assam",
+    "Bihar",
+    "Chandigarh",
+    "Chhattisgarh",
+    "Delhi",
+    "Goa",
+    "Gujarat",
+    "Haryana",
+    "Himachal Pradesh",
+    "Jammu and Kashmir",
+    "Jharkhand",
+    "Karnataka",
+    "Kerala",
+    "Ladakh",
+    "Lakshadweep",
+    "Madhya Pradesh",
+    "Maharashtra",
+    "Manipur",
+    "Meghalaya",
+    "Mizoram",
+    "Nagaland",
+    "Odisha",
+    "Puducherry",
+    "Punjab",
+    "Rajasthan",
+    "Sikkim",
+    "Tamil Nadu",
+    "Telangana",
+    "The Dadra and Nagar Haveli and Daman and Diu",
+    "Tripura",
+    "Uttar Pradesh",
+    "Uttarakhand",
+    "West Bengal",
+)
 
 _BASIN_ALIASES: dict[str, str] = {
     "brahamaputra": "brahmaputra",
@@ -132,6 +190,34 @@ def _normalize_state_key(state: str) -> str:
     return _RESERVOIR_STATE_ALIASES.get(norm, norm)
 
 
+_OFFICIAL_2026_STATES: dict[str, str] = {
+    _normalize_state_key(name): name for name in _OFFICIAL_2026_STATE_NAMES
+}
+
+_DISTRICT_VARIANT_LOOKUP: dict[tuple[str, str], tuple[str, ...]] = {}
+for _variant_state, _variant_group in VARIANT_GROUPS:
+    _variant_state_key = _normalize_state_key(_variant_state)
+    _variant_norm_group = tuple(_normalize_text(_member) for _member in _variant_group)
+    for _variant_member in _variant_norm_group:
+        _DISTRICT_VARIANT_LOOKUP[(_variant_state_key, _variant_member)] = _variant_norm_group
+
+
+def _district_keys(district_name: str, state_key: str | None = None) -> set[str]:
+    norm = _normalize_text(district_name)
+    if not norm:
+        return set()
+    keys = {norm}
+    alias = DISTRICT_ALIASES.get(norm)
+    if alias:
+        keys.add(alias)
+    if state_key is not None:
+        for base in tuple(keys):
+            variants = _DISTRICT_VARIANT_LOOKUP.get((state_key, base))
+            if variants:
+                keys.update(variants)
+    return keys
+
+
 def _to_optional_float(value: Any) -> float | None:
     if value is None:
         return None
@@ -185,10 +271,17 @@ def filter_records_spatial(
     key_fn: Callable[[_RecordT], str],
     near: tuple[float, float, float] | None,
     bbox: tuple[float, float, float, float] | None,
+    geometry: Any = None,
 ) -> tuple[list[_RecordT], dict[str, float] | None]:
-    if near is None and bbox is None:
+    if near is None and bbox is None and geometry is None:
         return records, None
     if not records:
+        if near is not None:
+            validate_near(near)
+        if bbox is not None:
+            validate_bbox(bbox)
+        if geometry is not None:
+            validate_geometry(geometry)
         return [], ({} if near is not None else None)
     coords_df = pd.DataFrame(
         [
@@ -200,7 +293,7 @@ def filter_records_spatial(
             for rec in records
         ]
     )
-    matched_df = filter_spatial(coords_df, near=near, bbox=bbox)
+    matched_df = filter_spatial(coords_df, near=near, bbox=bbox, geometry=geometry)
     by_key = {key_fn(rec): rec for rec in records}
     filtered_records = [by_key[key] for key in matched_df["_record_key"].tolist()]
     distance_map: dict[str, float] | None = None
@@ -269,12 +362,17 @@ class BaseReservoirRegistry(Generic[_RecordT]):
         key = _normalize_state_key(state)
         if key in self._by_state_norm:
             return self._by_state_norm[key]
+        if key in _OFFICIAL_2026_STATES:
+            return _OFFICIAL_2026_STATES[key]
         try:
             loc_state = get_registry().resolve_state(state)
             loc_key = _normalize_state_key(loc_state.state)
-            return self._by_state_norm.get(loc_key, loc_state.state)
+            return self._by_state_norm.get(
+                loc_key,
+                _OFFICIAL_2026_STATES.get(loc_key, loc_state.state),
+            )
         except LocationNotFoundError:
-            candidates = {norm: name for norm, name in self._by_state_norm.items()}
+            candidates = {**_OFFICIAL_2026_STATES, **self._by_state_norm}
             suggestion = format_suggestions(key, candidates, cutoff=0.55)
             raise LocationNotFoundError(f"Unknown state {state!r}.{suggestion}")
 
@@ -334,11 +432,7 @@ class BaseReservoirRegistry(Generic[_RecordT]):
         if district_items is not None:
             district_targets = set()
             for item in district_items:
-                dist_norm = _normalize_text(item)
-                district_targets.add(dist_norm)
-                alias_target = DISTRICT_ALIASES.get(dist_norm)
-                if alias_target:
-                    district_targets.add(alias_target)
+                district_targets.update(_district_keys(item))
 
         extra_norms = (
             {_normalize_text(item) for item in extra_items}
@@ -359,9 +453,11 @@ class BaseReservoirRegistry(Generic[_RecordT]):
             if district_targets is not None:
                 if not record.district:
                     continue
-                rec_dist_norm = _normalize_text(record.district)
-                rec_dist_alias = DISTRICT_ALIASES.get(rec_dist_norm, rec_dist_norm)
-                if rec_dist_norm not in district_targets and rec_dist_alias not in district_targets:
+                rec_dist_keys = _district_keys(
+                    record.district,
+                    state_key=_normalize_state_key(record.state),
+                )
+                if not (rec_dist_keys & district_targets):
                     continue
             if extra_norms is not None and extra_attr is not None:
                 extra_val = getattr(record, extra_attr)
@@ -467,6 +563,8 @@ class BaseReservoirRegistry(Generic[_RecordT]):
     ) -> list[_RecordT]:
         if search is None:
             return records
+        if not isinstance(search, str):
+            raise TypeError(f"Unsupported search type: {type(search).__name__}")
         norm_search = _normalize_text(search)
         raw_search = search.strip().lower()
         if not norm_search and not raw_search:
@@ -491,6 +589,8 @@ class BaseReservoirRegistry(Generic[_RecordT]):
         search: str | None,
     ) -> pd.DataFrame:
         self._ensure_loaded()
+        if search is not None and not isinstance(search, str):
+            raise TypeError(f"Unsupported search type: {type(search).__name__}")
         normalized_level = level.strip().lower() if isinstance(level, str) else ""
         if normalized_level not in valid_levels:
             allowed = ", ".join(valid_levels)
@@ -526,6 +626,10 @@ class BaseReservoirRegistry(Generic[_RecordT]):
             for state_name, district_name in sorted(district_counts):
                 dist_norm = _normalize_text(district_name)
                 state_norm = _normalize_text(state_name)
+                rec_dist_keys = _district_keys(
+                    district_name,
+                    state_key=_normalize_state_key(state_name),
+                )
                 if norm_search or raw_search:
                     if not (
                         (norm_search and (norm_search in dist_norm or norm_search in state_norm))
@@ -534,6 +638,8 @@ class BaseReservoirRegistry(Generic[_RecordT]):
                             and (raw_search in district_name.lower() or raw_search in state_name.lower())
                         )
                         or (district_alias is not None and district_alias in dist_norm)
+                        or (norm_search and any(norm_search in k for k in rec_dist_keys))
+                        or (district_alias is not None and any(district_alias in k for k in rec_dist_keys))
                         or (state_alias and state_alias in state_norm)
                     ):
                         continue
@@ -850,6 +956,7 @@ class ReservoirRegistry(BaseReservoirRegistry[ReservoirRecord]):
         search: str | None = None,
         near: tuple[float, float, float] | None = None,
         bbox: tuple[float, float, float, float] | None = None,
+        geometry: Any = None,
     ) -> pd.DataFrame:
         self._ensure_loaded()
         records = self.list_reservoirs(
@@ -862,7 +969,7 @@ class ReservoirRegistry(BaseReservoirRegistry[ReservoirRecord]):
 
         if not records:
             empty = _empty_catalog_frame()
-            return filter_spatial(empty, near=near, bbox=bbox)
+            return filter_spatial(empty, near=near, bbox=bbox, geometry=geometry)
 
         rows = [
             {
@@ -886,7 +993,7 @@ class ReservoirRegistry(BaseReservoirRegistry[ReservoirRecord]):
         for col in ("frl_m", "live_cap_bcm", "latitude", "longitude"):
             df[col] = pd.to_numeric(df[col], errors="coerce").astype("float64")
         df["has_wris_history"] = df["has_wris_history"].astype("bool")
-        return filter_spatial(df, near=near, bbox=bbox)
+        return filter_spatial(df, near=near, bbox=bbox, geometry=geometry)
 
     def locations_frame(
         self,

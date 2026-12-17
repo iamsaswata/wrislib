@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import calendar
 import hashlib
+import json
 import re
 import warnings
 from collections.abc import Iterable, Sequence
@@ -30,7 +31,7 @@ from ..core.dates import (
 from ..core.inputs import normalize_str_or_iterable
 from ..core.locations import get_registry
 from ..core.progress import ProgressBar
-from ..core.spatial import filter_spatial, validate_bbox, validate_near
+from ..core.spatial import filter_spatial, validate_bbox, validate_geometry, validate_near
 from ..core.transforms import _validate_out_path, export
 from ..exceptions import AmbiguousLocationError, DataNotAvailableError, LocationNotFoundError
 from .adapter import RESERVOIR_COLUMNS, ReservoirAdapter, _DEDUP_KEYS as _RESERVOIR_DEDUP_KEYS
@@ -38,6 +39,9 @@ from .bulletins import BulletinStore
 from .registry import (
     ReservoirRecord,
     ReservoirRegistry,
+    _district_keys,
+    _normalize_basin_key,
+    _normalize_state_key,
     attach_record_distance,
     filter_records_spatial,
     get_reservoir_registry,
@@ -110,6 +114,11 @@ def _slug_part(text: str) -> str:
     return cleaned or "all"
 
 
+def _scope_digest(scope_payload: Any) -> str:
+    encoded = json.dumps(scope_payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()[:10]
+
+
 def _build_agency_scope_slug(
     *,
     wris_names: Sequence[str] | None = None,
@@ -118,16 +127,23 @@ def _build_agency_scope_slug(
 ) -> str:
     if wris_names is not None:
         cleaned = sorted(str(n).strip().lower() for n in wris_names if str(n).strip())
+        digest = _scope_digest(("names", cleaned))
         if len(cleaned) == 1:
-            return f"res_{_slug_part(cleaned[0])}"
-        digest = hashlib.sha1("|".join(cleaned).encode("utf-8")).hexdigest()[:12]
+            return f"res_{_slug_part(cleaned[0])}_{digest}"
         return f"res_multi_{len(cleaned)}_{digest}"
     if state and district:
-        return f"{_slug_part(state)}__{_slug_part(district)}"
+        st_norm = state.strip().lower()
+        dist_norm = district.strip().lower()
+        digest = _scope_digest(("state_district", st_norm, dist_norm))
+        return f"{_slug_part(st_norm)}__{_slug_part(dist_norm)}_{digest}"
     if state:
-        return f"state_{_slug_part(state)}"
+        st_norm = state.strip().lower()
+        digest = _scope_digest(("state", st_norm))
+        return f"state_{_slug_part(st_norm)}_{digest}"
     if district:
-        return f"district_{_slug_part(district)}"
+        dist_norm = district.strip().lower()
+        digest = _scope_digest(("district", dist_norm))
+        return f"district_{_slug_part(dist_norm)}_{digest}"
     return "all"
 
 
@@ -219,19 +235,19 @@ def _harmonize_wris_to_weekly(df: pd.DataFrame) -> pd.DataFrame:
     days_to_thu = (3 - work["date"].dt.day_of_week) % 7
     work["_week_thu"] = work["date"] + pd.to_timedelta(days_to_thu, unit="D")
     work = work.sort_values(
-        ["reservoir_id", "reservoir_name", "agency", "_week_thu", "date"],
+        ["reservoir_id", "reservoir_name", "state", "district", "agency", "_week_thu", "date"],
         kind="mergesort",
         na_position="last",
     )
     work = work.drop_duplicates(
-        subset=["reservoir_id", "reservoir_name", "agency", "_week_thu"],
+        subset=["reservoir_id", "reservoir_name", "state", "district", "agency", "_week_thu"],
         keep="last",
     )
     work["date"] = work["_week_thu"]
     work["cadence"] = "weekly"
     work = work.drop(columns=["_week_thu"])
     work = work.sort_values(
-        ["reservoir_id", "reservoir_name", "date"],
+        ["reservoir_id", "reservoir_name", "state", "district", "date"],
         kind="mergesort",
         na_position="last",
     ).reset_index(drop=True)
@@ -268,6 +284,8 @@ def _build_daily_out_of_range_message(
     wris_targets: list[ReservoirRecord],
     start_ts: pd.Timestamp,
     end_ts: pd.Timestamp,
+    *,
+    freq_label: str = "daily",
 ) -> str:
     min_dates = [
         pd.Timestamp(rec.wris_min_date)
@@ -281,13 +299,13 @@ def _build_daily_out_of_range_message(
     ]
     if min_dates and max_dates:
         return (
-            f"No CWC daily reservoir data available for requested range "
+            f"No CWC {freq_label} reservoir data available for requested range "
             f"{start_ts.date()}..{end_ts.date()} "
             f"(available India-WRIS range for selected reservoir(s): "
             f"{min(min_dates).date()}..{max(max_dates).date()})."
         )
     return (
-        f"No CWC daily reservoir data available for requested range "
+        f"No CWC {freq_label} reservoir data available for requested range "
         f"{start_ts.date()}..{end_ts.date()}."
     )
 
@@ -318,6 +336,8 @@ def _stitch_frames(frames: list[pd.DataFrame]) -> pd.DataFrame:
         [
             "reservoir_id",
             "reservoir_name",
+            "state",
+            "district",
             "date",
             "agency",
             "_source_prio",
@@ -327,12 +347,12 @@ def _stitch_frames(frames: list[pd.DataFrame]) -> pd.DataFrame:
         na_position="last",
     )
     combined = combined.drop_duplicates(
-        subset=["reservoir_id", "reservoir_name", "date", "agency"],
+        subset=["reservoir_id", "reservoir_name", "state", "district", "date", "agency"],
         keep="first",
     )
     combined = combined.drop(columns=["_source_prio", "_missing_data"])
     combined = combined.sort_values(
-        ["reservoir_id", "reservoir_name", "date"],
+        ["reservoir_id", "reservoir_name", "state", "district", "date"],
         kind="mergesort",
         na_position="last",
     ).reset_index(drop=True)
@@ -349,6 +369,7 @@ def _resolve_cwc_targets(
     sub_basins: list[str] | None,
     near: tuple[float, float, float] | None = None,
     bbox: tuple[float, float, float, float] | None = None,
+    geometry: Any = None,
 ) -> tuple[list[ReservoirRecord], dict[str, float] | None]:
     all_records = registry.list_reservoirs()
     allowed_ids = {rec.reservoir_id for rec in all_records}
@@ -402,6 +423,7 @@ def _resolve_cwc_targets(
             key_fn=lambda rec: rec.reservoir_id,
             near=near,
             bbox=bbox,
+            geometry=geometry,
         )
 
     resolved: list[ReservoirRecord] = []
@@ -469,7 +491,18 @@ def _resolve_cwc_targets(
         key_fn=lambda rec: rec.reservoir_id,
         near=near,
         bbox=bbox,
+        geometry=geometry,
     )
+
+
+def _normalize_non_cwc_basin_key(text: str) -> str:
+    cleaned = str(text).strip()
+    if not cleaned:
+        return ""
+    try:
+        return _normalize_basin_key(get_basin_registry().resolve_basin(cleaned).basin)
+    except LocationNotFoundError:
+        return _normalize_basin_key(cleaned)
 
 
 def _resolve_optional_state_name(state: str) -> str:
@@ -482,7 +515,11 @@ def _resolve_optional_state_name(state: str) -> str:
 def _count_reservoirs(df: pd.DataFrame) -> int:
     if df.empty:
         return 0
-    return int(df[["reservoir_id", "reservoir_name"]].drop_duplicates().shape[0])
+    return int(
+        df[["reservoir_id", "reservoir_name", "state", "district"]]
+        .drop_duplicates()
+        .shape[0]
+    )
 
 
 def _extract_sources(df: pd.DataFrame) -> list[str]:
@@ -1290,10 +1327,15 @@ def _fetch_non_cwc_wris(
             list[tuple[int | str, pd.Timestamp, pd.Timestamp]],
         ]
     ] = []
+    fetch_start = (
+        start_ts - pd.Timedelta(days=6)
+        if (not cache and freq_norm == "weekly")
+        else start_ts
+    )
     for wris_names, st, dist, slug in scopes:
         cache_parts = ("wris_agency", agency, slug)
         target_chunks = _date_chunks(
-            start_ts,
+            fetch_start,
             end_ts,
             cache_enabled=cache,
             cache=chunk_cache,
@@ -1315,7 +1357,7 @@ def _fetch_non_cwc_wris(
     with ProgressBar(total=chunks_total, label="reservoir", enabled=show_progress) as bar:
         for wris_names, st, dist, cache_parts, target_chunks in plan:
             for period, c_start, c_end in target_chunks:
-                req_start = max(start_ts, c_start)
+                req_start = max(fetch_start, c_start)
                 req_end = min(end_ts, c_end)
                 if (
                     not refresh
@@ -1416,12 +1458,51 @@ def _fetch_non_cwc_wris(
     if combined.empty:
         return adapter.empty_frame(), chunks_cached, chunks_fetched
 
-    if basins is not None:
-        target_basins = {b.strip().lower() for b in basins}
+    if states is not None:
+        target_states = {_normalize_state_key(st) for st in states}
         combined = combined.loc[
-            combined["basin"].fillna("").astype(str).str.strip().str.lower().isin(target_basins)
+            combined["state"].map(
+                lambda val: _normalize_state_key(val)
+                if isinstance(val, str) and val.strip()
+                else ""
+            ).isin(target_states)
         ].reset_index(drop=True)
-    if sub_basins is not None:
+    if districts is not None and not combined.empty:
+        query_dist_keys: set[str] = set()
+        for dist in districts:
+            query_dist_keys.update(_district_keys(dist))
+        dist_mask = [
+            bool(
+                isinstance(dist_val, str)
+                and dist_val.strip()
+                and (
+                    _district_keys(
+                        dist_val,
+                        state_key=(
+                            _normalize_state_key(st_val)
+                            if isinstance(st_val, str) and st_val.strip()
+                            else None
+                        ),
+                    )
+                    & query_dist_keys
+                )
+            )
+            for dist_val, st_val in zip(
+                combined["district"].tolist(),
+                combined["state"].tolist(),
+            )
+        ]
+        combined = combined.loc[dist_mask].reset_index(drop=True)
+    if basins is not None and not combined.empty:
+        target_basins = {_normalize_non_cwc_basin_key(b) for b in basins}
+        combined = combined.loc[
+            combined["basin"].map(
+                lambda val: _normalize_non_cwc_basin_key(val)
+                if isinstance(val, str) and val.strip()
+                else ""
+            ).isin(target_basins)
+        ].reset_index(drop=True)
+    if sub_basins is not None and not combined.empty:
         target_sub_basins = {sb.strip().lower() for sb in sub_basins}
         combined = combined.loc[
             combined["sub_basin"]
@@ -1457,6 +1538,7 @@ def fetch_reservoir(
     sub_basin: str | Iterable[str] | None = None,
     near: tuple[float, float, float] | None = None,
     bbox: tuple[float, float, float, float] | None = None,
+    geometry: Any = None,
     start: str | int | date | datetime | pd.Timestamp | None = None,
     end: str | int | date | datetime | pd.Timestamp | None = None,
     freq: str = "weekly",
@@ -1481,6 +1563,7 @@ def fetch_reservoir(
     out_path = _validate_out_path(out)
     validated_near = validate_near(near) if near is not None else None
     validated_bbox = validate_bbox(bbox) if bbox is not None else None
+    validated_geom = validate_geometry(geometry) if geometry is not None else None
 
     names = normalize_str_or_iterable(name, "name")
     states = normalize_str_or_iterable(state, "state")
@@ -1510,6 +1593,7 @@ def fetch_reservoir(
                 sub_basins,
                 validated_near,
                 validated_bbox,
+                validated_geom,
             )
         )
         target_records, distance_map = _resolve_cwc_targets(
@@ -1521,6 +1605,7 @@ def fetch_reservoir(
             sub_basins=sub_basins,
             near=validated_near,
             bbox=validated_bbox,
+            geometry=validated_geom,
         )
         if has_filters and not target_records:
             raise DataNotAvailableError(
@@ -1584,6 +1669,7 @@ def fetch_reservoir(
         if (
             validated_near is not None
             or validated_bbox is not None
+            or validated_geom is not None
             or basins is not None
             or sub_basins is not None
         ):
@@ -1615,8 +1701,13 @@ def fetch_reservoir(
                 registry=res_registry,
                 show_progress=show_progress,
             )
-        if validated_near is not None or validated_bbox is not None:
-            result = filter_spatial(result, near=validated_near, bbox=validated_bbox)
+        if validated_near is not None or validated_bbox is not None or validated_geom is not None:
+            result = filter_spatial(
+                result,
+                near=validated_near,
+                bbox=validated_bbox,
+                geometry=validated_geom,
+            )
     else:
         has_filters = any(
             item is not None
@@ -1628,6 +1719,7 @@ def fetch_reservoir(
                 sub_basins,
                 validated_near,
                 validated_bbox,
+                validated_geom,
             )
         )
         is_pan_india = not has_filters
@@ -1640,6 +1732,7 @@ def fetch_reservoir(
             sub_basins=sub_basins,
             near=validated_near,
             bbox=validated_bbox,
+            geometry=validated_geom,
         )
         if not target_records:
             raise DataNotAvailableError(
@@ -1675,6 +1768,12 @@ def fetch_reservoir(
                     f"(requested {start_ts.date()}..{end_ts.date()})."
                 )
         else:
+            if source_norm == "wris" and not wris_targets:
+                raise DataNotAvailableError(
+                    "India-WRIS history is not available for the selected "
+                    "reservoir(s) (they are only in CWC RSMS weekly bulletins). "
+                    "Use source='auto' or source='bulletin'."
+                )
             if source_norm == "wris" and start_ts > WRIS_ABSOLUTE_END:
                 raise DataNotAvailableError(
                     f"India-WRIS CWC reservoir data ends on "
@@ -1708,6 +1807,11 @@ def fetch_reservoir(
 
         wris_daily_frames: list[pd.DataFrame] = []
         if run_wris:
+            wris_start = (
+                max(WRIS_EARLIEST_DATE, start_ts - pd.Timedelta(days=6))
+                if (not cache and freq_norm == "weekly")
+                else start_ts
+            )
             wris_end = min(end_ts, WRIS_ABSOLUTE_END)
             use_per_dam = (
                 names is not None
@@ -1719,7 +1823,7 @@ def fetch_reservoir(
                     target_ids=target_ids,
                     is_pan_india=is_pan_india,
                     use_per_dam=use_per_dam,
-                    start_ts=start_ts,
+                    start_ts=wris_start,
                     wris_end=wris_end,
                     cache=cache,
                     chunk_cache=chunk_cache,
@@ -1809,6 +1913,22 @@ def fetch_reservoir(
                 end_inclusive_day=end_inclusive_day,
             ).reset_index(drop=True)
             if result.empty:
+                if source_norm == "wris":
+                    if start_ts >= WRIS_BLACKOUT_START and end_ts <= WRIS_BLACKOUT_END:
+                        raise DataNotAvailableError(
+                            "CWC reservoir data on India-WRIS has a known blackout "
+                            "from 2024-05-27 to 2025-05-26. Use source='auto' or "
+                            "source='bulletin' for continuous weekly coverage."
+                        )
+                    if not _has_wris_date_overlap(wris_targets, start_ts, end_ts):
+                        raise DataNotAvailableError(
+                            _build_daily_out_of_range_message(
+                                wris_targets,
+                                start_ts,
+                                end_ts,
+                                freq_label="weekly",
+                            )
+                        )
                 if bulletin_max_date is not None and start_ts > bulletin_max_date:
                     raise DataNotAvailableError(
                         f"No CWC reservoir data available for requested range "

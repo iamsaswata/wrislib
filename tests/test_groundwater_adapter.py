@@ -10,6 +10,7 @@ from wrislib.groundwater.adapter import (
     CACHE_COLUMNS,
     GROUNDWATER_COLUMNS,
     attach_catalog_metadata,
+    backfill_missing_mode,
     empty_cache_frame,
     empty_groundwater_frame,
     filter_cached_observations,
@@ -347,3 +348,105 @@ def test_non_msl_amsl_elevation_with_null_or_sentinel_not_leaked_on_cache_readba
     public = attach_catalog_metadata(readback_no_elev, None)
     assert list(public.columns) == GROUNDWATER_COLUMNS
     assert "is_elevation" not in public.columns
+
+
+def test_non_finite_raw_values_masked_and_backfill_telemetric_recomputes_depth() -> None:
+    records = [
+        {
+            "dataTime": "2024-06-01T00:00:00",
+            "dataValue": float("inf"),
+            "unitCode": "m",
+            "datatypeCode": "GGZ",
+        },
+        {
+            "dataTime": "2024-06-02T00:00:00",
+            "dataValue": float("-inf"),
+            "unitCode": "m",
+            "datatypeCode": "HGZ",
+        },
+    ]
+    normalized = normalize_station_records(records, "ST_INF")
+    assert normalized["depth_m"].isna().all()
+    assert np.isposinf(normalized.loc[0, "raw_value"])
+    assert np.isneginf(normalized.loc[1, "raw_value"])
+
+    obs_df = pd.DataFrame(
+        [
+            {
+                "station_code": "ST_TELE",
+                "datetime": pd.Timestamp("2024-06-01 00:00:00"),
+                "depth_m": -12.5,
+                "raw_value": -12.5,
+                "unit": "m",
+                "datatype_code": "UNK",
+                "mode": None,
+                "is_elevation": False,
+            },
+            {
+                "station_code": "ST_TELE",
+                "datetime": pd.Timestamp("2024-06-02 00:00:00"),
+                "depth_m": -0.0,
+                "raw_value": -0.0,
+                "unit": "m",
+                "datatype_code": "UNK",
+                "mode": None,
+                "is_elevation": False,
+            },
+            {
+                "station_code": "ST_TELE",
+                "datetime": pd.Timestamp("2024-06-03 00:00:00"),
+                "depth_m": np.nan,
+                "raw_value": 310.0,
+                "unit": "m",
+                "datatype_code": "CUSTOM_AMSL",
+                "mode": None,
+                "is_elevation": True,
+            },
+            {
+                "station_code": "ST_TELE",
+                "datetime": pd.Timestamp("2024-06-04 00:00:00"),
+                "depth_m": np.nan,
+                "raw_value": -999.0,
+                "unit": "m",
+                "datatype_code": "UNK",
+                "mode": None,
+                "is_elevation": False,
+            },
+            {
+                "station_code": "ST_TELE",
+                "datetime": pd.Timestamp("2024-06-05 00:00:00"),
+                "depth_m": float("-inf"),
+                "raw_value": float("-inf"),
+                "unit": "m",
+                "datatype_code": "UNK",
+                "mode": None,
+                "is_elevation": False,
+            },
+            {
+                "station_code": "ST_MAN",
+                "datetime": pd.Timestamp("2024-06-01 00:00:00"),
+                "depth_m": -1.5,
+                "raw_value": -1.5,
+                "unit": "m",
+                "datatype_code": "UNK",
+                "mode": None,
+                "is_elevation": False,
+            },
+        ]
+    )
+    catalog_df = pd.DataFrame(
+        [
+            {"station_code": "ST_TELE", "mode": "Telemetric"},
+            {"station_code": "ST_MAN", "mode": "Manual"},
+        ]
+    )
+    filled = backfill_missing_mode(obs_df, catalog_df)
+    assert filled.loc[0, "mode"] == "Telemetric"
+    assert filled.loc[0, "depth_m"] == pytest.approx(12.5)
+    assert filled.loc[1, "depth_m"] == 0.0
+    assert not np.signbit(filled.loc[1, "depth_m"])
+    assert pd.isna(filled.loc[2, "depth_m"])
+    assert pd.isna(filled.loc[3, "depth_m"])
+    assert pd.isna(filled.loc[4, "depth_m"])
+    assert filled.loc[5, "mode"] == "Manual"
+    assert filled.loc[5, "depth_m"] == pytest.approx(-1.5)

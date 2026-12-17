@@ -7,8 +7,8 @@ import pytest
 import requests
 
 import wrislib
-from wrislib.core.client import RETRY_DELAYS, TokenBucket, WrisClient
-from wrislib.config import WrisConfig, resolve_proxy
+from wrislib.core.client import RETRY_DELAYS, TokenBucket, WrisClient, build_proxy_dict
+from wrislib.config import WrisConfig, resolve_cache_dir, resolve_proxy
 from wrislib.exceptions import ApiError, GeoBlockError
 
 
@@ -422,3 +422,144 @@ def test_wris_client_clone_creates_independent_session_with_shared_limiter() -> 
             assert cloned._config is base._config
             assert cloned._session.proxies == base._session.proxies
             assert cloned._has_proxy is True
+
+
+def test_request_exceptions_retried_and_wrapped_as_api_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for exc_cls in (
+        requests.exceptions.ChunkedEncodingError,
+        requests.exceptions.ContentDecodingError,
+    ):
+        sleeps: list[float] = []
+        attempts = 0
+        session = requests.Session()
+
+        def fake_post_recover(url: str, **kwargs: Any) -> requests.Response:
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise exc_cls("truncated stream")
+            return _make_response(
+                status_code=200,
+                json_data={"statusCode": 200, "message": "ok", "data": [{"ok": 1}]},
+            )
+
+        monkeypatch.setattr(session, "post", fake_post_recover)
+        client = WrisClient(
+            config=WrisConfig(rate_limit=0.0, max_retries=2),
+            session=session,
+            sleep_fn=sleeps.append,
+        )
+        assert client.post_dataset("/Dataset/Ground Water Level", {}) == [{"ok": 1}]
+        assert attempts == 2
+        assert sleeps == [RETRY_DELAYS[0]]
+
+        sleeps.clear()
+        attempts = 0
+
+        def fake_post_always_fail(url: str, **kwargs: Any) -> requests.Response:
+            nonlocal attempts
+            attempts += 1
+            raise exc_cls("persistent stream failure")
+
+        monkeypatch.setattr(session, "post", fake_post_always_fail)
+        with pytest.raises(ApiError, match="Network error"):
+            client.post_dataset("/Dataset/Ground Water Level", {})
+        assert attempts == 3
+        assert sleeps == [RETRY_DELAYS[0], RETRY_DELAYS[1]]
+
+    for terminal_exc in (
+        requests.exceptions.TooManyRedirects("too many redirects"),
+        requests.exceptions.InvalidProxyURL("bad proxy url"),
+    ):
+        sleeps = []
+        attempts = 0
+        session = requests.Session()
+
+        def fake_post_terminal(url: str, **kwargs: Any) -> requests.Response:
+            nonlocal attempts
+            attempts += 1
+            raise terminal_exc
+
+        monkeypatch.setattr(session, "post", fake_post_terminal)
+        client = WrisClient(
+            config=WrisConfig(rate_limit=0.0, max_retries=3),
+            session=session,
+            sleep_fn=sleeps.append,
+        )
+        with pytest.raises(ApiError, match="Network error"):
+            client.post_dataset("/Dataset/Ground Water Level", {})
+        assert attempts == 1
+        assert sleeps == []
+
+
+def test_client_config_snapshot_and_build_proxy_dict_explicit_config(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("WRIS_PROXY", "socks5://env-proxy:1080")
+    wrislib.configure(proxy="http://global-proxy:8080")
+
+    explicit_none_cfg = WrisConfig(proxy=None, rate_limit=0.0, timeout=15.0)
+    assert build_proxy_dict(None, config=explicit_none_cfg) is None
+    assert build_proxy_dict(None, config=WrisConfig(proxy="http://cfg-only:3128")) == {
+        "http": "http://cfg-only:3128",
+        "https": "http://cfg-only:3128",
+    }
+
+    with WrisClient(config=explicit_none_cfg) as client:
+        assert client._session.proxies == {}
+        explicit_none_cfg.timeout = 99.0
+        wrislib.configure(timeout=120.0, proxy="http://mutated:9999")
+        assert client._config.timeout == 15.0
+        with client.clone() as cloned:
+            assert cloned._config.timeout == 15.0
+            assert cloned._session.proxies == {}
+
+    wrislib.reset_config()
+    monkeypatch.delenv("WRIS_PROXY", raising=False)
+    with WrisClient() as default_client:
+        assert default_client._session.proxies == {}
+        wrislib.configure(timeout=77.0, proxy="http://after-init:8080")
+        assert default_client._config.timeout == 45.0
+        with default_client.clone() as cloned_default:
+            assert cloned_default._config.timeout == 45.0
+            assert cloned_default._session.proxies == {}
+
+
+def test_configure_atomicity_and_strict_validation(monkeypatch: pytest.MonkeyPatch) -> None:
+    wrislib.reset_config()
+    orig_timeout = wrislib.get_config().timeout
+    orig_base = wrislib.get_config().base_url
+
+    with pytest.raises(ValueError, match="max_workers"):
+        wrislib.configure(timeout=12.5, base_url="https://example.org", max_workers=0)
+    assert wrislib.get_config().timeout == orig_timeout
+    assert wrislib.get_config().base_url == orig_base
+
+    for bad_bool in (True, False):
+        with pytest.raises(TypeError, match="timeout"):
+            wrislib.configure(timeout=bad_bool)
+        with pytest.raises(TypeError, match="rate_limit"):
+            wrislib.configure(rate_limit=bad_bool)
+        with pytest.raises(TypeError, match="max_retries"):
+            wrislib.configure(max_retries=bad_bool)
+
+    for bad_nonfinite in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(ValueError, match="timeout"):
+            wrislib.configure(timeout=bad_nonfinite)
+        with pytest.raises(ValueError, match="rate_limit"):
+            wrislib.configure(rate_limit=bad_nonfinite)
+        with pytest.raises(ValueError, match="max_retries"):
+            wrislib.configure(max_retries=bad_nonfinite)
+
+    for bad_str in ("", "   "):
+        with pytest.raises(ValueError, match="base_url"):
+            wrislib.configure(base_url=bad_str)
+        with pytest.raises(ValueError, match="cache_dir"):
+            wrislib.configure(cache_dir=bad_str)
+
+    monkeypatch.setenv("WRIS_CACHE_DIR", "   ")
+    resolved = resolve_cache_dir()
+    assert str(resolved).strip() != ""
+    assert resolved.name in ("wrislib", "Cache")

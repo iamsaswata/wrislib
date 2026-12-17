@@ -77,6 +77,8 @@ def locations(
     proxy: str | None = None,
 ) -> pd.DataFrame:
     validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
+    if search is not None and not isinstance(search, str):
+        raise TypeError(f"Unsupported search type: {type(search).__name__}")
     spec = get_dataset(dataset)
     if spec.name == "reservoir_operations":
         resolved_level = _resolve_location_level(
@@ -141,9 +143,14 @@ def reservoirs(
     search: str | None = None,
     near: tuple[float, float, float] | None = None,
     bbox: tuple[float, float, float, float] | None = None,
+    geometry: Any = None,
     operations: bool = False,
 ) -> pd.DataFrame:
     if operations:
+        if sub_basin is not None:
+            raise ValueError(
+                "sub_basin= is not supported when operations=True; use basin= or river= instead."
+            )
         return get_ffs_registry().stations_frame(
             state=state,
             district=district,
@@ -152,7 +159,10 @@ def reservoirs(
             search=search,
             near=near,
             bbox=bbox,
+            geometry=geometry,
         )
+    if river is not None:
+        raise ValueError("river= is only supported when operations=True.")
     return get_reservoir_registry().reservoirs_frame(
         state=state,
         district=district,
@@ -161,6 +171,7 @@ def reservoirs(
         search=search,
         near=near,
         bbox=bbox,
+        geometry=geometry,
     )
 
 
@@ -190,8 +201,26 @@ def stations(
     proxy: str | None = None,
 ) -> pd.DataFrame:
     validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
+    if search is not None and not isinstance(search, str):
+        raise TypeError(f"Unsupported search type: {type(search).__name__}")
     spec = get_dataset(dataset)
     if spec.name in {"reservoir", "reservoir_operations"}:
+        unsupported: list[str] = []
+        if station is not None:
+            unsupported.append("station")
+        if agency is not None:
+            unsupported.append("agency")
+        if not isinstance(mode, str) or mode.strip().lower() != "all":
+            unsupported.append("mode")
+        if spec.name == "reservoir_operations" and sub_basin is not None:
+            unsupported.append("sub_basin")
+        if boundary is not None:
+            unsupported.append("boundary")
+        if boundary_url is not None:
+            unsupported.append("boundary_url")
+        if unsupported:
+            names_str = ", ".join(unsupported)
+            raise ValueError(f"{spec.name} station searches do not support: {names_str}.")
         if start is not None or end is not None:
             fn_name = (
                 "wris.reservoir()"
@@ -214,6 +243,7 @@ def stations(
                 search=search,
                 near=near,
                 bbox=bbox,
+                geometry=geometry,
             )
         return reservoirs(
             state=state,
@@ -222,6 +252,7 @@ def stations(
             search=search,
             near=near,
             bbox=bbox,
+            geometry=geometry,
             operations=True,
         )
     if spec.name == "groundwater":
@@ -268,6 +299,7 @@ def reservoir(
     sub_basin: str | Iterable[str] | None = None,
     near: tuple[float, float, float] | None = None,
     bbox: tuple[float, float, float, float] | None = None,
+    geometry: Any = None,
     start: str | int | date | datetime | pd.Timestamp | None = None,
     end: str | int | date | datetime | pd.Timestamp | None = None,
     freq: str = "weekly",
@@ -292,6 +324,7 @@ def reservoir(
         sub_basin=sub_basin,
         near=near,
         bbox=bbox,
+        geometry=geometry,
         start=start,
         end=end,
         freq=freq,
@@ -319,6 +352,7 @@ def reservoir_operations(
     station_code: str | Iterable[str] | None = None,
     near: tuple[float, float, float] | None = None,
     bbox: tuple[float, float, float, float] | None = None,
+    geometry: Any = None,
     start: str | int | date | datetime | pd.Timestamp | None = None,
     end: str | int | date | datetime | pd.Timestamp | None = None,
     raw: bool = False,
@@ -341,6 +375,7 @@ def reservoir_operations(
         station_code=station_code,
         near=near,
         bbox=bbox,
+        geometry=geometry,
         start=start,
         end=end,
         raw=raw,

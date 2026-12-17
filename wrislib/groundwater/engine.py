@@ -14,7 +14,7 @@ import pandas as pd
 from ..config import get_config, validate_boundary_version, validate_max_workers
 from ..core.boundaries import BoundaryPlugin
 from ..core.cache import ChunkCache, _slugify, ist_today, validate_cache_flags
-from ..core.client import ClientScope, WrisClient, build_proxy_dict
+from ..core.client import BaseHttpClient, ClientScope, WrisClient, build_proxy_dict
 from ..core.dates import _resolve_date_bounds, is_date_only_input
 from ..core.progress import ProgressBar
 from ..core.spatial import validate_bbox, validate_geometry, validate_near
@@ -491,6 +491,9 @@ def _execute_fetch_jobs(
         )
         with ClientScope(client, proxy) as client_scope, cache_ctx:
             base_client = client_scope.get()
+            can_clone = isinstance(base_client, WrisClient) and base_client._owns_session
+            if isinstance(base_client, BaseHttpClient) and not can_clone:
+                effective_workers = 1
             if effective_workers == 1:
                 for code, missing_years in fetch_jobs:
                     api_code = resolve_api_station_code(code, exceptions)
@@ -511,7 +514,6 @@ def _execute_fetch_jobs(
                     pbar.update(completed_count, detail=code, rows=total_rows)
                 return
 
-            can_clone = isinstance(base_client, WrisClient) and base_client._owns_session
             thread_local = threading.local()
             clones_lock = threading.Lock()
             clones: list[WrisClient] = []

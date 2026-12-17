@@ -149,6 +149,20 @@ def _pick_raw_series(raw_df: pd.DataFrame, candidates: tuple[str, ...]) -> pd.Se
     return pd.Series([None] * len(raw_df), index=raw_df.index, dtype="object")
 
 
+def _compute_depth(
+    raw_values: pd.Series,
+    modes: pd.Series,
+    elevation_mask: pd.Series,
+) -> pd.Series:
+    non_finite_mask = ~np.isfinite(raw_values.to_numpy(dtype="float64", copy=False))
+    sentinel_mask = raw_values.isin(_NUMERIC_SENTINELS) | non_finite_mask
+    tele_depth = ~elevation_mask & (modes == "Telemetric")
+    depth = raw_values.where(~tele_depth, raw_values.abs())
+    depth = depth.mask(depth == 0.0, 0.0)
+    depth = depth.mask(elevation_mask | sentinel_mask, np.nan)
+    return depth.astype("float64")
+
+
 def _filter_and_sort_observations(
     df: pd.DataFrame,
     *,
@@ -228,18 +242,13 @@ def normalize_station_records(
         upper_codes.isin(_ELEVATION_CODES)
         | descriptions.fillna("").astype(str).str.lower().str.contains("amsl", regex=False)
     ).astype("bool")
-    sentinel_mask = raw_values.isin(_NUMERIC_SENTINELS)
-
-    tele_depth = ~elevation_mask & (modes == "Telemetric")
-    depth = raw_values.where(~tele_depth, raw_values.abs())
-    depth = depth.mask(depth == 0.0, 0.0)
-    depth = depth.mask(elevation_mask | sentinel_mask, np.nan)
+    depth = _compute_depth(raw_values, modes, elevation_mask)
 
     df = pd.DataFrame(
         {
             "station_code": pd.Series([canonical_code] * len(raw_df), index=raw_df.index, dtype="object"),
             "datetime": dt_series,
-            "depth_m": depth.astype("float64"),
+            "depth_m": depth,
             "raw_value": raw_values,
             "unit": units,
             "datatype_code": dt_codes,
@@ -344,9 +353,30 @@ def backfill_missing_mode(
 
     work["mode"] = work["mode"].astype("object")
     codes = work.loc[missing_mode, "station_code"].fillna("").astype(str).str.strip()
-    work.loc[missing_mode, "mode"] = codes.map(mode_by_code).where(
-        codes.map(mode_by_code).notna(), None
-    )
+    mapped = codes.map(mode_by_code)
+    work.loc[missing_mode, "mode"] = mapped.where(mapped.notna(), None)
+
+    backfilled_tele = missing_mode & (work["mode"] == "Telemetric")
+    if backfilled_tele.any() and "raw_value" in work.columns and "depth_m" in work.columns:
+        raw_sub = pd.to_numeric(
+            work.loc[backfilled_tele, "raw_value"], errors="coerce"
+        ).astype("float64")
+        if "is_elevation" in work.columns:
+            elev_sub = work.loc[backfilled_tele, "is_elevation"].fillna(False).astype("bool")
+        elif "datatype_code" in work.columns:
+            elev_sub = (
+                _normalized_codes(work.loc[backfilled_tele, "datatype_code"])
+                .isin(_ELEVATION_CODES)
+                .astype("bool")
+            )
+        else:
+            elev_sub = pd.Series(False, index=raw_sub.index, dtype="bool")
+        work["depth_m"] = pd.to_numeric(work["depth_m"], errors="coerce").astype("float64")
+        work.loc[backfilled_tele, "depth_m"] = _compute_depth(
+            raw_sub,
+            work.loc[backfilled_tele, "mode"],
+            elev_sub,
+        )
     return work
 
 
@@ -401,6 +431,26 @@ def attach_catalog_metadata(
         work.loc[missing_mode, "mode"] = pd.Series(
             fallback_modes, index=work.index, dtype="object"
         ).loc[missing_mode]
+        backfilled_tele = missing_mode & (work["mode"] == "Telemetric")
+        if backfilled_tele.any():
+            raw_sub = pd.to_numeric(
+                work.loc[backfilled_tele, "raw_value"], errors="coerce"
+            ).astype("float64")
+            if "is_elevation" in obs_df.columns:
+                elev_all = obs_df["is_elevation"].reset_index(drop=True).fillna(False).astype("bool")
+                elev_sub = elev_all.loc[backfilled_tele]
+            else:
+                elev_sub = (
+                    _normalized_codes(work.loc[backfilled_tele, "datatype_code"])
+                    .isin(_ELEVATION_CODES)
+                    .astype("bool")
+                )
+            work["depth_m"] = pd.to_numeric(work["depth_m"], errors="coerce").astype("float64")
+            work.loc[backfilled_tele, "depth_m"] = _compute_depth(
+                raw_sub,
+                work.loc[backfilled_tele, "mode"],
+                elev_sub,
+            )
 
     work["datetime"] = parse_timestamps(work["datetime"])
     for col in _FLOAT_COLUMNS:

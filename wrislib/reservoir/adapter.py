@@ -50,8 +50,16 @@ _FLOAT_COLUMNS: tuple[str, ...] = (
     "longitude",
 )
 
-_DEDUP_KEYS: list[str] = ["reservoir_id", "reservoir_name", "date", "agency", "source"]
-_SORT_KEYS: list[str] = ["reservoir_id", "reservoir_name", "date"]
+_DEDUP_KEYS: list[str] = [
+    "reservoir_id",
+    "reservoir_name",
+    "state",
+    "district",
+    "date",
+    "agency",
+    "source",
+]
+_SORT_KEYS: list[str] = ["reservoir_id", "reservoir_name", "state", "district", "date"]
 
 _STATE_SPELLING_FIXES: dict[str, str] = {
     "gujrat": "Gujarat",

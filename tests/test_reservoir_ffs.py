@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import requests
+from shapely.geometry import box
 
 import wrislib
 from wrislib.config import WrisConfig
@@ -985,3 +986,61 @@ def test_ffs_registry_underscore_river_normalization(tmp_path: Path) -> None:
     matched = custom_registry.list_stations(river="North Koel")
     assert len(matched) == 1
     assert matched[0].station_code == "TEST-1"
+
+
+def test_ffs_registry_official_states_variant_districts_and_geometry() -> None:
+    registry = get_ffs_registry()
+
+    for empty_state in (
+        "Ladakh",
+        "Lakshadweep",
+        "The Dadra and Nagar Haveli and Daman and Diu",
+        "Andaman and Nicobar Islands",
+        "Jammu and Kashmir",
+    ):
+        df_empty = wrislib.reservoirs(state=empty_state, operations=True)
+        assert df_empty.empty
+        assert list(df_empty.columns) == FFS_CATALOG_COLUMNS
+
+    sikkim_df = wrislib.reservoirs(state="Sikkim", operations=True)
+    assert not sikkim_df.empty
+    assert (sikkim_df["state"] == "Sikkim").all()
+
+    for variant, canonical in (
+        ("Belgaum", "Belagavi"),
+        ("Bijapur", "Vijayapura"),
+        ("Coorg", "Kodagu"),
+        ("Thiruchirapalli", "Tiruchirappalli"),
+        ("Villupuram", "Viluppuram"),
+        ("Paschim Singbhum", "Pashchimi Singhbhum"),
+    ):
+        v_df = registry.stations_frame(district=variant)
+        c_df = registry.stations_frame(district=canonical)
+        assert not v_df.empty
+        assert list(v_df["ffs_station_code"]) == list(c_df["ffs_station_code"])
+
+    tehri_poly = box(78.0, 30.0, 79.0, 30.8)
+    geom_df = registry.stations_frame(geometry=tehri_poly)
+    assert set(geom_df["ffs_station_code"]) == {"062-HGDDDN"}
+    pd.testing.assert_frame_equal(
+        geom_df,
+        wrislib.reservoirs(operations=True, geometry=tehri_poly),
+    )
+    pd.testing.assert_frame_equal(
+        geom_df,
+        wrislib.stations("reservoir_operations", geometry=tehri_poly),
+    )
+
+    client = FakeFfsClient(
+        handler=lambda code, s, e: _FFS_TEHRI_RECORDS if code == "062-HGDDDN" else []
+    )
+    ops_geom = wrislib.reservoir_operations(
+        geometry=tehri_poly,
+        start="2026-12-01",
+        end="2026-12-02",
+        cache=False,
+        progress=False,
+        client=client,
+    )
+    assert not ops_geom.empty
+    assert set(ops_geom["ffs_station_code"]) == {"062-HGDDDN"}

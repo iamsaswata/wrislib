@@ -12,7 +12,15 @@ import pytest
 
 import wrislib
 from wrislib.core.cache import _atomic_write_parquet
-from wrislib.core.dates import IST, _resolve_date_bounds, clip_date_range, parse_timestamps
+from wrislib.core.dates import (
+    IST,
+    _date_chunks,
+    _parse_date,
+    _resolve_date_bounds,
+    clip_date_range,
+    is_date_only_input,
+    parse_timestamps,
+)
 from wrislib.core.store import atomic_write_bytes, atomic_write_text
 from wrislib.reservoir.operations import FfsClient, get_ffs_registry
 
@@ -445,3 +453,49 @@ def test_explicit_midnight_end_vs_date_only_end_reservoir_operations(tmp_path: P
                 )
                 assert df["level_m"].tolist() == expected_levels
                 assert df["datetime"].max() == expected_max
+
+
+def test_single_digit_month_date_only_hour_and_non_inverted_date_chunks(tmp_path: Path) -> None:
+    assert _parse_date("2024-6", is_end=False) == pd.Timestamp("2024-06-01")
+    assert _parse_date("2024-6", is_end=True) == pd.Timestamp("2024-06-30")
+    assert _parse_date("2024-2", is_end=True) == pd.Timestamp("2024-02-29")
+    with pytest.raises(ValueError, match="Invalid month"):
+        _parse_date("2024-13", is_end=True)
+
+    assert is_date_only_input("2024") is True
+    assert is_date_only_input("2024-6") is True
+    assert is_date_only_input("2024-06") is True
+    assert is_date_only_input("2024-06-30") is True
+    assert is_date_only_input("2024-06-30T12") is False
+    assert is_date_only_input("2024-06-30 12") is False
+    assert is_date_only_input("2024-06-30T12Z") is False
+
+    from wrislib.core.cache import ChunkCache
+
+    cache = ChunkCache(tmp_path)
+    for cache_enabled in (False, True):
+        dec31_chunks = _date_chunks(
+            pd.Timestamp("2024-12-31 06:00:00"),
+            pd.Timestamp("2025-01-05 00:00:00"),
+            cache_enabled=cache_enabled,
+            cache=cache if cache_enabled else None,
+            dataset="reservoir",
+            parts=("cwc", "tehri"),
+            offline=False,
+        )
+        assert dec31_chunks
+        for _, c_start, c_end in dec31_chunks:
+            assert c_start <= c_end
+
+        same_day_chunks = _date_chunks(
+            pd.Timestamp("2024-06-15 06:00:00"),
+            pd.Timestamp("2024-06-15 00:00:00"),
+            cache_enabled=cache_enabled,
+            cache=cache if cache_enabled else None,
+            dataset="reservoir",
+            parts=("cwc", "tehri"),
+            offline=False,
+        )
+        assert same_day_chunks
+        for _, c_start, c_end in same_day_chunks:
+            assert c_start <= c_end

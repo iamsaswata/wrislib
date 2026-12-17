@@ -30,8 +30,12 @@ from wrislib.exceptions import (
 )
 from wrislib.reservoir.adapter import RESERVOIR_COLUMNS, ReservoirAdapter
 from wrislib.reservoir.bulletins import DEFAULT_BULLETIN_URL, BulletinStore
-from wrislib.reservoir.engine import _list_cached_cwc_dam_ids, fetch_reservoir
-from wrislib.reservoir.operations import FFS_CATALOG_COLUMNS
+from wrislib.reservoir.engine import (
+    _build_agency_scope_slug,
+    _list_cached_cwc_dam_ids,
+    fetch_reservoir,
+)
+from wrislib.reservoir.operations import FFS_CATALOG_COLUMNS, get_ffs_registry
 from wrislib.reservoir.registry import RESERVOIR_CATALOG_COLUMNS, get_reservoir_registry
 
 SAMPLE_BULLETIN_PATH: Path = (
@@ -2253,3 +2257,324 @@ def test_cwc_nationwide_conflict_persists_only_changed_dams_and_prunes_on_refres
             )["storage_bcm"].tolist()
         ) == [1.1]
     assert client.raw_calls == []
+
+
+def test_cwc_catalog_ffs_links_valid_and_vaigai_sub_basin() -> None:
+    cwc_reg = get_reservoir_registry()
+    ffs_reg = get_ffs_registry()
+
+    for rid in ("D01026", "D00993", "D02333", "D00579", "D03535", "D01170"):
+        rec = cwc_reg.get_by_id(rid)
+        assert rec is not None
+        assert rec.ffs_station_code is None
+
+    catalog = wrislib.reservoirs()
+    non_null_codes = catalog["ffs_station_code"].dropna().tolist()
+    assert len(non_null_codes) == 87
+    for code in non_null_codes:
+        assert ffs_reg.get_by_station_code(code) is not None
+
+    vaigai = cwc_reg.get_by_id("D00824")
+    assert vaigai is not None
+    assert vaigai.name == "Vaigai"
+    assert vaigai.sub_basin == "Vaigai and others"
+
+
+def test_reservoir_registry_all_36_official_states_and_variant_districts() -> None:
+    official_36_states = (
+        "Andaman and Nicobar Islands",
+        "Andhra Pradesh",
+        "Arunachal Pradesh",
+        "Assam",
+        "Bihar",
+        "Chandigarh",
+        "Chhattisgarh",
+        "Delhi",
+        "Goa",
+        "Gujarat",
+        "Haryana",
+        "Himachal Pradesh",
+        "Jammu and Kashmir",
+        "Jharkhand",
+        "Karnataka",
+        "Kerala",
+        "Ladakh",
+        "Lakshadweep",
+        "Madhya Pradesh",
+        "Maharashtra",
+        "Manipur",
+        "Meghalaya",
+        "Mizoram",
+        "Nagaland",
+        "Odisha",
+        "Puducherry",
+        "Punjab",
+        "Rajasthan",
+        "Sikkim",
+        "Tamil Nadu",
+        "Telangana",
+        "The Dadra and Nagar Haveli and Daman and Diu",
+        "Tripura",
+        "Uttar Pradesh",
+        "Uttarakhand",
+        "West Bengal",
+    )
+    for st in official_36_states:
+        df_cwc = wrislib.reservoirs(state=st)
+        assert list(df_cwc.columns) == RESERVOIR_CATALOG_COLUMNS
+        df_ffs = wrislib.reservoirs(state=st, operations=True)
+        assert list(df_ffs.columns) == FFS_CATALOG_COLUMNS
+
+    for empty_state in (
+        "Ladakh",
+        "Lakshadweep",
+        "Sikkim",
+        "The Dadra and Nagar Haveli and Daman and Diu",
+        "Andaman and Nicobar Islands",
+        "Jammu and Kashmir",
+    ):
+        assert wrislib.reservoirs(state=empty_state).empty
+
+    for variant, canonical in (
+        ("Belgaum", "Belagavi"),
+        ("Bijapur", "Vijayapura"),
+        ("Coorg", "Kodagu"),
+    ):
+        v_df = wrislib.reservoirs(district=variant)
+        c_df = wrislib.reservoirs(district=canonical)
+        assert not v_df.empty
+        assert list(v_df["reservoir_id"]) == list(c_df["reservoir_id"])
+
+
+def test_non_cwc_dedup_state_district_basin_and_scope_slug_collision(
+    tmp_path: Path,
+) -> None:
+    assert _build_agency_scope_slug(wris_names=["Dam-1"]) != _build_agency_scope_slug(
+        wris_names=["Dam 1"]
+    )
+    assert _build_agency_scope_slug(
+        state="Andhra", district="East Godavari"
+    ) != _build_agency_scope_slug(
+        state="Andhra East", district="Godavari"
+    )
+
+    same_name_rows = [
+        _wris_reservoir_row(
+            reservoir_name="Shared Dam",
+            date_str="2024-02-01",
+            level=100.0,
+            storage=0.50,
+            agency="STATE_A",
+            state="Karnataka",
+            district="Belagavi",
+            basin="Cauvery Basin",
+        ),
+        _wris_reservoir_row(
+            reservoir_name="Shared Dam",
+            date_str="2024-02-01",
+            level=200.0,
+            storage=1.20,
+            agency="STATE_A",
+            state="Tamil Nadu",
+            district="Salem",
+            basin="Cauvery Basin",
+        ),
+    ]
+
+    adapter = ReservoirAdapter()
+    norm_df = adapter.normalize_wris_records(same_name_rows, agency="STATE_A")
+    assert len(norm_df) == 2
+    assert set(norm_df["state"]) == {"Karnataka", "Tamil Nadu"}
+
+    client = FakeReservoirClient(handler=_date_filtered_wris_handler(same_name_rows))
+    daily_both = wrislib.reservoir(
+        name="Shared Dam",
+        agency="STATE_A",
+        start="2024-02-01",
+        end="2024-02-05",
+        freq="daily",
+        cache=False,
+        progress=False,
+        client=client,
+    )
+    assert len(daily_both) == 2
+    assert daily_both.attrs["reservoir_count"] == 2
+
+    weekly_both = wrislib.reservoir(
+        name="Shared Dam",
+        agency="STATE_A",
+        start="2024-02-01",
+        end="2024-02-05",
+        freq="weekly",
+        cache=False,
+        progress=False,
+        client=client,
+    )
+    assert len(weekly_both) == 2
+    assert set(weekly_both["state"]) == {"Karnataka", "Tamil Nadu"}
+
+    filtered_state_dist = wrislib.reservoir(
+        name="Shared Dam",
+        state="Karnataka",
+        district="Belgaum",
+        agency="STATE_A",
+        start="2024-02-01",
+        end="2024-02-05",
+        freq="daily",
+        cache=False,
+        progress=False,
+        client=client,
+    )
+    assert len(filtered_state_dist) == 1
+    assert filtered_state_dist.iloc[0]["state"] == "Karnataka"
+    assert filtered_state_dist.iloc[0]["district"] == "Belagavi"
+
+    for basin_query in ("Kaveri", "Cauvery Basin", "Cauvery"):
+        with pytest.warns(UserWarning, match="coordinate and basin metadata"):
+            basin_df = wrislib.reservoir(
+                name="Shared Dam",
+                basin=basin_query,
+                agency="STATE_A",
+                start="2024-02-01",
+                end="2024-02-05",
+                freq="daily",
+                cache=False,
+                progress=False,
+                client=client,
+            )
+        assert len(basin_df) == 2
+
+    def _by_name_handler(
+        path: str,
+        json_body: dict[str, Any] | None,
+        empty_on_500_markers: tuple[str, ...],
+    ) -> list[dict[str, Any]]:
+        stn = (json_body or {}).get("stnVal", {})
+        res_expr = str(stn.get("Reservoir", ""))
+        if "Dam-1" in res_expr:
+            return [
+                _wris_reservoir_row(
+                    reservoir_name="Dam-1",
+                    date_str="2024-02-01",
+                    storage=0.11,
+                    agency="STATE_A",
+                    state="Karnataka",
+                    district="Mandya",
+                )
+            ]
+        return [
+            _wris_reservoir_row(
+                reservoir_name="Dam 1",
+                date_str="2024-02-01",
+                storage=0.99,
+                agency="STATE_A",
+                state="Karnataka",
+                district="Mandya",
+            )
+        ]
+
+    slug_client = FakeReservoirClient(handler=_by_name_handler)
+    cache_dir = tmp_path / "slug_cache"
+    df_dash = wrislib.reservoir(
+        name="Dam-1",
+        agency="STATE_A",
+        start="2024-02-01",
+        end="2024-02-05",
+        freq="daily",
+        cache_dir=cache_dir,
+        progress=False,
+        client=slug_client,
+    )
+    df_space = wrislib.reservoir(
+        name="Dam 1",
+        agency="STATE_A",
+        start="2024-02-01",
+        end="2024-02-05",
+        freq="daily",
+        cache_dir=cache_dir,
+        progress=False,
+        client=slug_client,
+    )
+    assert df_dash.iloc[0]["storage_bcm"] == pytest.approx(0.11)
+    assert df_space.iloc[0]["storage_bcm"] == pytest.approx(0.99)
+    assert len(slug_client.raw_calls) == 2
+
+
+def test_reservoir_weekly_wris_empty_errors_and_uncached_lookback_parity(
+    tmp_path: Path,
+) -> None:
+    registry = get_reservoir_registry()
+    bulletin_only = next(rec for rec in registry.list_reservoirs() if rec.wris_name is None)
+
+    def _fail_wris(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("WRIS must not be called for bulletin-only dams")
+
+    strict_client = FakeReservoirClient(handler=_fail_wris)
+    with pytest.raises(DataNotAvailableError, match="weekly bulletins"):
+        wrislib.reservoir(
+            bulletin_only.name,
+            start="2020-01-01",
+            end="2020-12-31",
+            freq="weekly",
+            source="wris",
+            cache=False,
+            progress=False,
+            client=strict_client,
+        )
+    assert len(strict_client.raw_calls) == 0
+
+    empty_client = FakeReservoirClient(handler=lambda path, body, markers: [])
+    for use_cache in (True, False):
+        with pytest.raises(DataNotAvailableError, match="blackout"):
+            wrislib.reservoir(
+                "Tehri",
+                start="2024-06-05",
+                end="2024-07-01",
+                freq="weekly",
+                source="wris",
+                cache=use_cache,
+                cache_dir=tmp_path / f"weekly_blackout_{use_cache}",
+                progress=False,
+                client=empty_client,
+            )
+
+    wris_rows = [
+        _wris_reservoir_row(
+            reservoir_name="Tehri Reservoir",
+            date_str="2023-02-01",
+            level=800.0,
+            storage=2.00,
+        ),
+        _wris_reservoir_row(
+            reservoir_name="Tehri Reservoir",
+            date_str="2023-02-09",
+            level=799.0,
+            storage=1.95,
+        ),
+    ]
+    cached_client = FakeReservoirClient(handler=_date_filtered_wris_handler(wris_rows))
+    uncached_client = FakeReservoirClient(handler=_date_filtered_wris_handler(wris_rows))
+
+    df_cached = wrislib.reservoir(
+        "Tehri",
+        start="2023-02-02",
+        end="2023-02-15",
+        freq="weekly",
+        source="wris",
+        cache=True,
+        cache_dir=tmp_path / "lookback_cache",
+        progress=False,
+        client=cached_client,
+    )
+    df_uncached = wrislib.reservoir(
+        "Tehri",
+        start="2023-02-02",
+        end="2023-02-15",
+        freq="weekly",
+        source="wris",
+        cache=False,
+        progress=False,
+        client=uncached_client,
+    )
+    assert df_cached["date"].dt.strftime("%Y-%m-%d").tolist() == ["2023-02-02", "2023-02-09"]
+    pd.testing.assert_frame_equal(df_cached, df_uncached)

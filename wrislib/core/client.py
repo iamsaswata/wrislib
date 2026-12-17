@@ -4,6 +4,7 @@ import os
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from types import TracebackType
 from typing import Any, Generic, TypeVar
 
@@ -25,6 +26,13 @@ _EMPTY_DATA_MARKERS: tuple[str, ...] = (
     "no data found",
     "data not fetch",
     "required data not found",
+)
+
+_RETRYABLE_REQUEST_ERRORS: tuple[type[requests.RequestException], ...] = (
+    requests.exceptions.Timeout,
+    requests.exceptions.ConnectionError,
+    requests.exceptions.ChunkedEncodingError,
+    requests.exceptions.ContentDecodingError,
 )
 
 _SelfT = TypeVar("_SelfT", bound="BaseHttpClient")
@@ -75,11 +83,10 @@ def build_proxy_dict(
     if proxy is not None:
         cleaned = proxy.strip()
         return {"http": cleaned, "https": cleaned} if cleaned else None
-    configured = (
-        config.proxy
-        if config is not None and config.proxy is not None
-        else resolve_proxy()
-    )
+    if config is not None:
+        configured = config.proxy.strip() if isinstance(config.proxy, str) else None
+    else:
+        configured = resolve_proxy()
     if configured:
         return {"http": configured, "https": configured}
     return None
@@ -141,7 +148,7 @@ class BaseHttpClient:
         *,
         base_url: str | None = None,
     ) -> None:
-        self._config: WrisConfig = config if config is not None else get_config()
+        self._config: WrisConfig = replace(config) if config is not None else replace(get_config())
         self._proxy_arg: str | dict[str, str] | None = proxy
         resolved_base = self._config.base_url if base_url is None else str(base_url)
         self._base_url: str = resolved_base.rstrip("/")
@@ -155,7 +162,7 @@ class BaseHttpClient:
         if self._owns_session:
             self._mount_tls_adapters()
         self._configure_session_headers()
-        proxies = build_proxy_dict(proxy, config=self._config)
+        proxies = build_proxy_dict(proxy, config=self._config if config is not None else None)
         if proxies:
             self._session.proxies.update(proxies)
         self._has_proxy: bool = bool(
@@ -253,12 +260,17 @@ class BaseHttpClient:
                     f"TLS verification or handshake failed for {self._base_url}. "
                     "Check the server certificate chain and your configured CA bundle."
                 ) from exc
-            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
+            except _RETRYABLE_REQUEST_ERRORS as exc:
                 if attempt < self._config.max_retries:
                     self._sleep(self._backoff_delay(attempt))
                     continue
                 if self._should_raise_geoblock(exc):
                     raise GeoBlockError(self._geoblock_message(path)) from exc
+                raise ApiError(
+                    self._network_error_message(path, exc),
+                    status_code=None,
+                ) from exc
+            except requests.RequestException as exc:
                 raise ApiError(
                     self._network_error_message(path, exc),
                     status_code=None,
@@ -282,6 +294,11 @@ class BaseHttpClient:
                 raise ApiError(
                     f"Invalid JSON response from {path}",
                     status_code=response.status_code,
+                ) from exc
+            except requests.RequestException as exc:
+                raise ApiError(
+                    self._network_error_message(path, exc),
+                    status_code=None,
                 ) from exc
             return payload, response.status_code
         raise ApiError(f"Request retries exhausted for {path}", status_code=None)
@@ -325,6 +342,7 @@ class WrisClient(BaseHttpClient):
             proxy=self._proxy_arg,
             sleep_fn=self._sleep,
         )
+        worker._config = self._config
         worker._limiter = self._limiter
         if self._session.proxies:
             worker._session.proxies.update(self._session.proxies)

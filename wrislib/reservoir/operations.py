@@ -36,7 +36,7 @@ from ..core.inputs import normalize_str_or_iterable
 from ..core.locations import get_registry
 from ..core.matching import format_suggestions
 from ..core.progress import ProgressBar
-from ..core.spatial import filter_spatial, validate_bbox, validate_near
+from ..core.spatial import filter_spatial, validate_bbox, validate_geometry, validate_near
 from ..core.transforms import _validate_out_path, export
 from ..exceptions import (
     AmbiguousLocationError,
@@ -387,6 +387,7 @@ class FfsReservoirRegistry(BaseReservoirRegistry[FfsStationRecord]):
         search: str | None = None,
         near: tuple[float, float, float] | None = None,
         bbox: tuple[float, float, float, float] | None = None,
+        geometry: Any = None,
     ) -> pd.DataFrame:
         self._ensure_loaded()
         records = self.list_stations(
@@ -399,7 +400,7 @@ class FfsReservoirRegistry(BaseReservoirRegistry[FfsStationRecord]):
 
         if not records:
             empty = _empty_ffs_catalog_frame()
-            return filter_spatial(empty, near=near, bbox=bbox)
+            return filter_spatial(empty, near=near, bbox=bbox, geometry=geometry)
 
         rows = [
             {
@@ -422,7 +423,7 @@ class FfsReservoirRegistry(BaseReservoirRegistry[FfsStationRecord]):
         for col in _CATALOG_FLOAT_COLUMNS:
             df[col] = pd.to_numeric(df[col], errors="coerce").astype("float64")
         df["str_unreconciled"] = df["str_unreconciled"].astype("bool")
-        return filter_spatial(df, near=near, bbox=bbox)
+        return filter_spatial(df, near=near, bbox=bbox, geometry=geometry)
 
     def locations_frame(
         self,
@@ -920,6 +921,7 @@ def _resolve_ffs_targets(
     rivers: list[str] | None,
     near: tuple[float, float, float] | None = None,
     bbox: tuple[float, float, float, float] | None = None,
+    geometry: Any = None,
 ) -> tuple[list[FfsStationRecord], dict[str, float] | None]:
     all_records = registry.list_stations()
     allowed_codes: set[str] = {rec.station_code.lower() for rec in all_records}
@@ -973,6 +975,7 @@ def _resolve_ffs_targets(
             key_fn=lambda rec: rec.station_code,
             near=near,
             bbox=bbox,
+            geometry=geometry,
         )
         if not filtered_pool:
             raise DataNotAvailableError(
@@ -1078,6 +1081,7 @@ def _resolve_ffs_targets(
         key_fn=lambda rec: rec.station_code,
         near=near,
         bbox=bbox,
+        geometry=geometry,
     )
     if not filtered_resolved:
         raise DataNotAvailableError(
@@ -1096,6 +1100,7 @@ def fetch_reservoir_operations(
     station_code: str | Iterable[str] | None = None,
     near: tuple[float, float, float] | None = None,
     bbox: tuple[float, float, float, float] | None = None,
+    geometry: Any = None,
     start: str | int | date | datetime | pd.Timestamp | None = None,
     end: str | int | date | datetime | pd.Timestamp | None = None,
     raw: bool = False,
@@ -1113,6 +1118,7 @@ def fetch_reservoir_operations(
     out_path = _validate_out_path(out)
     validated_near = validate_near(near) if near is not None else None
     validated_bbox = validate_bbox(bbox) if bbox is not None else None
+    validated_geom = validate_geometry(geometry) if geometry is not None else None
     start_ts, end_ts = _resolve_operations_bounds(start, end)
     end_inclusive_day = _is_date_only_input(end)
 
@@ -1138,6 +1144,7 @@ def fetch_reservoir_operations(
         rivers=rivers,
         near=validated_near,
         bbox=validated_bbox,
+        geometry=validated_geom,
     )
 
     cfg = get_config()

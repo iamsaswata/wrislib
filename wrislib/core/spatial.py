@@ -8,16 +8,39 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import shapely
+from shapely.errors import GEOSException
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
 EARTH_RADIUS_KM: float = 6371.0088
 
 
+def _extract_numeric_tuple(
+    value: Any,
+    *,
+    length: int,
+    name: str,
+    format_desc: str,
+) -> tuple[float, ...]:
+    if isinstance(value, (str, bytes, bytearray, dict)) or not hasattr(value, "__len__"):
+        raise TypeError(f"{name} must be a {length}-tuple of {format_desc}")
+    if len(value) != length:
+        raise ValueError(f"{name} must be a {length}-tuple of {format_desc}")
+    result: list[float] = []
+    for item in value:
+        if isinstance(item, (bool, np.bool_, str, bytes, bytearray, dict)):
+            raise TypeError(f"{name} values must be real numbers, not {type(item).__name__}")
+        result.append(float(item))
+    return tuple(result)
+
+
 def validate_near(near: tuple[float, float, float]) -> tuple[float, float, float]:
-    if len(near) != 3:
-        raise ValueError("near must be a 3-tuple of (latitude, longitude, radius_km)")
-    lat, lon, radius_km = float(near[0]), float(near[1]), float(near[2])
+    lat, lon, radius_km = _extract_numeric_tuple(
+        near,
+        length=3,
+        name="near",
+        format_desc="(latitude, longitude, radius_km)",
+    )
     if not (math.isfinite(lat) and math.isfinite(lon) and math.isfinite(radius_km)):
         raise ValueError("near coordinates and radius_km must be finite numbers")
     if lat < -90.0 or lat > 90.0:
@@ -32,13 +55,11 @@ def validate_near(near: tuple[float, float, float]) -> tuple[float, float, float
 def validate_bbox(
     bbox: tuple[float, float, float, float],
 ) -> tuple[float, float, float, float]:
-    if len(bbox) != 4:
-        raise ValueError("bbox must be a 4-tuple of (min_lon, min_lat, max_lon, max_lat)")
-    min_lon, min_lat, max_lon, max_lat = (
-        float(bbox[0]),
-        float(bbox[1]),
-        float(bbox[2]),
-        float(bbox[3]),
+    min_lon, min_lat, max_lon, max_lat = _extract_numeric_tuple(
+        bbox,
+        length=4,
+        name="bbox",
+        format_desc="(min_lon, min_lat, max_lon, max_lat)",
     )
     if not all(math.isfinite(v) for v in (min_lon, min_lat, max_lon, max_lat)):
         raise ValueError("bbox values must be finite numbers")
@@ -58,7 +79,10 @@ def validate_bbox(
 
 
 def _repair_geometry(geom: BaseGeometry) -> BaseGeometry:
-    return shapely.make_valid(geom) if not geom.is_valid else geom
+    try:
+        return shapely.make_valid(geom) if not geom.is_valid else geom
+    except GEOSException as exc:
+        raise ValueError(f"Invalid geometry: {exc}") from exc
 
 
 def _reproject_geoseries(series: gpd.GeoSeries) -> gpd.GeoSeries:
@@ -78,7 +102,10 @@ def _union_geoseries(series: gpd.GeoSeries) -> BaseGeometry:
     ]
     if not geoms:
         raise ValueError("geometry cannot be empty")
-    merged = unary_union(geoms)
+    try:
+        merged = unary_union(geoms)
+    except GEOSException as exc:
+        raise ValueError(f"Invalid geometry: {exc}") from exc
     if merged is None or merged.is_empty:
         raise ValueError("geometry cannot be empty")
     merged = _repair_geometry(merged)
@@ -98,7 +125,13 @@ def validate_geometry(geometry: Any) -> BaseGeometry:
     if isinstance(geometry, gpd.GeoDataFrame):
         if geometry.empty:
             raise ValueError("geometry cannot be empty")
-        return _union_geoseries(geometry.geometry)
+        try:
+            active_geom = geometry.geometry
+        except AttributeError as exc:
+            raise ValueError(
+                "GeoDataFrame has no active geometry column set; call gdf.set_geometry(...) first."
+            ) from exc
+        return _union_geoseries(active_geom)
     if isinstance(geometry, gpd.GeoSeries):
         if geometry.empty:
             raise ValueError("geometry cannot be empty")
@@ -113,7 +146,13 @@ def validate_geometry(geometry: Any) -> BaseGeometry:
         gdf = gpd.read_file(path)
         if gdf.empty:
             raise ValueError(f"Geometry file contains no features: {path}")
-        return _union_geoseries(gdf.geometry)
+        try:
+            active_geom = gdf.geometry
+        except AttributeError as exc:
+            raise ValueError(
+                "GeoDataFrame has no active geometry column set; call gdf.set_geometry(...) first."
+            ) from exc
+        return _union_geoseries(active_geom)
     raise TypeError(
         f"Unsupported geometry type: {type(geometry).__name__}. "
         "Expected a shapely geometry, GeoSeries, GeoDataFrame, or vector file path."

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from datetime import date, datetime, timezone
 from io import BytesIO
 from pathlib import Path
@@ -656,3 +657,155 @@ def test_chunk_cache_batch_and_write_many_manifest_only_empty_semantics(
 
     res_empty_path = cache.write("reservoir", ("cwc", "tehri"), 2021, pd.DataFrame())
     assert res_empty_path.is_file()
+
+
+def test_chunk_cache_shared_lock_delta_batch_and_concurrent_clear(tmp_path: Path) -> None:
+    cache_a = ChunkCache(tmp_path)
+    cache_b = ChunkCache(tmp_path)
+    assert cache_a._lock is cache_b._lock
+
+    df_gw = pd.DataFrame([{"station_code": "S1", "datetime": pd.Timestamp("2024-01-01"), "depth_m": 4.0}])
+    df_res = pd.DataFrame([{"date": pd.Timestamp("2024-01-01"), "storage_bcm": 2.0}])
+    cache_a.write("reservoir", ("cwc", "tehri"), 2024, df_res)
+
+    barrier = threading.Barrier(2)
+    errors: list[BaseException] = []
+
+    def worker_a() -> None:
+        try:
+            with cache_a.batch():
+                cache_a.write("groundwater", ("station", "s1"), 2024, df_gw)
+                barrier.wait(timeout=5.0)
+        except BaseException as exc:
+            errors.append(exc)
+
+    def worker_b() -> None:
+        try:
+            with cache_b.batch():
+                cache_b.write("groundwater", ("station", "s2"), 2024, df_gw)
+                barrier.wait(timeout=5.0)
+        except BaseException as exc:
+            errors.append(exc)
+
+    t1 = threading.Thread(target=worker_a)
+    t2 = threading.Thread(target=worker_b)
+    t1.start()
+    t2.start()
+    t1.join(timeout=10.0)
+    t2.join(timeout=10.0)
+    assert errors == []
+    assert cache_a.has("groundwater", ("station", "s1"), 2024)
+    assert cache_a.has("groundwater", ("station", "s2"), 2024)
+
+    with cache_a.batch():
+        cache_a.write("groundwater", ("station", "s3"), 2024, df_gw)
+        assert cache_b.clear("reservoir") == 1
+
+    assert not cache_a.has("reservoir", ("cwc", "tehri"), 2024)
+    assert cache_a.has("groundwater", ("station", "s3"), 2024)
+
+
+def test_chunk_cache_write_many_atomic_no_partial_manifest_leak(tmp_path: Path) -> None:
+    cache = ChunkCache(tmp_path)
+    parts = ("station", "s_atomic")
+    df_2024 = pd.DataFrame([{"station_code": "S1", "datetime": pd.Timestamp("2024-06-01"), "depth_m": 5.0}])
+    cache.write("groundwater", parts, 2024, df_2024)
+    stale_2023 = cache.write("groundwater", parts, 2023, pd.DataFrame())
+    assert stale_2023.is_file()
+
+    with pytest.raises(DataNotAvailableError):
+        with cache.batch():
+            cache.write_many(
+                "groundwater",
+                parts,
+                [(2022, pd.DataFrame()), (2023, pd.DataFrame()), (2024, pd.DataFrame())],
+                write_empty_files=False,
+                prune_months=False,
+            )
+
+    assert not cache.has("groundwater", parts, 2022)
+    assert stale_2023.is_file()
+    preserved = cache.read("groundwater", parts, 2024)
+    assert preserved is not None and len(preserved) == 1
+
+
+def test_chunk_cache_corrupt_parquet_treated_as_miss_and_alias_clear(tmp_path: Path) -> None:
+    cache = ChunkCache(tmp_path)
+    gw_parts = ("station", "s_corrupt")
+    ffs_parts = ("ffs", "001_lkdhyd")
+    df_gw = pd.DataFrame([{"station_code": "S1", "datetime": pd.Timestamp("2024-06-01"), "depth_m": 3.5}])
+    df_ffs = pd.DataFrame([{"ffs_station_code": "001", "datetime": pd.Timestamp("2024-06-01"), "value": 100.0}])
+
+    gw_path = cache.write("groundwater", gw_parts, 2024, df_gw)
+    ffs_path = cache.write("reservoir_operations", ffs_parts, 2024, df_ffs)
+
+    for payload in (b"", b"PAR1truncated"):
+        gw_path.write_bytes(payload)
+        assert cache.written_at("groundwater", gw_parts, 2024) is None
+        assert cache.has("groundwater", gw_parts, 2024) is False
+        assert cache.has("groundwater", gw_parts, 2024, allow_stale=True) is False
+        assert (
+            cache.has_for_window(
+                "groundwater",
+                gw_parts,
+                2024,
+                pd.Timestamp("2024-01-01"),
+                pd.Timestamp("2024-12-31"),
+                allow_stale=True,
+            )
+            is False
+        )
+        assert cache.read("groundwater", gw_parts, 2024) is None
+        assert cache.read_fresh("groundwater", gw_parts, 2024, allow_stale=True) == (False, None)
+        assert cache.read_reconciled_period("groundwater", gw_parts, 2024, "datetime") is None
+
+    cache.write("groundwater", gw_parts, 2024, df_gw)
+    assert cache.has("groundwater", gw_parts, 2024)
+    assert cache.clear("gw") == 1
+    assert not gw_path.exists()
+    assert ffs_path.is_file()
+    assert cache.clear("ffs") == 1
+    assert not ffs_path.exists()
+
+
+def test_remote_file_store_self_heals_corrupt_cached_parquet(tmp_path: Path) -> None:
+    good_df = pd.DataFrame(
+        [
+            {
+                "station_code": "ST01",
+                "station_name": "Well 1",
+                "agency": "CGWB",
+                "latitude": 21.1,
+                "longitude": 79.1,
+                "mode": "Manual",
+                "well_type": "Dug Well",
+                "well_depth_m": 20.0,
+                "aquifer_type": "Basalt",
+            }
+        ]
+    )
+    payload = _parquet_bytes(good_df)
+    downloads = 0
+
+    class _FakeSession:
+        def get(self, url: str, **kwargs: Any) -> _FakeResponse:
+            nonlocal downloads
+            downloads += 1
+            return _FakeResponse(payload)
+
+    catalog = GroundwaterCatalog(
+        cache_dir=tmp_path,
+        catalog_url="https://example.org/groundwater_catalog.parquet",
+    )
+    first = catalog._load_frame(cache=True, offline=False, refresh=False, session=_FakeSession())
+    assert len(first) == 1
+    assert downloads == 1
+
+    catalog.file_path.write_bytes(b"corrupt-parquet-bytes")
+    with pytest.raises(DataNotAvailableError):
+        catalog._load_frame(cache=True, offline=True, refresh=False)
+
+    healed = catalog._load_frame(cache=True, offline=False, refresh=False, session=_FakeSession())
+    assert len(healed) == 1
+    assert downloads == 2
+    assert list(healed["station_code"]) == ["ST01"]

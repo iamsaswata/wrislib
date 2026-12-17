@@ -15,7 +15,9 @@ if TYPE_CHECKING:
 IST: timezone = timezone(timedelta(hours=5, minutes=30))
 _AMBIGUOUS_NUMERIC_DATE_RE = re.compile(r"^\d{1,2}[-/]\d{1,2}[-/]\d{2,4}(?:\b|$)")
 _YEAR_RE = re.compile(r"^\d{4}$")
-_YEAR_MONTH_RE = re.compile(r"^\d{4}-\d{2}$")
+_YEAR_MONTH_RE = re.compile(r"^\d{4}-\d{1,2}$")
+_ISO_DATE_RE = re.compile(r"^\d{4}[-/]\d{1,2}[-/]\d{1,2}$")
+_COMPACT_DATE_RE = re.compile(r"^\d{8}$")
 
 
 def is_date_only_input(value: Any) -> bool:
@@ -26,7 +28,13 @@ def is_date_only_input(value: Any) -> bool:
     if isinstance(value, date) and not isinstance(value, datetime):
         return True
     if isinstance(value, str):
-        return ":" not in value
+        cleaned = value.strip()
+        return bool(
+            _YEAR_RE.match(cleaned)
+            or _YEAR_MONTH_RE.match(cleaned)
+            or _ISO_DATE_RE.match(cleaned)
+            or _COMPACT_DATE_RE.match(cleaned)
+        )
     return False
 
 
@@ -247,11 +255,22 @@ def _date_chunks(
     chunks: list[tuple[int | str, pd.Timestamp, pd.Timestamp]] = []
     for year in range(start.year, end.year + 1):
         cal_start = pd.Timestamp(year=year, month=1, day=1)
-        cal_end = pd.Timestamp(year=year, month=12, day=31)
+        cal_end = pd.Timestamp(
+            year=year,
+            month=12,
+            day=31,
+            hour=23,
+            minute=59,
+            second=59,
+            microsecond=999999,
+        )
         req_start = max(start, cal_start)
-        req_end = min(end, cal_end)
+        req_end = min(effective_end, cal_end)
+        if req_end < req_start:
+            req_end = req_start
         if not cache_enabled or cache is None:
-            chunks.append((year, req_start, req_end))
+            chunk_end = min(end, cal_end) if end >= req_start else req_end
+            chunks.append((year, req_start, chunk_end))
             continue
         req_months = list(range(req_start.month, req_end.month + 1))
         is_short = (req_end.normalize() - req_start.normalize()).days <= 62
@@ -287,7 +306,15 @@ def _date_chunks(
             for month in req_months:
                 last_day = calendar.monthrange(year, month)[1]
                 month_start = pd.Timestamp(year=year, month=month, day=1)
-                month_end = pd.Timestamp(year=year, month=month, day=last_day)
+                month_end = pd.Timestamp(
+                    year=year,
+                    month=month,
+                    day=last_day,
+                    hour=23,
+                    minute=59,
+                    second=59,
+                    microsecond=999999,
+                )
                 chunks.append((f"{year:04d}-{month:02d}", month_start, month_end))
         else:
             chunks.append((year, cal_start, cal_end))

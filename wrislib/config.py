@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 import re
 import sys
@@ -104,6 +105,67 @@ def _tls_setting(value: Any) -> bool | str:
     raise ValueError("verify_ssl must be a boolean or a path to a CA bundle")
 
 
+def _validate_base_url(value: Any) -> str:
+    if not isinstance(value, str):
+        raise ValueError("base_url must be a non-empty string")
+    cleaned = value.strip().rstrip("/")
+    if not cleaned:
+        raise ValueError("base_url must be a non-empty string")
+    return cleaned
+
+
+def _validate_cache_dir(value: Any) -> Path | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("cache_dir cannot be empty")
+        return Path(cleaned).expanduser()
+    if isinstance(value, Path):
+        if not str(value).strip():
+            raise ValueError("cache_dir cannot be empty")
+        return value.expanduser()
+    raise TypeError(f"cache_dir must be a str, Path, or None, got {type(value).__name__}")
+
+
+def _validate_positive_finite_float(value: Any, name: str) -> float:
+    if isinstance(value, bool):
+        raise TypeError(f"{name} must be a number, not bool")
+    val = float(value)
+    if not math.isfinite(val) or val <= 0.0:
+        raise ValueError(f"{name} must be a finite positive number")
+    return val
+
+
+def _validate_non_negative_finite_float(value: Any, name: str) -> float:
+    if isinstance(value, bool):
+        raise TypeError(f"{name} must be a number, not bool")
+    val = float(value)
+    if not math.isfinite(val) or val < 0.0:
+        raise ValueError(f"{name} must be a finite non-negative number")
+    return val
+
+
+def _validate_non_negative_int(value: Any, name: str) -> int:
+    if isinstance(value, bool):
+        raise TypeError(f"{name} must be an int, not bool")
+    if isinstance(value, float):
+        if not math.isfinite(value) or not value.is_integer():
+            raise ValueError(f"{name} must be a non-negative integer")
+        val = int(value)
+    elif isinstance(value, int):
+        val = value
+    else:
+        try:
+            val = int(value)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{name} must be a non-negative integer") from exc
+    if val < 0:
+        raise ValueError(f"{name} must be non-negative")
+    return val
+
+
 def configure(
     *,
     base_url: Any = _UNSET,
@@ -120,47 +182,68 @@ def configure(
     max_workers: Any = _UNSET,
     progress: Any = _UNSET,
 ) -> WrisConfig:
-    if base_url is not _UNSET:
-        _CONFIG.base_url = str(base_url).rstrip("/")
-    if proxy is not _UNSET:
-        _CONFIG.proxy = _clean_optional_str(proxy)
-    if cache_dir is not _UNSET:
-        _CONFIG.cache_dir = None if cache_dir is None else Path(cache_dir).expanduser()
-    if bulletin_url is not _UNSET:
-        _CONFIG.bulletin_url = _clean_optional_str(bulletin_url)
-    if catalog_url is not _UNSET:
-        _CONFIG.catalog_url = _clean_optional_str(catalog_url)
-    if boundary_version is not _UNSET:
-        global _BOUNDARY_VERSION_CONFIGURED
-        if boundary_version is None:
-            _CONFIG.boundary_version = DEFAULT_BOUNDARY_VERSION
-            _BOUNDARY_VERSION_CONFIGURED = False
-        else:
-            _CONFIG.boundary_version = validate_boundary_version(boundary_version)
-            _BOUNDARY_VERSION_CONFIGURED = True
-    if boundary_url is not _UNSET:
-        _CONFIG.boundary_url = _clean_optional_str(boundary_url)
-    if timeout is not _UNSET:
-        timeout_val = float(timeout)
-        if timeout_val <= 0:
-            raise ValueError("timeout must be positive")
-        _CONFIG.timeout = timeout_val
-    if verify_ssl is not _UNSET:
-        _CONFIG.verify_ssl = _tls_setting(verify_ssl)
-    if rate_limit is not _UNSET:
-        rate_val = float(rate_limit)
-        if rate_val < 0:
-            raise ValueError("rate_limit must be non-negative")
-        _CONFIG.rate_limit = rate_val
-    if max_retries is not _UNSET:
-        retries_val = int(max_retries)
-        if retries_val < 0:
-            raise ValueError("max_retries must be non-negative")
-        _CONFIG.max_retries = retries_val
-    if max_workers is not _UNSET:
-        _CONFIG.max_workers = validate_max_workers(max_workers)
-    if progress is not _UNSET:
-        _CONFIG.progress = bool(progress)
+    global _BOUNDARY_VERSION_CONFIGURED
+    new_base_url = _validate_base_url(base_url) if base_url is not _UNSET else _UNSET
+    new_proxy = _clean_optional_str(proxy) if proxy is not _UNSET else _UNSET
+    new_cache_dir = _validate_cache_dir(cache_dir) if cache_dir is not _UNSET else _UNSET
+    new_bulletin_url = _clean_optional_str(bulletin_url) if bulletin_url is not _UNSET else _UNSET
+    new_catalog_url = _clean_optional_str(catalog_url) if catalog_url is not _UNSET else _UNSET
+    if boundary_version is _UNSET:
+        new_boundary_version: Any = _UNSET
+        new_boundary_configured: Any = _UNSET
+    elif boundary_version is None:
+        new_boundary_version = DEFAULT_BOUNDARY_VERSION
+        new_boundary_configured = False
+    else:
+        new_boundary_version = validate_boundary_version(boundary_version)
+        new_boundary_configured = True
+    new_boundary_url = _clean_optional_str(boundary_url) if boundary_url is not _UNSET else _UNSET
+    new_timeout = (
+        _validate_positive_finite_float(timeout, "timeout")
+        if timeout is not _UNSET
+        else _UNSET
+    )
+    new_verify_ssl = _tls_setting(verify_ssl) if verify_ssl is not _UNSET else _UNSET
+    new_rate_limit = (
+        _validate_non_negative_finite_float(rate_limit, "rate_limit")
+        if rate_limit is not _UNSET
+        else _UNSET
+    )
+    new_max_retries = (
+        _validate_non_negative_int(max_retries, "max_retries")
+        if max_retries is not _UNSET
+        else _UNSET
+    )
+    new_max_workers = validate_max_workers(max_workers) if max_workers is not _UNSET else _UNSET
+    new_progress = bool(progress) if progress is not _UNSET else _UNSET
+
+    if new_base_url is not _UNSET:
+        _CONFIG.base_url = new_base_url
+    if new_proxy is not _UNSET:
+        _CONFIG.proxy = new_proxy
+    if new_cache_dir is not _UNSET:
+        _CONFIG.cache_dir = new_cache_dir
+    if new_bulletin_url is not _UNSET:
+        _CONFIG.bulletin_url = new_bulletin_url
+    if new_catalog_url is not _UNSET:
+        _CONFIG.catalog_url = new_catalog_url
+    if new_boundary_version is not _UNSET:
+        _CONFIG.boundary_version = new_boundary_version
+        _BOUNDARY_VERSION_CONFIGURED = new_boundary_configured
+    if new_boundary_url is not _UNSET:
+        _CONFIG.boundary_url = new_boundary_url
+    if new_timeout is not _UNSET:
+        _CONFIG.timeout = new_timeout
+    if new_verify_ssl is not _UNSET:
+        _CONFIG.verify_ssl = new_verify_ssl
+    if new_rate_limit is not _UNSET:
+        _CONFIG.rate_limit = new_rate_limit
+    if new_max_retries is not _UNSET:
+        _CONFIG.max_retries = new_max_retries
+    if new_max_workers is not _UNSET:
+        _CONFIG.max_workers = new_max_workers
+    if new_progress is not _UNSET:
+        _CONFIG.progress = new_progress
     return _CONFIG
 
 
@@ -177,10 +260,12 @@ def resolve_proxy(override: str | None = None) -> str | None:
 
 def resolve_cache_dir(override: str | Path | None = None) -> Path:
     if override is not None:
-        return Path(override).expanduser()
+        validated = _validate_cache_dir(override)
+        assert validated is not None
+        return validated
     if _CONFIG.cache_dir is not None:
         return Path(_CONFIG.cache_dir).expanduser()
-    env_cache = os.environ.get("WRIS_CACHE_DIR")
+    env_cache = _clean_optional_str(os.environ.get("WRIS_CACHE_DIR"))
     if env_cache:
         return Path(env_cache).expanduser()
     return _default_cache_dir()

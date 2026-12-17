@@ -750,8 +750,13 @@ def test_to_wide_reservoir_id_null_fallback_and_collision_warnings() -> None:
             },
         ]
     )
-    with pytest.warns(UserWarning, match="datatype_code"):
+    with warnings.catch_warnings(record=True) as caught_daily:
+        warnings.simplefilter("always")
         wrislib.to_wide(mixed_freq_dt, value_col="depth_m", freq="D")
+    assert caught_daily == []
+
+    with pytest.warns(UserWarning, match="datatype_code"):
+        wrislib.to_wide(mixed_freq_dt, value_col="depth_m", freq="ME")
 
 
 def test_export_geodataframe_to_json_and_seasonal_summary_preserves_mode(tmp_path: Path) -> None:
@@ -1348,3 +1353,222 @@ def test_filter_spatial_repairs_invalid_bowtie_geometry_and_enforces_bbox_bounds
     ):
         with pytest.raises(ValueError, match="out of range"):
             wrislib.filter_spatial(points_df, bbox=bad_bbox)
+
+
+def test_spatial_validation_rejects_bad_types_geos_errors_and_missing_active_geom() -> None:
+    import geopandas as gpd
+    from shapely.geometry import Polygon
+
+    from wrislib.core.spatial import validate_bbox, validate_geometry, validate_near
+
+    for bad_near in (
+        "123",
+        b"123",
+        {0: 21.0, 1: 79.0, 2: 10.0},
+        (True, 79.0, 10.0),
+        ("21.0", 79.0, 10.0),
+        (21.0, b"79", 10.0),
+        (21.0, 79.0, {}),
+    ):
+        with pytest.raises(TypeError):
+            validate_near(bad_near)
+
+    for bad_bbox in (
+        "1234",
+        b"1234",
+        {0: 70.0, 1: 10.0, 2: 80.0, 3: 20.0},
+        (False, 10.0, 80.0, 20.0),
+        ("70.0", 10.0, 80.0, 20.0),
+        (70.0, b"10", 80.0, 20.0),
+        (70.0, 10.0, {}, 20.0),
+    ):
+        with pytest.raises(TypeError):
+            validate_bbox(bad_bbox)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        nan_poly = Polygon([(78.0, 20.0), (79.0, float("nan")), (79.0, 21.0), (78.0, 20.0)])
+    with pytest.raises(ValueError, match="Invalid geometry"):
+        validate_geometry(nan_poly)
+
+    no_geom_gdf = gpd.GeoDataFrame({"station_code": ["ST1"]})
+    with pytest.raises(ValueError, match="active geometry column"):
+        validate_geometry(no_geom_gdf)
+
+
+def test_transforms_json_scalar_index_collision_coords_and_seasonal_homogeneity(
+    tmp_path: Path,
+) -> None:
+    import datetime
+
+    from wrislib.core.transforms import _to_json_scalar
+
+    assert _to_json_scalar(datetime.date(2024, 6, 15)) == "2024-06-15"
+    assert _to_json_scalar(datetime.datetime(2024, 6, 15, 8, 30)) == "2024-06-15T08:30:00"
+    assert _to_json_scalar(np.datetime64("2024-06-15")) == "2024-06-15"
+    assert _to_json_scalar(np.datetime64("2024-06-15T08:30:00")) == "2024-06-15T08:30:00"
+    assert _to_json_scalar(np.datetime64("2024-06-15T08:30:00", "ns")) == "2024-06-15T08:30:00"
+    assert _to_json_scalar(np.datetime64("NaT")) is None
+
+    date_df = pd.DataFrame(
+        {
+            "station_code": ["ST1"],
+            "obs_date": [datetime.date(2024, 6, 15)],
+            "np_day": pd.Series([np.datetime64("2024-06-15", "D")], dtype="object"),
+            "np_ts": pd.Series([np.datetime64("2024-06-15", "D")]),
+            "latitude": ["21.1458"],
+            "longitude": ["79.0882"],
+        }
+    )
+    gj_path = wrislib.export(date_df, tmp_path / "str_coords_and_dates.geojson")
+    gj_payload = json.loads(gj_path.read_text(encoding="utf-8"))
+    feat = gj_payload["features"][0]
+    assert feat["geometry"] == {"type": "Point", "coordinates": [79.0882, 21.1458]}
+    assert feat["properties"]["obs_date"] == "2024-06-15"
+    assert feat["properties"]["np_day"] == "2024-06-15"
+    assert feat["properties"]["np_ts"] == "2024-06-15T00:00:00"
+
+    inf_df = pd.DataFrame(
+        [
+            {"station_code": "OK", "latitude": "21.1458", "longitude": "79.0882"},
+            {"station_code": "INF", "latitude": float("inf"), "longitude": 79.0},
+            {"station_code": "NEGINF", "latitude": 21.0, "longitude": float("-inf")},
+        ]
+    )
+    gdf = wrislib.to_geodataframe(inf_df)
+    assert gdf.geometry.iloc[0] is not None
+    assert gdf.geometry.iloc[1] is None
+    assert gdf.geometry.iloc[2] is None
+
+    inf_gj_path = wrislib.export(inf_df, tmp_path / "inf_coords.geojson")
+    inf_payload = json.loads(inf_gj_path.read_text(encoding="utf-8"))
+    assert inf_payload["features"][0]["geometry"] == {
+        "type": "Point",
+        "coordinates": [79.0882, 21.1458],
+    }
+    assert inf_payload["features"][1]["geometry"] is None
+    assert inf_payload["features"][2]["geometry"] is None
+
+    dup_idx_same = pd.DataFrame(
+        {"station_code": ["ST1", "ST2"], "depth_m": [4.0, 5.0]},
+        index=pd.Index(["ST1", "ST2"], name="station_code"),
+    )
+    same_csv = wrislib.export(dup_idx_same, tmp_path / "same_idx.csv")
+    same_back = pd.read_csv(same_csv)
+    assert list(same_back.columns) == ["station_code", "depth_m"]
+
+    dup_idx_diff = pd.DataFrame(
+        {"station_code": ["ST1", "ST2"], "depth_m": [4.0, 5.0]},
+        index=pd.Index(["ROW_A", "ROW_B"], name="station_code"),
+    )
+    diff_csv = wrislib.export(dup_idx_diff, tmp_path / "diff_idx.csv")
+    diff_back = pd.read_csv(diff_csv)
+    assert "station_code_index" in diff_back.columns
+    assert list(diff_back["station_code"]) == ["ST1", "ST2"]
+
+    years_apart_df = pd.DataFrame(
+        [
+            {
+                "station_code": "ST1",
+                "datetime": pd.Timestamp("2018-06-01 00:00:00"),
+                "datatype_code": "HG1",
+                "depth_m": 6.0,
+            },
+            {
+                "station_code": "ST1",
+                "datetime": pd.Timestamp("2024-06-01 00:00:00"),
+                "datatype_code": "GG1",
+                "depth_m": 8.0,
+            },
+        ]
+    )
+    for freq in ("D", "ME"):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            wide = wrislib.to_wide(years_apart_df, value_col="depth_m", freq=freq)
+        assert caught == []
+        assert not wide.empty
+
+    same_bucket_df = pd.DataFrame(
+        [
+            {
+                "station_code": "ST1",
+                "datetime": pd.Timestamp("2024-06-01 00:00:00"),
+                "datatype_code": "HG1",
+                "depth_m": 6.0,
+            },
+            {
+                "station_code": "ST1",
+                "datetime": pd.Timestamp("2024-06-01 12:00:00"),
+                "datatype_code": "GG1",
+                "depth_m": 8.0,
+            },
+        ]
+    )
+    with pytest.warns(UserWarning, match="datatype_code"):
+        wrislib.to_wide(same_bucket_df, value_col="depth_m", freq="D")
+
+    gw_with_elev = pd.DataFrame(
+        [
+            {
+                "station_code": "ST1",
+                "datetime": pd.Timestamp("2024-06-15"),
+                "depth_m": 6.0,
+                "raw_value": -6.0,
+                "unit": "m",
+                "datatype_code": "GGZ",
+                "mode": "Telemetric",
+            },
+            {
+                "station_code": "ST1",
+                "datetime": pd.Timestamp("2024-06-16"),
+                "depth_m": np.nan,
+                "raw_value": 310.0,
+                "unit": "m",
+                "datatype_code": "MS4",
+                "mode": "Telemetric",
+            },
+        ]
+    )
+    ok_depth = wrislib.seasonal_summary(gw_with_elev, value_col="depth_m")
+    assert ok_depth["value"].tolist() == [pytest.approx(6.0)]
+    with pytest.raises(ValueError, match="datatype_code"):
+        wrislib.seasonal_summary(gw_with_elev, value_col="raw_value")
+
+    ffs_mixed = pd.DataFrame(
+        [
+            {
+                "ffs_station_code": "001-LKDHYD",
+                "datetime": pd.Timestamp("2024-07-01 06:00:00"),
+                "datatype_code": "HHS",
+                "value": 515.0,
+            },
+            {
+                "ffs_station_code": "001-LKDHYD",
+                "datetime": pd.Timestamp("2024-07-01 06:00:00"),
+                "datatype_code": "FIN",
+                "value": 120.0,
+            },
+        ]
+    )
+    with pytest.raises(ValueError, match="datatype_code"):
+        wrislib.seasonal_summary(ffs_mixed, value_col="value")
+
+    mixed_unit = pd.DataFrame(
+        [
+            {
+                "station_code": "ST1",
+                "datetime": pd.Timestamp("2024-07-01"),
+                "value": 5.0,
+                "unit": "m",
+            },
+            {
+                "station_code": "ST1",
+                "datetime": pd.Timestamp("2024-07-02"),
+                "value": 120.0,
+                "unit": "cumecs",
+            },
+        ]
+    )
+    with pytest.raises(ValueError, match="mixed units"):
+        wrislib.seasonal_summary(mixed_unit, value_col="value")

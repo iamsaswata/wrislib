@@ -7,6 +7,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pytest
+from shapely.geometry import box
 
 import wrislib
 from wrislib.core.inputs import normalize_str_or_iterable
@@ -614,3 +615,88 @@ def test_reservoir_stations_warn_when_dates_passed() -> None:
         assert len(notices) == 1
         assert notices[0].filename == __file__
         pd.testing.assert_frame_equal(result, expected)
+
+
+def test_reservoir_geometry_filter_across_catalog_stations_and_fetch() -> None:
+    krs_poly = box(76.0, 12.0, 77.0, 13.0)
+
+    cat_geom = wrislib.reservoirs(geometry=krs_poly)
+    assert not cat_geom.empty
+    assert "D05445" in set(cat_geom["reservoir_id"])
+    pd.testing.assert_frame_equal(
+        cat_geom,
+        wrislib.stations("reservoir", geometry=krs_poly),
+    )
+
+    ops_cat_geom = wrislib.reservoirs(operations=True, geometry=krs_poly)
+    assert not ops_cat_geom.empty
+    assert "0034-cdbng" in set(ops_cat_geom["ffs_station_code"])
+    pd.testing.assert_frame_equal(
+        ops_cat_geom,
+        wrislib.stations("reservoir_operations", geometry=krs_poly),
+    )
+
+    snap_geom = wrislib.reservoir(
+        geometry=krs_poly,
+        bulletin_url=SAMPLE_BULLETIN_PATH,
+        progress=False,
+    )
+    assert not snap_geom.empty
+    assert set(snap_geom["reservoir_id"]).issubset(set(cat_geom["reservoir_id"]))
+    assert "D05445" in set(snap_geom["reservoir_id"])
+
+    ts_geom = wrislib.reservoir(
+        geometry=krs_poly,
+        start="2025-07-01",
+        end="2026-12-07",
+        source="bulletin",
+        bulletin_url=SAMPLE_BULLETIN_PATH,
+        progress=False,
+    )
+    assert not ts_geom.empty
+    assert set(ts_geom["reservoir_id"]).issubset(set(cat_geom["reservoir_id"]))
+
+    empty_poly = box(0.0, 0.0, 1.0, 1.0)
+    assert wrislib.reservoirs(geometry=empty_poly).empty
+    assert wrislib.reservoirs(operations=True, geometry=empty_poly).empty
+    with pytest.raises(DataNotAvailableError, match="No CWC reservoirs match"):
+        wrislib.reservoir(
+            geometry=empty_poly,
+            bulletin_url=SAMPLE_BULLETIN_PATH,
+            progress=False,
+        )
+
+    with pytest.raises(TypeError, match="Unsupported geometry type"):
+        wrislib.reservoirs(geometry=12345)
+    with pytest.raises(TypeError, match="Unsupported geometry type"):
+        wrislib.stations("reservoir", geometry=12345)
+
+
+def test_unsupported_reservoir_and_station_filters_and_search_type() -> None:
+    with pytest.raises(ValueError, match="river="):
+        wrislib.reservoirs(river="Bhagirathi", operations=False)
+    with pytest.raises(ValueError, match="sub_basin="):
+        wrislib.reservoirs(sub_basin="Cauvery Upper", operations=True)
+
+    for bad_kwargs in (
+        {"station": "D00742"},
+        {"agency": "CWC"},
+        {"mode": "manual"},
+        {"boundary": "2026"},
+        {"boundary_url": "/tmp/boundaries"},
+    ):
+        with pytest.raises(ValueError, match="do not support"):
+            wrislib.stations("reservoir", **bad_kwargs)
+        with pytest.raises(ValueError, match="do not support"):
+            wrislib.stations("reservoir_operations", **bad_kwargs)
+
+    with pytest.raises(ValueError, match="sub_basin"):
+        wrislib.stations("reservoir_operations", sub_basin="Cauvery Upper")
+
+    for dataset in ("reservoir", "reservoir_operations"):
+        with pytest.raises(TypeError, match="Unsupported search type"):
+            wrislib.locations(dataset, search=123)
+    with pytest.raises(TypeError, match="Unsupported search type"):
+        wrislib.reservoirs(search=123)
+    with pytest.raises(TypeError, match="Unsupported search type"):
+        wrislib.reservoirs(operations=True, search=123)

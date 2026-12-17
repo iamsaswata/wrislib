@@ -365,7 +365,10 @@ class _RemoteFileStore:
 
         with _path_lock(cached):
             if not refresh and self._is_cache_fresh(url):
-                return self._read_local(cached, use_memo=True, update_memo=True)
+                try:
+                    return self._read_local(cached, use_memo=True, update_memo=True)
+                except (DataNotAvailableError, OSError):
+                    pass
             return self._download(url, write_cache=True, proxies=proxies, session=session)
 
 
