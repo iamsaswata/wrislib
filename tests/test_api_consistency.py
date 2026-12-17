@@ -113,38 +113,18 @@ class FakeFfsClient:
         return None
 
 
-def _gw_row(
+def _gw_station_row(
     *,
-    station_code: str,
-    district: str,
-    state: str,
-    agency: str = "CGWB",
     data_time: str = "2024-01-05T00:00:00",
     data_value: float = -5.2,
-    lat: float = 12.42,
-    lon: float = 75.74,
+    datatype_code: str = "GGZ",
 ) -> dict[str, Any]:
     return {
-        "stationCode": station_code,
-        "stationName": f"Well {station_code}",
         "dataTime": data_time,
         "dataValue": data_value,
-        "unit": "m",
-        "dataAcquisitionMode": "Telemetric",
-        "datatypeCode": "GGZ",
-        "description": "GPRS-Water Level",
-        "agencyName": agency,
-        "state": state,
-        "district": district,
-        "tehsil": "-",
-        "block": None,
-        "village": None,
-        "latitude": lat,
-        "longitude": lon,
-        "wellType": "Piezometer",
-        "wellDepth": 40.0,
-        "wellAquiferType": "Unconfined",
-        "stationStatus": "Active",
+        "unitCode": "m",
+        "datatypeCode": datatype_code,
+        "datatypeDescription": "GPRS-Water Level",
     }
 
 
@@ -185,38 +165,26 @@ def _sample_gw_catalog_parquet(path: Path) -> Path:
     df = pd.DataFrame(
         [
             {
-                "dataset": "groundwater",
                 "station_code": "GW_KOD_1",
                 "station_name": "Madikeri PZ",
                 "agency": "CGWB",
-                "state": "Karnataka",
-                "district": "Kodagu",
-                "basin": "Cauvery",
-                "sub_basin": "Cauvery Upper",
                 "latitude": 12.4208,
                 "longitude": 75.7397,
                 "mode": "Telemetric",
                 "well_type": "Piezometer",
                 "well_depth_m": 45.0,
                 "aquifer_type": "Hard Rock",
-                "station_status": "Active",
             },
             {
-                "dataset": "groundwater",
                 "station_code": "GW_ERO_1",
                 "station_name": "Erode DW",
                 "agency": "CGWB",
-                "state": "Tamil Nadu",
-                "district": "Erode",
-                "basin": "Cauvery",
-                "sub_basin": "Cauvery Middle",
                 "latitude": 11.3410,
                 "longitude": 77.7172,
                 "mode": "Telemetric",
                 "well_type": "Piezometer",
                 "well_depth_m": 28.0,
                 "aquifer_type": "Hard Rock",
-                "station_status": "Active",
             },
         ]
     )
@@ -321,17 +289,10 @@ def test_iterable_inputs_across_all_public_apis(tmp_path: Path) -> None:
     assert set(ops_df["ffs_station_code"]) == {"001-LKDHYD", "062-HGDDDN"}
 
     gw_client = FakeWrisClient(
-        dataset_handler=lambda path, params: [
-            _gw_row(
-                station_code="GW_KOD_1" if params["districtName"] == "Kodagu" else "GW_ERO_1",
-                district=params["districtName"],
-                state=params["stateName"],
-            )
-        ]
+        master_handler=lambda path, body: [_gw_station_row()]
     )
     gw_df = wrislib.groundwater(
-        state=pd.Series(["Karnataka", "Tamil Nadu"]),
-        basin=np.array(["Cauvery"]),
+        station=pd.Series(["GW_KOD_1", "GW_ERO_1"]),
         agency=pd.Index(["CGWB"]),
         start="2024-01-01",
         end="2024-01-10",
@@ -342,32 +303,9 @@ def test_iterable_inputs_across_all_public_apis(tmp_path: Path) -> None:
     )
     assert set(gw_df["station_code"]) == {"GW_KOD_1", "GW_ERO_1"}
 
-    fetch_client = FakeWrisClient(
-        dataset_handler=lambda path, params: [
-            _gw_row(
-                station_code=f"GW_{params['districtName']}",
-                district=params["districtName"],
-                state=params["stateName"],
-            )
-        ]
-    )
-    fetch_df = wrislib.fetch(
-        "groundwater",
-        state={"Goa", "Maharashtra"},
-        district=np.array(["NORTH GOA", "Nagpur"]),
-        agency=pd.Series(["CGWB"]),
-        start="2024-01-01",
-        end="2024-01-10",
-        cache=False,
-        progress=False,
-        client=fetch_client,
-    )
-    assert set(fetch_df["district"]) == {"NORTH GOA", "Nagpur"}
-
     st_df = wrislib.stations(
         "groundwater",
-        state=pd.Series(["Karnataka", "Tamil Nadu"]),
-        basin={"Cauvery"},
+        station=pd.Series(["GW_KOD_1", "GW_ERO_1"]),
         agency=np.array(["CGWB"]),
         catalog_url=catalog_path,
     )
@@ -538,147 +476,21 @@ def test_reservoir_operations_near_and_bbox_hydrology_raw_and_empty(
         wrislib.reservoir_operations(bbox=(75.0, 20.0, 78.0, 10.0), client=empty_client)
 
 
-def test_groundwater_and_stations_multi_state_fanout_and_validation(
-    tmp_path: Path,
-) -> None:
-    def dataset_handler(path: str, params: dict[str, Any]) -> list[dict[str, Any]]:
-        st = params["stateName"]
-        dt = params["districtName"]
-        return [_gw_row(station_code=f"ST_{st}_{dt}", state=st, district=dt)]
+def test_groundwater_stations_reject_admin_filters_and_dates(tmp_path: Path) -> None:
+    catalog_path = _sample_gw_catalog_parquet(tmp_path / "gw_validation_cat.parquet")
+    for kw in (
+        {"state": "Maharashtra"},
+        {"district": "Nagpur"},
+        {"basin": "Cauvery"},
+        {"sub_basin": "Cauvery Upper"},
+    ):
+        with pytest.raises(ValueError, match="spatial filters"):
+            wrislib.stations("groundwater", catalog_url=catalog_path, **kw)
 
-    client = FakeWrisClient(dataset_handler=dataset_handler)
-
-    multi_state_df = wrislib.groundwater(
-        state=["Goa", "Chandigarh"],
-        start="2024-01-01",
-        end="2024-01-05",
-        cache=False,
-        progress=False,
-        client=client,
-    )
-    assert set(multi_state_df["state"]) == {"Goa", "Chandigarh"}
-    assert {"NORTH GOA", "SOUTH GOA", "Chandigarh"}.issubset(set(multi_state_df["district"]))
-    assert len(multi_state_df["district"].unique()) == len(client.dataset_calls)
-
-    alias_client = FakeWrisClient(dataset_handler=dataset_handler)
-    dedup_df = wrislib.groundwater(
-        state=["Goa", "goa"],
-        start="2024-01-01",
-        end="2024-01-05",
-        cache=False,
-        progress=False,
-        client=alias_client,
-    )
-    assert len(alias_client.dataset_calls) == 2
-    assert set(dedup_df["district"]) == {"NORTH GOA", "SOUTH GOA"}
-
-    paired_client = FakeWrisClient(dataset_handler=dataset_handler)
-    paired_df = wrislib.groundwater(
-        state=["Maharashtra", "Karnataka"],
-        district=["Nagpur", "Mysore"],
-        start="2024-01-01",
-        end="2024-01-05",
-        cache=False,
-        progress=False,
-        client=paired_client,
-    )
-    assert set(zip(paired_df["state"], paired_df["district"])) == {
-        ("Maharashtra", "Nagpur"),
-        ("Karnataka", "Mysore"),
-    }
-
-    with pytest.raises(AmbiguousLocationError, match="ambiguous"):
-        wrislib.groundwater(
-            state=["Maharashtra", "Bihar"],
-            district="Aurangabad",
-            start="2024-01-01",
-            end="2024-01-05",
-            cache=False,
-            progress=False,
-            client=paired_client,
-        )
-
-    with pytest.raises(LocationNotFoundError):
-        wrislib.groundwater(
-            state=["Goa", "Karnataka"],
-            district="Nagpur",
-            start="2024-01-01",
-            end="2024-01-05",
-            cache=False,
-            progress=False,
-            client=paired_client,
-        )
-
-    with pytest.raises(LocationNotFoundError):
-        wrislib.groundwater(
-            state=["Goa", "AtlantisState"],
-            start="2024-01-01",
-            end="2024-01-05",
-            cache=False,
-            progress=False,
-            client=paired_client,
-        )
-
-    catalog_path = tmp_path / "multi_state_catalog.parquet"
-    pd.DataFrame(
-        [
-            {
-                "dataset": "groundwater",
-                "station_code": "ST_GOA_1",
-                "station_name": "North Goa Well",
-                "agency": "CGWB",
-                "state": "Goa",
-                "district": "NORTH GOA",
-                "basin": "West flowing rivers from Tadri to Kanyakumari",
-                "sub_basin": "Tadri to Kanyakumari",
-                "latitude": 15.55,
-                "longitude": 73.82,
-                "mode": "Telemetric",
-                "well_type": "Piezometer",
-                "well_depth_m": 45.0,
-                "aquifer_type": "Unconfined",
-                "station_status": "Installed",
-                "reservoir_id": None,
-                "ffs_station_code": None,
-                "frl_m": None,
-                "live_cap_bcm": None,
-            },
-            {
-                "dataset": "groundwater",
-                "station_code": "ST_MH_1",
-                "station_name": "Nagpur Well",
-                "agency": "CGWB",
-                "state": "Maharashtra",
-                "district": "Nagpur",
-                "basin": "Godavari",
-                "sub_basin": "Wainganga",
-                "latitude": 21.15,
-                "longitude": 79.08,
-                "mode": "Telemetric",
-                "well_type": "Piezometer",
-                "well_depth_m": 60.0,
-                "aquifer_type": "Unconfined",
-                "station_status": "Installed",
-                "reservoir_id": None,
-                "ffs_station_code": None,
-                "frl_m": None,
-                "live_cap_bcm": None,
-            },
-        ]
-    ).to_parquet(catalog_path, index=False)
-
-    st_multi = wrislib.stations(
-        "groundwater",
-        state=["Goa", "Maharashtra"],
-        district=["NORTH GOA", "Nagpur"],
-        agency="CGWB",
-        catalog_url=catalog_path,
-        cache_dir=tmp_path / "cat_cache",
-    )
-    assert set(zip(st_multi["state"], st_multi["district"])) == {
-        ("Goa", "NORTH GOA"),
-        ("Maharashtra", "Nagpur"),
-    }
+    with pytest.raises(ValueError, match="start or end"):
+        wrislib.stations("groundwater", catalog_url=catalog_path, start=2024)
+    with pytest.raises(ValueError, match="start or end"):
+        wrislib.stations("groundwater", catalog_url=catalog_path, end=2024)
 
 
 def test_uniform_zero_match_data_not_available_vs_unknown_location_not_found(
@@ -782,26 +594,6 @@ def test_uniform_zero_match_data_not_available_vs_unknown_location_not_found(
             )
 
     catalog_path = _sample_gw_catalog_parquet(tmp_path / "gw_zero_match.parquet")
-    with pytest.raises(LocationNotFoundError):
-        wrislib.groundwater(
-            state="NotARealStateXYZ",
-            basin="Cauvery",
-            start="2024-01-01",
-            end="2024-01-10",
-            catalog_url=catalog_path,
-            progress=False,
-            client=strict_wris,
-        )
-    with pytest.raises(DataNotAvailableError, match="No groundwater stations matched"):
-        wrislib.groundwater(
-            state="Goa",
-            basin="Cauvery",
-            start="2024-01-01",
-            end="2024-01-10",
-            catalog_url=catalog_path,
-            progress=False,
-            client=strict_wris,
-        )
     with pytest.raises(DataNotAvailableError, match="No groundwater stations matched"):
         wrislib.groundwater(
             near=(0.0, 0.0, 1.0),
@@ -815,14 +607,12 @@ def test_uniform_zero_match_data_not_available_vs_unknown_location_not_found(
     assert wrislib.reservoirs(state="Chandigarh").empty
     assert wrislib.reservoirs(near=(0.0, 0.0, 1.0)).empty
     assert wrislib.reservoirs(state="Goa", operations=True).empty
-    assert wrislib.stations("groundwater", state="Goa", basin="Cauvery", catalog_url=catalog_path).empty
+    assert wrislib.stations("groundwater", near=(0.0, 0.0, 1.0), catalog_url=catalog_path).empty
     assert wrislib.locations("reservoir", state="Chandigarh").empty
 
 
-def test_stations_warn_when_dates_passed(tmp_path: Path) -> None:
-    catalog_path = _sample_gw_catalog_parquet(tmp_path / "gw_dates_catalog.parquet")
+def test_reservoir_stations_warn_when_dates_passed() -> None:
     cases = (
-        ("groundwater", {"catalog_url": catalog_path}, {"start": 2015, "end": 2020}),
         ("reservoir", {}, {"start": 2024}),
         ("reservoir_operations", {}, {"end": 2024}),
     )

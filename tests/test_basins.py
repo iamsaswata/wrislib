@@ -166,19 +166,10 @@ def test_basin_registry_locations_frame() -> None:
 
 
 def test_api_locations_basins_and_sub_basins() -> None:
-    gw_basins = wrislib.locations("groundwater", "basin")
-    assert list(gw_basins.columns) == ["basin", "basin_code", "basin_wris", "sub_basin_count"]
-    assert len(gw_basins) == 25
-    assert int(gw_basins["sub_basin_count"].sum()) == 99
-
-    gw_cauvery_subs = wrislib.locations("groundwater", "sub_basin", basin="Cauvery")
-    assert list(gw_cauvery_subs.columns) == ["basin", "basin_code", "sub_basin"]
-    assert len(gw_cauvery_subs) == 3
-    assert list(gw_cauvery_subs["sub_basin"]) == [
-        "Cauvery Lower",
-        "Cauvery Middle",
-        "Cauvery Upper",
-    ]
+    with pytest.raises(DataNotAvailableError, match="Stage 2"):
+        wrislib.locations("groundwater", "basin")
+    with pytest.raises(DataNotAvailableError, match="Stage 2"):
+        wrislib.locations("groundwater", "sub_basin", basin="Cauvery")
 
     res_subs_all = wrislib.locations("reservoir", "sub_basin")
     assert list(res_subs_all.columns) == ["basin", "sub_basin", "reservoir_count"]
@@ -206,10 +197,6 @@ def test_api_locations_basins_and_sub_basins() -> None:
     assert "Bhagirathi" in set(ops_ganga_rivers["river"])
 
     pd.testing.assert_frame_equal(
-        wrislib.locations("groundwater", basin="Cauvery"),
-        gw_cauvery_subs,
-    )
-    pd.testing.assert_frame_equal(
         wrislib.locations("reservoir", basin="Krishna"),
         res_krishna_subs,
     )
@@ -217,25 +204,3 @@ def test_api_locations_basins_and_sub_basins() -> None:
         wrislib.locations("reservoir_operations", basin="Ganga"),
         ops_ganga_rivers,
     )
-
-
-def test_fetch_sub_basin_parameter_and_validation() -> None:
-    with pytest.raises(DataNotAvailableError):
-        wrislib.fetch(
-            "groundwater",
-            sub_basin="Wardha",
-            start="2024-01-01",
-            end="2024-01-05",
-            offline=True,
-            progress=False,
-        )
-
-    with pytest.raises(ValueError, match="sub_basin"):
-        wrislib.fetch(
-            "river_level",
-            state="Maharashtra",
-            sub_basin="Wardha",
-            start="2024-01-01",
-            end="2024-01-05",
-            progress=False,
-        )

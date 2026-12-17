@@ -210,32 +210,36 @@ def test_ambiguous_district_requires_state() -> None:
 
 
 def test_locations_dataframe_api_and_search() -> None:
-    states_df = wrislib.locations("groundwater")
+    registry = get_registry()
+    with pytest.raises(DataNotAvailableError, match="Stage 2"):
+        wrislib.locations("groundwater")
+
+    states_df = registry.locations_frame("state")
     assert list(states_df.columns) == ["state", "state_code", "district_count"]
     assert len(states_df) == 32
     assert (states_df["district_count"] > 0).all()
 
-    orissa_df = wrislib.locations("groundwater", "state", search="Orissa")
+    orissa_df = registry.locations_frame("state", search="Orissa")
     assert list(orissa_df["state"]) == ["Odisha"]
 
-    goa_districts = wrislib.locations("gw", "district", state="Goa")
+    goa_districts = registry.locations_frame("district", state="Goa")
     assert list(goa_districts["district"]) == ["NORTH GOA", "SOUTH GOA"]
 
-    mh_districts = wrislib.locations("groundwater", "district", state="Maharashtra")
+    mh_districts = registry.locations_frame("district", state="Maharashtra")
     assert list(mh_districts.columns) == ["district", "state", "state_code", "district_ids"]
     assert set(mh_districts["state"]) == {"Maharashtra"}
     assert "Nagpur" in set(mh_districts["district"])
 
-    nagpur_df = wrislib.locations("groundwater", "district", state="Maharashtra", search="nag")
+    nagpur_df = registry.locations_frame("district", state="Maharashtra", search="nag")
     assert "Nagpur" in set(nagpur_df["district"])
 
-    poona_df = wrislib.locations("groundwater", "district", search="Poona")
+    poona_df = registry.locations_frame("district", search="Poona")
     assert list(poona_df["district"]) == ["Pune"]
 
     with pytest.raises(ValueError, match="Invalid level"):
-        wrislib.locations("groundwater", "tehsil")
+        registry.locations_frame("tehsil")
 
-    search_df = get_registry().search("Nagpur", level="district", state="Maharashtra")
+    search_df = registry.search("Nagpur", level="district", state="Maharashtra")
     assert list(search_df["name"]) == ["Nagpur"]
     assert normalize_name("Jammu & Kashmir") == "jammu and kashmir"
 
@@ -320,10 +324,6 @@ def test_locations_reservoir_and_operations_directories() -> None:
 
 def test_locations_auto_level_inference() -> None:
     pd.testing.assert_frame_equal(
-        wrislib.locations("groundwater", state="Maharashtra"),
-        wrislib.locations("groundwater", "district", state="Maharashtra"),
-    )
-    pd.testing.assert_frame_equal(
         wrislib.locations("reservoir", state="Maharashtra"),
         wrislib.locations("reservoir", "district", state="Maharashtra"),
     )
@@ -332,7 +332,7 @@ def test_locations_auto_level_inference() -> None:
         wrislib.locations("reservoir_operations", "district", state="Uttarakhand"),
     )
 
-    for dataset in ("groundwater", "reservoir", "reservoir_operations"):
+    for dataset in ("reservoir", "reservoir_operations"):
         with pytest.raises(ValueError, match="Specify level="):
             wrislib.locations(dataset, state="Maharashtra", basin="Krishna")
 
@@ -372,48 +372,32 @@ def test_locations_auto_level_inference() -> None:
     )
     assert list(ops_both_basin["basin"]) == ["Ganga"]
 
-    gw_both_district = wrislib.locations(
-        "groundwater",
-        "district",
-        state="Maharashtra",
-        basin="Krishna",
-    )
-    assert set(gw_both_district["state"]) == {"Maharashtra"}
-
-    gw_both_basin = wrislib.locations(
-        "groundwater",
-        "basin",
-        state="Maharashtra",
-        basin="Krishna",
-    )
-    assert list(gw_both_basin["basin"]) == ["Krishna"]
-
 
 def test_locations_district_search_prefix_alias_and_scoped_alias() -> None:
-    bengaluru_df = wrislib.locations("groundwater", "district", search="Bengaluru")
+    registry = get_registry()
+    bengaluru_df = registry.locations_frame("district", search="Bengaluru")
     assert {"Bangalore Rural", "Bangalore Urban"}.issubset(set(bengaluru_df["district"]))
     assert set(bengaluru_df["state"]) == {"Karnataka"}
 
-    sambhaji_df = wrislib.locations("groundwater", "district", search="Chhatrapati Sambhajinagar")
+    sambhaji_df = registry.locations_frame("district", search="Chhatrapati Sambhajinagar")
     assert list(sambhaji_df["state"]) == ["Maharashtra"]
     assert list(sambhaji_df["district"]) == ["Aurangabad"]
 
-    sambhaji_short = wrislib.locations("groundwater", "district", search="Sambhajinagar")
+    sambhaji_short = registry.locations_frame("district", search="Sambhajinagar")
     assert list(sambhaji_short["state"]) == ["Maharashtra"]
     assert list(sambhaji_short["district"]) == ["Aurangabad"]
 
-    sambhaji_bihar = wrislib.locations(
-        "groundwater",
+    sambhaji_bihar = registry.locations_frame(
         "district",
         state="Bihar",
         search="Chhatrapati Sambhajinagar",
     )
     assert sambhaji_bihar.empty
 
-    balrampur_cg = wrislib.locations("groundwater", "district", search="Balrampur Ramanujganj")
+    balrampur_cg = registry.locations_frame("district", search="Balrampur Ramanujganj")
     assert list(balrampur_cg["state"]) == ["Chhattisgarh"]
     assert list(balrampur_cg["district"]) == ["BALRAMPUR"]
 
-    vijayapura_df = wrislib.locations("groundwater", "district", search="Vijayapura")
+    vijayapura_df = registry.locations_frame("district", search="Vijayapura")
     assert list(vijayapura_df["state"]) == ["Karnataka"]
     assert list(vijayapura_df["district"]) == ["vijayapur"]

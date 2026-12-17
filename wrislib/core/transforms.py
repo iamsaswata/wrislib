@@ -11,6 +11,7 @@ from typing import Any
 import pandas as pd
 
 from .dates import parse_timestamps
+from .spatial import filter_spatial
 
 SEASON_BY_MONTH: dict[int, str] = {
     1: "winter",
@@ -55,6 +56,21 @@ SEASONAL_METADATA_COLUMNS: tuple[str, ...] = (
 _SUPPORTED_EXPORT_FORMATS: frozenset[str] = frozenset(
     {"csv", "parquet", "json", "geojson"}
 )
+_SUPPORTED_OUT_EXTENSIONS: frozenset[str] = frozenset(
+    {".parquet", ".csv", ".json", ".geojson"}
+)
+
+
+def _validate_out_path(out: str | Path | None) -> Path | None:
+    if out is None:
+        return None
+    out_path = Path(out)
+    ext = out_path.suffix.lower()
+    if ext not in _SUPPORTED_OUT_EXTENSIONS:
+        raise ValueError(
+            f"Unsupported output extension {ext!r}. Supported: {sorted(_SUPPORTED_OUT_EXTENSIONS)}."
+        )
+    return out_path
 
 _TIME_COL_CANDIDATES: tuple[str, ...] = ("datetime", "date")
 _ID_COL_CANDIDATES: tuple[str, ...] = (
@@ -62,6 +78,28 @@ _ID_COL_CANDIDATES: tuple[str, ...] = (
     "ffs_station_code",
     "reservoir_id",
     "reservoir_name",
+)
+_STATION_METADATA_COLUMNS: tuple[str, ...] = (
+    "station_code",
+    "station_name",
+    "ffs_station_code",
+    "reservoir_id",
+    "reservoir_name",
+    "agency",
+    "state",
+    "district",
+    "basin",
+    "sub_basin",
+    "river",
+    "latitude",
+    "longitude",
+    "frl_m",
+    "mwl_m",
+    "live_cap_bcm",
+    "well_type",
+    "well_depth_m",
+    "aquifer_type",
+    "mode",
 )
 
 
@@ -573,3 +611,113 @@ def export(
         _write_geojson(work, out_path, lat_col=lat_col, lon_col=lon_col)
 
     return out_path
+
+
+def stations_from_dataframe(
+    df: pd.DataFrame,
+    *,
+    near: tuple[float, float, float] | None = None,
+    bbox: tuple[float, float, float, float] | None = None,
+    geometry: Any = None,
+) -> pd.DataFrame:
+    id_col: str | None = None
+    for candidate in _ID_COL_CANDIDATES:
+        if candidate in df.columns:
+            if (
+                not df.empty
+                and candidate == "reservoir_id"
+                and df[candidate].isna().all()
+                and "reservoir_name" in df.columns
+            ):
+                continue
+            id_col = candidate
+            break
+    if id_col is None:
+        expected = ", ".join(repr(col) for col in _ID_COL_CANDIDATES)
+        raise KeyError(
+            f"Missing required station identifier column; expected one of: {expected}"
+        )
+
+    has_qc_flag = "qc_flag" in df.columns
+    cols = [col for col in _STATION_METADATA_COLUMNS if col in df.columns]
+    if df.empty:
+        empty = df[cols].copy()
+        empty["n_obs"] = pd.Series(dtype="int64")
+        empty["first_date"] = pd.Series(dtype="datetime64[ns]")
+        empty["last_date"] = pd.Series(dtype="datetime64[ns]")
+        if has_qc_flag:
+            empty["n_flagged"] = pd.Series(dtype="int64")
+        if near is not None or bbox is not None or geometry is not None:
+            return filter_spatial(empty, near=near, bbox=bbox, geometry=geometry)
+        return empty
+
+    work = df[cols].copy()
+    if "latitude" in work.columns and "longitude" in work.columns:
+        has_coords = (
+            pd.to_numeric(work["latitude"], errors="coerce").notna()
+            & pd.to_numeric(work["longitude"], errors="coerce").notna()
+        )
+        work = work.assign(_missing_coords=~has_coords)
+        work = work.sort_values(
+            [id_col, "_missing_coords"],
+            kind="mergesort",
+            na_position="last",
+        )
+        work = work.drop(columns=["_missing_coords"])
+
+    subset = [id_col]
+    if id_col == "reservoir_id" and "reservoir_name" in cols and work[id_col].isna().any():
+        subset.append("reservoir_name")
+    if "agency" in cols:
+        subset.append("agency")
+    unique_df = work.drop_duplicates(subset=subset, keep="first")
+
+    stats_input = df[subset].copy()
+    if "datetime" in df.columns:
+        stats_input["_ts"] = parse_timestamps(df["datetime"])
+    elif "date" in df.columns:
+        stats_input["_ts"] = parse_timestamps(df["date"])
+    else:
+        stats_input["_ts"] = pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns]")
+
+    if has_qc_flag:
+        qc = df["qc_flag"]
+        flagged = qc.notna() & (qc.astype(str).str.strip() != "")
+        stats_input["_flagged"] = flagged.astype("int64")
+        stats = (
+            stats_input.groupby(subset, dropna=False, sort=False)
+            .agg(
+                n_obs=("_flagged", "size"),
+                first_date=("_ts", "min"),
+                last_date=("_ts", "max"),
+                n_flagged=("_flagged", "sum"),
+            )
+            .reset_index()
+        )
+    else:
+        stats_input["_one"] = 1
+        stats = (
+            stats_input.groupby(subset, dropna=False, sort=False)
+            .agg(
+                n_obs=("_one", "size"),
+                first_date=("_ts", "min"),
+                last_date=("_ts", "max"),
+            )
+            .reset_index()
+        )
+
+    unique_df = unique_df.merge(stats, on=subset, how="left", sort=False)
+    unique_df["n_obs"] = unique_df["n_obs"].astype("int64")
+    unique_df["first_date"] = parse_timestamps(unique_df["first_date"])
+    unique_df["last_date"] = parse_timestamps(unique_df["last_date"])
+    if has_qc_flag:
+        unique_df["n_flagged"] = unique_df["n_flagged"].astype("int64")
+
+    unique_df = unique_df.sort_values(
+        id_col,
+        kind="mergesort",
+        na_position="last",
+    ).reset_index(drop=True)
+    if near is not None or bbox is not None or geometry is not None:
+        return filter_spatial(unique_df, near=near, bbox=bbox, geometry=geometry)
+    return unique_df

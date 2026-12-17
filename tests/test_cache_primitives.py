@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -17,9 +17,6 @@ from wrislib.core import cache as cache_module
 from wrislib.core.cache import (
     IST,
     ChunkCache,
-    _GW_METHOD_KEY,
-    _GW_PROVISIONAL_RECHECKS,
-    _GW_PROVISIONAL_SINCE,
     _WRITTEN_AT_KEY,
     check_observation_loss,
     ist_now,
@@ -28,8 +25,8 @@ from wrislib.core.cache import (
     utc_now,
     validate_cache_flags,
 )
-from wrislib.core.catalog import StationCatalog
 from wrislib.exceptions import DataNotAvailableError
+from wrislib.groundwater.catalog import GroundwaterCatalog
 from wrislib.reservoir.bulletins import BulletinStore
 
 
@@ -95,27 +92,16 @@ def test_written_at_three_tier_priority_and_footer_preservation(
     _set_clock(monkeypatch, lambda: t1)
 
     cache = ChunkCache(tmp_path)
-    parts = ("admin", "Maharashtra", "Nagpur", "CGWB")
+    parts = ("station", "S1")
     df = pd.DataFrame({
         "station_code": ["S1"],
         "datetime": [pd.Timestamp("2024-01-01")],
-        "agency": ["CGWB"],
+        "depth_m": [4.5],
         "datatype_code": ["GGZ"],
     })
-    path = cache.write(
-        "groundwater",
-        parts,
-        2024,
-        df,
-        groundwater_date_split=True,
-        groundwater_provisional=True,
-        provisional_rechecks=1,
-    )
+    path = cache.write("groundwater", parts, 2024, df)
     meta = pq.read_metadata(path).metadata or {}
     assert meta[_WRITTEN_AT_KEY] == t1.isoformat().encode("utf-8")
-    assert _GW_METHOD_KEY in meta
-    assert _GW_PROVISIONAL_SINCE in meta
-    assert _GW_PROVISIONAL_RECHECKS in meta
 
     manifest_path = tmp_path / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -226,35 +212,8 @@ def test_reconciled_period_and_pruning_behavior(
     assert cache.read_reconciled_period("reservoir", parts, 2020, "date") is None
 
 
-def test_provisional_annual_write_does_not_prune_monthly_and_empty_overwrite_blocked(
-    tmp_path: Path,
-) -> None:
+def test_empty_overwrite_blocked_for_nonempty_chunks(tmp_path: Path) -> None:
     cache = ChunkCache(tmp_path)
-    gw_parts = ("admin", "Maharashtra", "Nagpur", "CGWB")
-    gw_df = pd.DataFrame({
-        "station_code": ["A"],
-        "datetime": [pd.Timestamp("2024-01-05")],
-        "agency": ["CGWB"],
-        "datatype_code": ["GGZ"],
-    })
-    cache.write("groundwater", gw_parts, "2024-01", gw_df, groundwater_date_split=True)
-    cache.write(
-        "groundwater",
-        gw_parts,
-        2024,
-        gw_df.iloc[:0],
-        groundwater_date_split=True,
-        groundwater_provisional=True,
-    )
-    assert cache.chunk_path("groundwater", gw_parts, "2024-01").is_file()
-    reconciled = cache.read_reconciled_period("groundwater", gw_parts, 2024, "datetime")
-    assert reconciled is not None
-    assert len(reconciled) == 1
-
-    with pytest.raises(DataNotAvailableError, match="original cache is unchanged"):
-        cache.write("groundwater", gw_parts, 2024, gw_df.iloc[:0], groundwater_date_split=True)
-    assert cache.chunk_path("groundwater", gw_parts, "2024-01").is_file()
-
     res_parts = ("cwc", "almatti")
     res_df = pd.DataFrame({"date": [pd.Timestamp("2024-05-01")], "storage_bcm": [2.5]})
     cache.write("reservoir", res_parts, "2024-05", res_df)
@@ -293,7 +252,7 @@ def test_check_observation_loss_normalizes_dates_and_preserves_whitespace() -> N
     )
 
 
-def test_validate_cache_flags_across_all_five_public_apis() -> None:
+def test_validate_cache_flags_across_public_apis() -> None:
     validate_cache_flags(cache=True, offline=False, refresh=False)
     validate_cache_flags(cache=True, offline=True, refresh=False)
     validate_cache_flags(cache=True, offline=False, refresh=True)
@@ -308,9 +267,7 @@ def test_validate_cache_flags_across_all_five_public_apis() -> None:
         with pytest.raises(ValueError):
             validate_cache_flags(**combo)
         with pytest.raises(ValueError):
-            wrislib.groundwater(district="Nagpur", start=2024, end=2024, **combo)
-        with pytest.raises(ValueError):
-            wrislib.fetch("groundwater", district="Nagpur", start=2024, end=2024, **combo)
+            wrislib.groundwater("S1", start=2024, end=2024, **combo)
         with pytest.raises(ValueError):
             wrislib.reservoir("Tehri", **combo)
         with pytest.raises(ValueError):
@@ -321,24 +278,30 @@ def test_validate_cache_flags_across_all_five_public_apis() -> None:
             wrislib.stations("reservoir", **combo)
 
 
-def test_station_catalog_and_bulletin_store_cache_false_no_disk_io(
+def test_groundwater_catalog_and_bulletin_store_cache_false_no_disk_io(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cat_v1 = pd.DataFrame([{
-        "dataset": "groundwater",
         "station_code": "S1",
         "station_name": "Well 1",
         "agency": "CGWB",
-        "state": "Maharashtra",
-        "district": "Nagpur",
+        "latitude": 21.15,
+        "longitude": 79.09,
+        "mode": "Manual",
+        "well_type": "Dug Well",
+        "well_depth_m": 25.0,
+        "aquifer_type": "Unconfined",
     }])
     cat_v2 = pd.DataFrame([{
-        "dataset": "groundwater",
         "station_code": "S2",
         "station_name": "Well 2",
         "agency": "CGWB",
-        "state": "Maharashtra",
-        "district": "Nagpur",
+        "latitude": 21.25,
+        "longitude": 79.19,
+        "mode": "Telemetric",
+        "well_type": "Piezometer",
+        "well_depth_m": 45.0,
+        "aquifer_type": "Confined",
     }])
     cat_payload = [_parquet_bytes(cat_v1)]
     cat_calls: list[str] = []
@@ -349,7 +312,7 @@ def test_station_catalog_and_bulletin_store_cache_false_no_disk_io(
 
     monkeypatch.setattr(requests, "get", fake_get_cat)
     cat_cache_dir = tmp_path / "cat_cache"
-    cat = StationCatalog(cache_dir=cat_cache_dir, catalog_url="https://example.test/cat.parquet")
+    cat = GroundwaterCatalog(cache_dir=cat_cache_dir, catalog_url="https://example.test/cat.parquet")
 
     df_mem = cat.load(cache=False)
     assert list(df_mem["station_code"]) == ["S1"]
@@ -411,10 +374,10 @@ def test_station_catalog_and_bulletin_store_cache_false_no_disk_io(
     assert list(pd.read_parquet(store.parquet_path)["storage_bcm"]) == [2.2]
 
 
-def test_station_catalog_and_bulletin_store_reject_invalid_cache_flags(
+def test_groundwater_catalog_and_bulletin_store_reject_invalid_cache_flags(
     tmp_path: Path,
 ) -> None:
-    catalog = StationCatalog(
+    catalog = GroundwaterCatalog(
         cache_dir=tmp_path / "cat",
         catalog_url="https://example.test/cat.parquet",
     )
@@ -440,55 +403,53 @@ def test_annual_covers_month_has_for_window_and_is_incomplete_subyear(
     _set_clock(monkeypatch, lambda: now)
 
     cache = ChunkCache(tmp_path)
-    parts = ("admin", "Maharashtra", "Nagpur", "CGWB")
+    parts = ("wris_cwc", "D00742")
     df = pd.DataFrame({
-        "station_code": ["S1"],
-        "datetime": [pd.Timestamp("2024-07-01")],
-        "agency": ["CGWB"],
-        "datatype_code": ["HGZ"],
+        "date": [pd.Timestamp("2024-07-01")],
+        "storage_bcm": [1.5],
     })
-    cache.write("groundwater", parts, 2024, df, groundwater_date_split=True)
+    cache.write("reservoir", parts, 2024, df)
 
     now = datetime(2024, 8, 1, 5, 0, tzinfo=timezone.utc)
-    assert not cache.annual_covers_month_freshly("groundwater", parts, 2024, 7)
+    assert not cache.annual_covers_month_freshly("reservoir", parts, 2024, 7)
     assert not cache.has_for_window(
-        "groundwater",
+        "reservoir",
         parts,
         2024,
         pd.Timestamp("2024-01-01"),
         pd.Timestamp("2024-07-31"),
     )
     assert cache.has_for_window(
-        "groundwater",
+        "reservoir",
         parts,
         2024,
         pd.Timestamp("2024-01-01"),
         pd.Timestamp("2024-08-15"),
     )
     assert cache.is_incomplete_period(
-        "groundwater",
+        "reservoir",
         parts,
         2024,
         window_end=pd.Timestamp("2024-07-31"),
     )
     assert not cache.is_incomplete_period(
-        "groundwater",
+        "reservoir",
         parts,
         2024,
         window_end=pd.Timestamp("2024-08-15"),
     )
 
     now = datetime(2024, 12, 10, 12, 0, tzinfo=timezone.utc)
-    cache.write("groundwater", parts, 2024, df, groundwater_date_split=True)
+    cache.write("reservoir", parts, 2024, df)
     now = datetime(2025, 1, 10, 12, 0, tzinfo=timezone.utc)
     assert not cache.is_incomplete_period(
-        "groundwater",
+        "reservoir",
         parts,
         2024,
         window_end=pd.Timestamp("2024-07-31"),
     )
     assert cache.is_incomplete_period(
-        "groundwater",
+        "reservoir",
         parts,
         2024,
         window_end=pd.Timestamp("2024-12-31"),

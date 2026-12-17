@@ -4,23 +4,22 @@ import warnings
 from collections.abc import Iterable
 from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
-from .adapters.engine import (
-    discover_stations,
-    fetch,
-    stations_from_dataframe,
-)
 from .config import configure
 from .core.agencies import get_agency_registry
-from .core.basins import get_basin_registry
 from .core.cache import validate_cache_flags
 from .core.client import WrisClient
 from .core.datasets import get_dataset
-from .core.locations import get_registry
 from .core.spatial import filter_spatial
+from .core.transforms import stations_from_dataframe
 from .exceptions import DataNotAvailableError
+from .groundwater.engine import (
+    discover_groundwater_stations,
+    fetch_groundwater,
+)
 from .reservoir.engine import fetch_reservoir
 from .reservoir.operations import (
     FfsClient,
@@ -84,20 +83,10 @@ def locations(
             search=search,
         )
     if spec.name == "groundwater":
-        resolved_level = _resolve_location_level(
-            level,
-            state=state,
-            basin=basin,
-            basin_child="sub_basin",
+        raise DataNotAvailableError(
+            "Groundwater uses station coordinates and spatial filters; "
+            "versioned boundary plugins are coming in Stage 2."
         )
-        normalized_level = resolved_level.strip().lower() if isinstance(resolved_level, str) else ""
-        if normalized_level in {"basin", "sub_basin"}:
-            return get_basin_registry().locations_frame(
-                level=resolved_level,
-                basin=basin,
-                search=search,
-            )
-        return get_registry().locations_frame(level=resolved_level, state=state, search=search)
     if spec.name == "reservoir":
         resolved_level = _resolve_location_level(
             level,
@@ -152,6 +141,7 @@ def reservoirs(
 def stations(
     dataset: str = "groundwater",
     *,
+    station: str | Iterable[str] | pd.DataFrame | None = None,
     state: str | Iterable[str] | None = None,
     district: str | Iterable[str] | None = None,
     basin: str | Iterable[str] | None = None,
@@ -163,13 +153,13 @@ def stations(
     end: str | int | date | datetime | pd.Timestamp | None = None,
     near: tuple[float, float, float] | None = None,
     bbox: tuple[float, float, float, float] | None = None,
+    geometry: Any = None,
     cache: bool = True,
     cache_dir: str | Path | None = None,
     catalog_url: str | Path | None = None,
     offline: bool = False,
     refresh: bool = False,
     proxy: str | None = None,
-    client: WrisClient | None = None,
 ) -> pd.DataFrame:
     validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
     spec = get_dataset(dataset)
@@ -206,26 +196,35 @@ def stations(
             bbox=bbox,
             operations=True,
         )
-    return discover_stations(
-        dataset=dataset,
-        state=state,
-        district=district,
-        basin=basin,
-        sub_basin=sub_basin,
-        search=search,
-        agency=agency,
-        mode=mode,
-        start=start,
-        end=end,
-        near=near,
-        bbox=bbox,
-        cache=cache,
-        cache_dir=cache_dir,
-        catalog_url=catalog_url,
-        offline=offline,
-        refresh=refresh,
-        proxy=proxy,
-        client=client,
+    if spec.name == "groundwater":
+        if any(param is not None for param in (state, district, basin, sub_basin)):
+            raise ValueError(
+                "Groundwater station search uses spatial filters (near, bbox, geometry) "
+                "or station codes; administrative boundaries will be provided as versioned "
+                "boundary plugins."
+            )
+        if start is not None or end is not None:
+            raise ValueError(
+                "Groundwater station searches do not accept start or end; "
+                "use wris.groundwater() with dates to fetch observations."
+            )
+        return discover_groundwater_stations(
+            station=station,
+            agency=agency,
+            mode=mode,
+            search=search,
+            near=near,
+            bbox=bbox,
+            geometry=geometry,
+            cache=cache,
+            cache_dir=cache_dir,
+            catalog_url=catalog_url,
+            offline=offline,
+            refresh=refresh,
+            proxy=proxy,
+        )
+    raise DataNotAvailableError(
+        f"Station discovery is not yet available for dataset {spec.name!r}."
     )
 
 
@@ -329,20 +328,17 @@ def reservoir_operations(
 
 
 def groundwater(
-    *,
-    state: str | Iterable[str] | None = None,
-    district: str | Iterable[str] | None = None,
-    basin: str | Iterable[str] | None = None,
-    sub_basin: str | Iterable[str] | None = None,
-    station: str | Iterable[str] | None = None,
+    station: str | Iterable[str] | pd.DataFrame | None = None,
     near: tuple[float, float, float] | None = None,
     bbox: tuple[float, float, float, float] | None = None,
+    geometry: Any = None,
+    *,
     start: str | int | date | datetime | pd.Timestamp,
     end: str | int | date | datetime | pd.Timestamp | None = None,
-    agency: str | Iterable[str] | None = "CGWB",
+    agency: str | Iterable[str] | None = None,
     mode: str = "all",
-    normalize_sign: bool = True,
     include_elevation: bool = False,
+    max_workers: int | None = None,
     cache: bool = True,
     cache_dir: str | Path | None = None,
     catalog_url: str | Path | None = None,
@@ -354,21 +350,17 @@ def groundwater(
     client: WrisClient | None = None,
 ) -> pd.DataFrame:
     validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
-    return fetch(
-        "groundwater",
-        state=state,
-        district=district,
-        basin=basin,
-        sub_basin=sub_basin,
+    return fetch_groundwater(
         station=station,
         near=near,
         bbox=bbox,
+        geometry=geometry,
         start=start,
         end=end,
         agency=agency,
         mode=mode,
-        normalize_sign=normalize_sign,
         include_elevation=include_elevation,
+        max_workers=max_workers,
         cache=cache,
         cache_dir=cache_dir,
         catalog_url=catalog_url,
@@ -384,7 +376,6 @@ def groundwater(
 __all__ = [
     "agencies",
     "configure",
-    "fetch",
     "filter_spatial",
     "groundwater",
     "locations",

@@ -7,8 +7,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from ..adapters.base import clip_date_range
-from ..core.dates import parse_timestamps
+from ..core.dates import clip_date_range, parse_timestamps
 from .registry import (
     ReservoirRecord,
     ReservoirRegistry,

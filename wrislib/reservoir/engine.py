@@ -11,13 +11,6 @@ from typing import Any
 
 import pandas as pd
 
-from ..adapters.base import clip_date_range
-from ..adapters.engine import (
-    _ClientScope,
-    _date_chunks,
-    _resolve_date_bounds,
-    _validate_out_path,
-)
 from ..config import get_config, resolve_proxy
 from ..core.basins import get_basin_registry
 from ..core.cache import (
@@ -26,13 +19,19 @@ from ..core.cache import (
     validate_cache_flags,
     warn_offline_incomplete_periods,
 )
-from ..core.client import RETRY_DELAYS, WrisClient
-from ..core.dates import is_date_only_input, parse_timestamps
+from ..core.client import RETRY_DELAYS, ClientScope as _ClientScope, WrisClient
+from ..core.dates import (
+    _date_chunks,
+    _resolve_date_bounds,
+    clip_date_range,
+    is_date_only_input,
+    parse_timestamps,
+)
 from ..core.inputs import normalize_str_or_iterable
 from ..core.locations import get_registry
 from ..core.progress import ProgressBar
 from ..core.spatial import filter_spatial, validate_bbox, validate_near
-from ..core.transforms import export
+from ..core.transforms import _validate_out_path, export
 from ..exceptions import AmbiguousLocationError, DataNotAvailableError, LocationNotFoundError
 from .adapter import RESERVOIR_COLUMNS, ReservoirAdapter, _DEDUP_KEYS as _RESERVOIR_DEDUP_KEYS
 from .bulletins import BulletinStore

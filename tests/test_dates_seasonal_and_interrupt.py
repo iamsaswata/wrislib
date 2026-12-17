@@ -11,35 +11,48 @@ import pyarrow.parquet as pq
 import pytest
 
 import wrislib
-from wrislib.adapters.base import clip_date_range
-from wrislib.adapters.engine import _StreamingParquetSink, _resolve_date_bounds
 from wrislib.core.cache import _atomic_write_parquet
-from wrislib.core.dates import IST, parse_timestamps
+from wrislib.core.dates import IST, _resolve_date_bounds, clip_date_range, parse_timestamps
 from wrislib.core.store import atomic_write_bytes, atomic_write_text
 from wrislib.reservoir.operations import FfsClient, get_ffs_registry
 
 
-def _gw_row(ts: str, value: float, code: str = "HGZ") -> dict[str, Any]:
+def _gw_station_row(ts: str, value: float, code: str = "HGZ") -> dict[str, Any]:
     return {
-        "stationCode": "ST_A",
-        "stationName": "Demo",
         "dataTime": ts,
-        "agencyName": "CGWB",
         "datatypeCode": code,
-        "dataAcquisitionMode": "Manual" if code == "HGZ" else "Telemetric",
+        "datatypeDescription": "MANUAL-Water Level" if code == "HGZ" else "GPRS-Water Level",
         "dataValue": value,
-        "latitude": 21.14,
-        "longitude": 79.08,
+        "unitCode": "m",
     }
 
 
-def _mock_post(rows: list[dict[str, Any]]):
-    def _handler(_path: str, params: dict[str, Any], *_args: Any, **_kwargs: Any) -> list[dict[str, Any]]:
-        first = params["startdate"]
-        last = params["enddate"]
+def _mock_post_master(rows: list[dict[str, Any]]):
+    def _handler(_path: str, body: dict[str, Any], *_args: Any, **_kwargs: Any) -> list[dict[str, Any]]:
+        first = body["starttime"]
+        last = body["endtime"]
         return [row for row in rows if first <= row["dataTime"][:10] <= last]
 
     return _handler
+
+
+def _write_catalog(path: Path) -> Path:
+    pd.DataFrame(
+        [
+            {
+                "station_code": "ST_A",
+                "station_name": "Demo",
+                "agency": "CGWB",
+                "latitude": 21.14,
+                "longitude": 79.08,
+                "mode": "Manual",
+                "well_type": "Dug Well",
+                "well_depth_m": 20.0,
+                "aquifer_type": "Unconfined",
+            }
+        ]
+    ).to_parquet(path, index=False)
+    return path
 
 
 def test_parse_timestamps_iso_mixed_tz_and_no_ambiguous_guessing() -> None:
@@ -83,24 +96,24 @@ def test_parse_timestamps_iso_mixed_tz_and_no_ambiguous_guessing() -> None:
 
 
 def test_groundwater_mixed_millisecond_precision_direct_cached_offline(tmp_path: Path) -> None:
+    cat_path = _write_catalog(tmp_path / "cat.parquet")
     rows = [
-        _gw_row("2024-02-28T23:59:59", 1.0),
-        _gw_row("2024-02-29T09:00:00.500", 2.0),
-        _gw_row("2024-02-29T23:59:59.999", 3.0),
+        _gw_station_row("2024-02-28T23:59:59", 1.0),
+        _gw_station_row("2024-02-29T09:00:00.500", 2.0),
+        _gw_station_row("2024-02-29T23:59:59.999", 3.0),
     ]
     with (
         wrislib.WrisClient(sleep_fn=lambda _: None) as client,
-        patch.object(client, "post_dataset", side_effect=_mock_post(rows)),
+        patch.object(client, "post_master", side_effect=_mock_post_master(rows)),
     ):
         for opts in ({"cache": False}, {}, {"offline": True}):
             df = wrislib.groundwater(
-                district="Nagpur",
-                state="Maharashtra",
-                agency="CGWB",
+                "ST_A",
                 start="2024-02-29",
                 end="2024-02-29",
                 client=client,
-                cache_dir=tmp_path,
+                cache_dir=tmp_path / "cache",
+                catalog_url=cat_path,
                 progress=False,
                 **opts,
             )
@@ -109,37 +122,36 @@ def test_groundwater_mixed_millisecond_precision_direct_cached_offline(tmp_path:
 
 
 def test_groundwater_equivalent_utc_and_ist_query_bounds(tmp_path: Path) -> None:
+    cat_path = _write_catalog(tmp_path / "cat.parquet")
     day = "2024-02-29"
     rows = [
-        _gw_row(f"{day}T00:00:00", 2.0),
-        _gw_row(f"{day}T06:00:00", 3.0),
-        _gw_row(f"{day}T12:00:00", 4.0),
-        _gw_row(f"{day}T23:59:59", 5.0),
+        _gw_station_row(f"{day}T00:00:00", 2.0),
+        _gw_station_row(f"{day}T06:00:00", 3.0),
+        _gw_station_row(f"{day}T12:00:00", 4.0),
+        _gw_station_row(f"{day}T23:59:59", 5.0),
     ]
     with (
         wrislib.WrisClient(sleep_fn=lambda _: None) as client,
-        patch.object(client, "post_dataset", side_effect=_mock_post(rows)),
+        patch.object(client, "post_master", side_effect=_mock_post_master(rows)),
     ):
         for opts in ({"cache": False}, {}, {"offline": True}):
             utc_df = wrislib.groundwater(
-                district="Nagpur",
-                state="Maharashtra",
-                agency="CGWB",
+                "ST_A",
                 start=f"{day}T00:30:00Z",
                 end=f"{day}T06:30:00Z",
                 client=client,
                 cache_dir=tmp_path / "utc",
+                catalog_url=cat_path,
                 progress=False,
                 **opts,
             )
             ist_df = wrislib.groundwater(
-                district="Nagpur",
-                state="Maharashtra",
-                agency="CGWB",
+                "ST_A",
                 start=f"{day}T06:00:00+05:30",
                 end=f"{day}T12:00:00+05:30",
                 client=client,
                 cache_dir=tmp_path / "ist",
+                catalog_url=cat_path,
                 progress=False,
                 **opts,
             )
@@ -150,12 +162,13 @@ def test_groundwater_equivalent_utc_and_ist_query_bounds(tmp_path: Path) -> None
 def test_same_day_time_start_with_date_only_end_and_explicit_midnight_reversal(
     tmp_path: Path,
 ) -> None:
+    cat_path = _write_catalog(tmp_path / "cat.parquet")
     day = "2024-02-29"
     rows = [
-        _gw_row(f"{day}T00:00:00", 2.0),
-        _gw_row(f"{day}T06:00:00", 3.0),
-        _gw_row(f"{day}T12:00:00", 4.0),
-        _gw_row(f"{day}T23:59:59", 5.0),
+        _gw_station_row(f"{day}T00:00:00", 2.0),
+        _gw_station_row(f"{day}T06:00:00", 3.0),
+        _gw_station_row(f"{day}T12:00:00", 4.0),
+        _gw_station_row(f"{day}T23:59:59", 5.0),
     ]
     assert _resolve_date_bounds(f"{day} 06:00", day) == (
         pd.Timestamp(f"{day} 06:00:00"),
@@ -166,17 +179,16 @@ def test_same_day_time_start_with_date_only_end_and_explicit_midnight_reversal(
 
     with (
         wrislib.WrisClient(sleep_fn=lambda _: None) as client,
-        patch.object(client, "post_dataset", side_effect=_mock_post(rows)),
+        patch.object(client, "post_master", side_effect=_mock_post_master(rows)),
     ):
         for opts in ({"cache": False}, {}, {"offline": True}):
             df = wrislib.groundwater(
-                district="Nagpur",
-                state="Maharashtra",
-                agency="CGWB",
+                "ST_A",
                 start=f"{day} 06:00",
                 end=day,
                 client=client,
-                cache_dir=tmp_path,
+                cache_dir=tmp_path / "cache",
+                catalog_url=cat_path,
                 progress=False,
                 **opts,
             )
@@ -184,13 +196,12 @@ def test_same_day_time_start_with_date_only_end_and_explicit_midnight_reversal(
 
         with pytest.raises(ValueError, match="on or before"):
             wrislib.groundwater(
-                district="Nagpur",
-                state="Maharashtra",
-                agency="CGWB",
+                "ST_A",
                 start=f"{day} 06:00",
                 end=f"{day} 00:00:00",
                 client=client,
-                cache_dir=tmp_path,
+                cache_dir=tmp_path / "cache",
+                catalog_url=cat_path,
                 progress=False,
                 cache=False,
             )
@@ -248,38 +259,6 @@ def test_seasonal_summary_categorical_station_code_observed_only() -> None:
 def test_keyboard_interrupt_cleans_up_active_tmp_files_only(tmp_path: Path) -> None:
     sibling_tmp = tmp_path / "other.parquet.deadbeef.tmp"
     sibling_tmp.write_bytes(b"keep-me")
-
-    target_pq = tmp_path / "export.parquet"
-    pd.DataFrame({"old": [1]}).to_parquet(target_pq)
-    old_pq_bytes = target_pq.read_bytes()
-
-    rows = [_gw_row("2024-02-29T06:00:00", 3.0)]
-    real_write = _StreamingParquetSink.write
-
-    def _interrupt_sink(self: _StreamingParquetSink, frame: pd.DataFrame) -> None:
-        real_write(self, frame)
-        raise KeyboardInterrupt()
-
-    with (
-        wrislib.WrisClient(sleep_fn=lambda _: None) as client,
-        patch.object(client, "post_dataset", side_effect=_mock_post(rows)),
-        patch.object(_StreamingParquetSink, "write", _interrupt_sink),
-    ):
-        with pytest.raises(KeyboardInterrupt):
-            wrislib.groundwater(
-                district="Nagpur",
-                state="Maharashtra",
-                agency="CGWB",
-                start="2024-02-29",
-                end="2024-02-29",
-                client=client,
-                cache=False,
-                progress=False,
-                out=target_pq,
-            )
-
-    assert target_pq.read_bytes() == old_pq_bytes
-    assert [p.name for p in tmp_path.glob("*.tmp")] == ["other.parquet.deadbeef.tmp"]
 
     cache_pq = tmp_path / "chunk.parquet"
     pd.DataFrame({"old": [2]}).to_parquet(cache_pq)
@@ -368,12 +347,13 @@ def test_clip_date_range_explicit_midnight_vs_date_only() -> None:
 
 
 def test_explicit_midnight_end_vs_date_only_end_groundwater(tmp_path: Path) -> None:
+    cat_path = _write_catalog(tmp_path / "cat.parquet")
     rows = [
-        _gw_row("2024-02-28T23:00:00", 1.0, code="GGZ"),
-        _gw_row("2024-02-29T00:00:00", 2.0, code="GGZ"),
-        _gw_row("2024-02-29T06:00:00", 3.0, code="GGZ"),
-        _gw_row("2024-02-29T18:00:00", 4.0, code="GGZ"),
-        _gw_row("2024-03-01T00:00:00", 5.0, code="GGZ"),
+        _gw_station_row("2024-02-28T23:00:00", -1.0, code="GGZ"),
+        _gw_station_row("2024-02-29T00:00:00", -2.0, code="GGZ"),
+        _gw_station_row("2024-02-29T06:00:00", -3.0, code="GGZ"),
+        _gw_station_row("2024-02-29T18:00:00", -4.0, code="GGZ"),
+        _gw_station_row("2024-03-01T00:00:00", -5.0, code="GGZ"),
     ]
     cases: list[tuple[Any, list[float], pd.Timestamp]] = [
         ("2024-02-29", [1.0, 2.0, 3.0, 4.0], pd.Timestamp("2024-02-29 18:00:00")),
@@ -387,18 +367,17 @@ def test_explicit_midnight_end_vs_date_only_end_groundwater(tmp_path: Path) -> N
     ]
     with (
         wrislib.WrisClient(sleep_fn=lambda _: None) as client,
-        patch.object(client, "post_dataset", side_effect=_mock_post(rows)),
+        patch.object(client, "post_master", side_effect=_mock_post_master(rows)),
     ):
         for end_val, expected_depths, expected_max in cases:
             for opts in ({"cache": False}, {}, {"offline": True}):
                 df = wrislib.groundwater(
-                    district="Nagpur",
-                    state="Maharashtra",
-                    agency="CGWB",
+                    "ST_A",
                     start="2024-02-28T23:00",
                     end=end_val,
                     client=client,
-                    cache_dir=tmp_path,
+                    cache_dir=tmp_path / "cache",
+                    catalog_url=cat_path,
                     progress=False,
                     **opts,
                 )

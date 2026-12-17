@@ -9,13 +9,6 @@ import pandas as pd
 import pytest
 
 import wrislib
-from wrislib.core.spatial import (
-    STATE_BBOXES,
-    is_coord_in_state_bbox,
-    load_coord_overrides,
-    repair_coordinate_pair,
-    resolve_state_bbox_key,
-)
 
 
 def _sample_timeseries_df() -> pd.DataFrame:
@@ -616,113 +609,62 @@ def test_export_preserves_meaningful_index_and_handles_geodataframe_and_river(
     assert seasonal.loc[0, "river"] == "Krishna"
 
 
-def test_state_bboxes_aliases_and_coord_overrides(tmp_path: Path) -> None:
-    assert len(STATE_BBOXES) >= 35
-    for bbox in STATE_BBOXES.values():
-        min_lon, min_lat, max_lon, max_lat = bbox
-        assert min_lon < max_lon
-        assert min_lat < max_lat
+def test_filter_spatial_geometry_and_include_distance_false(tmp_path: Path) -> None:
+    import geopandas as gpd
+    from shapely.geometry import MultiPolygon, Polygon
 
-    assert resolve_state_bbox_key("andaman and nicobar") == "Andaman & Nicobar"
-    assert resolve_state_bbox_key("orissa") == "Odisha"
-    assert resolve_state_bbox_key("nct of delhi") == "Delhi"
-    assert resolve_state_bbox_key("Unknown State") is None
-
-    assert is_coord_in_state_bbox(21.1458, 79.0882, "Maharashtra")
-    assert not is_coord_in_state_bbox(37.91, 77.05, "Telangana")
-    assert is_coord_in_state_bbox(21.1458, 79.0882, None)
-    assert not is_coord_in_state_bbox(45.0, 79.0, None)
-
-    bundled = load_coord_overrides()
-    assert len(bundled) > 0
-    assert "194300074290001" in bundled
-    assert all(
-        entry["action"] in {"keep_coords", "override_coords"}
-        for entry in bundled.values()
+    df = pd.DataFrame(
+        [
+            {"station_code": "INSIDE", "latitude": 21.15, "longitude": 79.09},
+            {"station_code": "EDGE", "latitude": 21.0, "longitude": 79.0},
+            {"station_code": "OUTSIDE", "latitude": 18.52, "longitude": 73.85},
+            {"station_code": "SECOND_POLY", "latitude": 19.07, "longitude": 72.88},
+            {"station_code": "NO_COORDS", "latitude": np.nan, "longitude": np.nan},
+        ]
     )
 
-    custom_path = tmp_path / "custom_overrides.json"
-    custom_path.write_text(
-        json.dumps(
-            {
-                "version": 1,
-                "overrides": [
-                    {
-                        "station_code": "FIX_01",
-                        "action": "override_coords",
-                        "latitude": 18.52,
-                        "longitude": 73.85,
-                        "reason": "Verified field GPS",
-                    }
-                ],
-            }
-        ),
-        encoding="utf-8",
+    poly = Polygon([(78.5, 20.5), (79.5, 20.5), (79.5, 21.5), (78.5, 21.5), (78.5, 20.5)])
+    res_poly = wrislib.filter_spatial(df, geometry=poly)
+    assert list(res_poly["station_code"]) == ["INSIDE", "EDGE"]
+
+    poly2 = Polygon([(72.5, 18.8), (73.2, 18.8), (73.2, 19.3), (72.5, 19.3), (72.5, 18.8)])
+    multi = MultiPolygon([poly, poly2])
+    res_multi = wrislib.filter_spatial(df, geometry=multi)
+    assert list(res_multi["station_code"]) == ["INSIDE", "EDGE", "SECOND_POLY"]
+
+    gs_projected = gpd.GeoSeries([poly], crs="EPSG:4326").to_crs("EPSG:32644")
+    res_gs = wrislib.filter_spatial(df, geometry=gs_projected)
+    assert list(res_gs["station_code"]) == ["INSIDE", "EDGE"]
+
+    gdf_projected = gpd.GeoDataFrame({"name": ["nagpur"]}, geometry=[poly], crs="EPSG:4326").to_crs(
+        "EPSG:3857"
     )
-    custom = load_coord_overrides(custom_path)
-    assert custom["FIX_01"]["latitude"] == pytest.approx(18.52)
-    assert custom["FIX_01"]["longitude"] == pytest.approx(73.85)
+    res_gdf = wrislib.filter_spatial(df, geometry=gdf_projected)
+    assert list(res_gdf["station_code"]) == ["INSIDE", "EDGE"]
 
-
-def test_repair_coordinate_pair_rules_and_overrides() -> None:
-    lat, lon, action = repair_coordinate_pair(21.1458, 79.0882, "Maharashtra")
-    assert (lat, lon, action) == (21.1458, 79.0882, None)
-
-    lat, lon, action = repair_coordinate_pair(79.0882, 21.1458, "Maharashtra")
-    assert action == "swapped"
-    assert lat == pytest.approx(21.1458)
-    assert lon == pytest.approx(79.0882)
-
-    lat, lon, action = repair_coordinate_pair(28.6576, 77120175.0, "Delhi")
-    assert action == "decimal_restored"
-    assert lat == pytest.approx(28.6576)
-    assert lon == pytest.approx(77.120175)
-
-    lat, lon, action = repair_coordinate_pair(28.816, 7.0572, "Delhi")
-    assert action == "leading_digit_restored"
-    assert lat == pytest.approx(28.816)
-    assert lon == pytest.approx(77.0572)
-
-    lat, lon, action = repair_coordinate_pair(28.6, 9.5, "Delhi")
-    assert action is None
-    assert lat == pytest.approx(28.6)
-    assert lon == pytest.approx(9.5)
-
-    lat, lon, action = repair_coordinate_pair(37.91, 77.05, "Telangana")
-    assert action is None
-    assert lat == pytest.approx(37.91)
-    assert lon == pytest.approx(77.05)
-
-    lat, lon, action = repair_coordinate_pair(0.0, 0.0, "Maharashtra")
-    assert (lat, lon, action) == (0.0, 0.0, None)
-
-    lat, lon, action = repair_coordinate_pair(
-        19.7167,
-        74.4833,
-        "Andhra Pradesh",
-        station_code="194300074290001",
+    geojson_path = tmp_path / "aoi.geojson"
+    gpd.GeoDataFrame({"name": ["nagpur"]}, geometry=[poly], crs="EPSG:4326").to_file(
+        geojson_path, driver="GeoJSON"
     )
-    assert action == "keep_coords"
-    assert lat == pytest.approx(19.7167)
-    assert lon == pytest.approx(74.4833)
+    res_file = wrislib.filter_spatial(df, geometry=geojson_path)
+    assert list(res_file["station_code"]) == ["INSIDE", "EDGE"]
 
-    lat, lon, action = repair_coordinate_pair(
-        0.0,
-        0.0,
-        "Maharashtra",
-        station_code="MAN_01",
-        overrides={
-            "MAN_01": {
-                "station_code": "MAN_01",
-                "action": "override_coords",
-                "latitude": 18.52,
-                "longitude": 73.85,
-            }
-        },
+    no_dist = wrislib.filter_spatial(df, near=(21.15, 79.09, 50.0), include_distance=False)
+    assert list(no_dist["station_code"]) == ["INSIDE", "EDGE"]
+    assert "distance_km" not in no_dist.columns
+
+    empty_no_dist = wrislib.filter_spatial(
+        df.iloc[0:0], near=(21.15, 79.09, 50.0), include_distance=False
     )
-    assert action == "override_coords"
-    assert lat == pytest.approx(18.52)
-    assert lon == pytest.approx(73.85)
+    assert empty_no_dist.empty
+    assert "distance_km" not in empty_no_dist.columns
+
+    with pytest.raises(ValueError, match="cannot be empty"):
+        wrislib.filter_spatial(df, geometry=Polygon())
+    with pytest.raises(FileNotFoundError):
+        wrislib.filter_spatial(df, geometry=tmp_path / "missing.geojson")
+    with pytest.raises(TypeError, match="Unsupported geometry type"):
+        wrislib.filter_spatial(df, geometry=12345)
 
 
 def test_to_wide_reservoir_id_null_fallback_and_collision_warnings() -> None:
@@ -880,7 +822,11 @@ def test_stations_from_dataframe_universal_completeness_stats() -> None:
     assert res_st.loc[0, "n_obs"] == 2
     assert res_st.loc[0, "first_date"] == pd.Timestamp("2024-07-01")
     assert res_st.loc[0, "last_date"] == pd.Timestamp("2024-07-15")
-    assert res_st.loc[0, "n_flagged"] == 0
+    assert "n_flagged" not in res_st.columns
+
+    res_flagged_df = res_df.assign(qc_flag=[None, "EXCEEDS_FRL"])
+    res_flagged_st = wrislib.stations.from_dataframe(res_flagged_df)
+    assert res_flagged_st.loc[0, "n_flagged"] == 1
 
     empty_st = wrislib.stations.from_dataframe(gw_df.iloc[0:0])
     assert empty_st.empty
@@ -889,6 +835,9 @@ def test_stations_from_dataframe_universal_completeness_stats() -> None:
     assert str(empty_st["first_date"].dtype) == "datetime64[ns]"
     assert str(empty_st["last_date"].dtype) == "datetime64[ns]"
     assert str(empty_st["n_flagged"].dtype) == "int64"
+
+    empty_no_qc = wrislib.stations.from_dataframe(res_df.iloc[0:0])
+    assert "n_flagged" not in empty_no_qc.columns
 
 
 def test_to_wide_index_safety_groundwater_duplicate_custom_and_invalid_dates() -> None:

@@ -3,7 +3,6 @@ from __future__ import annotations
 from .api import (
     agencies,
     configure,
-    fetch,
     filter_spatial,
     groundwater,
     locations,
@@ -19,6 +18,7 @@ from .core.datasets import list_datasets
 from .core.transforms import (
     export,
     seasonal_summary,
+    stations_from_dataframe,
     to_geodataframe,
     to_wide,
 )
@@ -31,6 +31,7 @@ from .exceptions import (
     LocationNotFoundError,
     WrisError,
 )
+from .groundwater import GroundwaterCatalog
 from .reservoir.operations import FfsClient
 from .version import __version__
 
@@ -42,11 +43,11 @@ __all__ = [
     "agencies",
     "locations",
     "stations",
+    "stations_from_dataframe",
     "groundwater",
     "reservoir",
     "reservoir_operations",
     "reservoirs",
-    "fetch",
     "filter_spatial",
     "to_wide",
     "seasonal_summary",
@@ -54,6 +55,7 @@ __all__ = [
     "export",
     "list_datasets",
     "cache",
+    "GroundwaterCatalog",
     "WrisClient",
     "FfsClient",
     "WrisError",

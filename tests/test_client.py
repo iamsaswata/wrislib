@@ -409,5 +409,16 @@ def test_configure_validation_errors() -> None:
         wrislib.configure(rate_limit=-1)
     with pytest.raises(ValueError, match="max_retries"):
         wrislib.configure(max_retries=-1)
-    with pytest.raises(ValueError, match="page_size"):
-        wrislib.configure(page_size=0)
+    with pytest.raises(ValueError, match="max_workers"):
+        wrislib.configure(max_workers=0)
+
+
+def test_wris_client_clone_creates_independent_session_with_shared_limiter() -> None:
+    cfg = WrisConfig(rate_limit=5.0, timeout=20.0)
+    with WrisClient(config=cfg, proxy="socks5://127.0.0.1:1080") as base:
+        with base.clone() as cloned:
+            assert cloned._session is not base._session
+            assert cloned._limiter is base._limiter
+            assert cloned._config is base._config
+            assert cloned._session.proxies == base._session.proxies
+            assert cloned._has_proxy is True

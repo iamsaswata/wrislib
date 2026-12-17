@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 import uuid
 import warnings
 from collections import Counter
@@ -27,13 +28,6 @@ _PERIOD_MONTH_RE = re.compile(r"^(\d{4})-(\d{2})$")
 _MANIFEST_NAME = "manifest.json"
 _MANIFEST_VERSION = 1
 _WRITTEN_AT_KEY: bytes = b"wrislib_written_at"
-_GW_METHOD_KEY = b"wrislib.groundwater.pagination"
-_GW_METHOD = "date-split-v1"
-_GW_PROVISIONAL_SINCE = b"wrislib.groundwater.provisional_since"
-_GW_PROVISIONAL_RECHECKS = b"wrislib.groundwater.provisional_rechecks"
-_GW_RECHECK_INTERVALS = (timedelta(hours=1), timedelta(hours=24))
-_GW_MAX_PROVISIONAL_RECHECKS = len(_GW_RECHECK_INTERVALS)
-_GW_KEYS = ["station_code", "datetime", "agency", "datatype_code"]
 
 
 def utc_now() -> datetime:
@@ -149,16 +143,6 @@ def check_observation_loss(
     return missing_count, added_count
 
 
-def _parse_provisional_rechecks(raw: bytes | None) -> int:
-    if raw is None:
-        return 0
-    try:
-        value = int(raw.decode("ascii"))
-    except (UnicodeDecodeError, ValueError):
-        return 0
-    return max(0, value)
-
-
 def _parse_period(period: int | str) -> tuple[str, int, int | None]:
     if isinstance(period, bool):
         raise TypeError("Cache period cannot be a boolean")
@@ -237,6 +221,9 @@ class ChunkCache:
     def __init__(self, cache_dir: str | Path | None = None) -> None:
         self.cache_dir: Path = resolve_cache_dir(cache_dir)
         self._manifest_path: Path = self.cache_dir / _MANIFEST_NAME
+        self._lock: threading.RLock = threading.RLock()
+        self._manifest_sig: tuple[int, int, int] | None = None
+        self._manifest_data: dict[str, Any] | None = None
 
     def _load_manifest(self) -> dict[str, Any]:
         if not self._manifest_path.is_file():
@@ -249,9 +236,26 @@ class ChunkCache:
             return {"version": _MANIFEST_VERSION, "entries": {}}
         return payload
 
+    def _load_manifest_cached(self) -> dict[str, Any]:
+        try:
+            st = self._manifest_path.stat()
+        except OSError:
+            self._manifest_sig = None
+            self._manifest_data = None
+            return {"version": _MANIFEST_VERSION, "entries": {}}
+        sig = (st.st_ino, st.st_mtime_ns, st.st_size)
+        if self._manifest_sig == sig and self._manifest_data is not None:
+            return self._manifest_data
+        payload = self._load_manifest()
+        self._manifest_sig = sig
+        self._manifest_data = payload
+        return payload
+
     def _save_manifest(self, manifest: dict[str, Any]) -> None:
         content = json.dumps(manifest, indent=2, sort_keys=True)
         _atomic_write_text(self._manifest_path, content)
+        self._manifest_sig = None
+        self._manifest_data = None
 
     def _key_for(self, path: Path) -> str:
         return path.relative_to(self.cache_dir).as_posix()
@@ -281,7 +285,7 @@ class ChunkCache:
             footer_ts = _parse_utc_timestamp(footer_meta.get(_WRITTEN_AT_KEY))
             if footer_ts is not None:
                 return footer_ts
-        loaded_manifest = manifest if manifest is not None else self._load_manifest()
+        loaded_manifest = manifest if manifest is not None else self._load_manifest_cached()
         entry = loaded_manifest["entries"].get(key)
         is_empty_manifest = isinstance(entry, dict) and bool(entry.get("empty"))
         if not file_exists and not is_empty_manifest:
@@ -300,14 +304,26 @@ class ChunkCache:
         path = self.chunk_path(dataset, parts, period)
         return self._written_at_for_key(self._key_for(path))
 
-    def is_fresh(self, key: str, period: int | str, ttl_hours: float = 24.0) -> bool:
-        ts = self._written_at_for_key(key)
-        if ts is None:
-            return False
+    def _is_timestamp_fresh(
+        self, ts: datetime, period: int | str, ttl_hours: float = 24.0
+    ) -> bool:
         if self._is_current_period(period):
             age = utc_now() - ts
             return age <= timedelta(hours=ttl_hours)
         return ts.astimezone(IST) >= period_end_exclusive_ist(period)
+
+    def is_fresh(
+        self,
+        key: str,
+        period: int | str,
+        ttl_hours: float = 24.0,
+        *,
+        manifest: dict[str, Any] | None = None,
+    ) -> bool:
+        ts = self._written_at_for_key(key, manifest=manifest)
+        if ts is None:
+            return False
+        return self._is_timestamp_fresh(ts, period, ttl_hours=ttl_hours)
 
     def is_incomplete_period(
         self,
@@ -318,19 +334,11 @@ class ChunkCache:
     ) -> bool:
         path = self.chunk_path(dataset, parts, period)
         key = self._key_for(path)
-        manifest = self._load_manifest()
+        manifest = self._load_manifest_cached()
         entry = manifest["entries"].get(key)
         file_exists = path.is_file()
         empty_manifest = isinstance(entry, dict) and bool(entry.get("empty"))
         if not (file_exists or empty_manifest):
-            return False
-        if (
-            file_exists
-            and not empty_manifest
-            and dataset == "groundwater"
-            and parts[:1] == ("admin",)
-            and self.groundwater_admin_provisional(parts, period)
-        ):
             return False
         check_period: int | str = period
         if isinstance(period, int) and window_end is not None and window_end.year == period:
@@ -351,14 +359,14 @@ class ChunkCache:
     ) -> bool:
         path = self.chunk_path(dataset, parts, period)
         key = self._key_for(path)
-        manifest = self._load_manifest()
+        manifest = self._load_manifest_cached()
         entry = manifest["entries"].get(key)
         exists = path.is_file() or (isinstance(entry, dict) and bool(entry.get("empty")))
         if not exists:
             return False
         if allow_stale:
             return True
-        return self.is_fresh(key, period, ttl_hours=ttl_hours)
+        return self.is_fresh(key, period, ttl_hours=ttl_hours, manifest=manifest)
 
     def annual_covers_month_freshly(
         self,
@@ -370,8 +378,6 @@ class ChunkCache:
         ttl_hours: float = 24.0,
     ) -> bool:
         if not self.has(dataset, parts, year, allow_stale=True):
-            return False
-        if self._is_provisional_chunk(dataset, parts, year):
             return False
         annual_key = self._key_for(self.chunk_path(dataset, parts, year))
         month_label = f"{int(year):04d}-{int(month):02d}"
@@ -399,9 +405,7 @@ class ChunkCache:
             return True
         if month is not None:
             if allow_stale:
-                return self.has(dataset, parts, year, allow_stale=True) and not self._is_provisional_chunk(
-                    dataset, parts, year
-                )
+                return self.has(dataset, parts, year, allow_stale=True)
             return self.annual_covers_month_freshly(
                 dataset, parts, year, month, ttl_hours=ttl_hours
             )
@@ -425,9 +429,7 @@ class ChunkCache:
         if month is None:
             return year
         m_exists = self.has(dataset, parts, label, allow_stale=True)
-        y_exists = self.has(dataset, parts, year, allow_stale=True) and not self._is_provisional_chunk(
-            dataset, parts, year
-        )
+        y_exists = self.has(dataset, parts, year, allow_stale=True)
         if not m_exists:
             return year if y_exists else label
         if not y_exists:
@@ -443,35 +445,54 @@ class ChunkCache:
         if path.is_file():
             return pd.read_parquet(path)
         key = self._key_for(path)
-        manifest = self._load_manifest()
+        manifest = self._load_manifest_cached()
         entry = manifest["entries"].get(key)
         if isinstance(entry, dict) and bool(entry.get("empty")):
             return pd.DataFrame()
         return None
 
-    def _is_provisional_chunk(
-        self, dataset: str, parts: tuple[str, ...], period: int | str
-    ) -> bool:
-        if dataset == "groundwater" and parts[:1] == ("admin",):
-            return self.groundwater_admin_provisional(parts, period)
-        return False
-
-    def _is_empty_chunk(
+    def read_fresh(
         self,
         dataset: str,
         parts: tuple[str, ...],
         period: int | str,
-        manifest: dict[str, Any] | None = None,
-    ) -> bool:
+        *,
+        allow_stale: bool = False,
+        ttl_hours: float = 24.0,
+    ) -> tuple[bool, pd.DataFrame | None]:
         path = self.chunk_path(dataset, parts, period)
-        if path.is_file():
-            try:
-                return pq.read_metadata(path).num_rows == 0
-            except (OSError, pa.ArrowInvalid):
-                return False
-        loaded_manifest = manifest if manifest is not None else self._load_manifest()
-        entry = loaded_manifest["entries"].get(self._key_for(path))
-        return isinstance(entry, dict) and bool(entry.get("empty"))
+        try:
+            pf = pq.ParquetFile(path)
+        except FileNotFoundError:
+            key = self._key_for(path)
+            manifest = self._load_manifest_cached()
+            entry = manifest["entries"].get(key)
+            if not (isinstance(entry, dict) and bool(entry.get("empty"))):
+                return False, None
+            if allow_stale:
+                return True, pd.DataFrame()
+            ts = _parse_utc_timestamp(entry.get("written_at"))
+            if ts is None or not self._is_timestamp_fresh(ts, period, ttl_hours=ttl_hours):
+                return False, None
+            return True, pd.DataFrame()
+
+        if not allow_stale:
+            footer_meta = pf.metadata.metadata or {}
+            ts = _parse_utc_timestamp(footer_meta.get(_WRITTEN_AT_KEY))
+            if ts is None:
+                key = self._key_for(path)
+                manifest = self._load_manifest_cached()
+                entry = manifest["entries"].get(key)
+                if isinstance(entry, dict):
+                    ts = _parse_utc_timestamp(entry.get("written_at"))
+                if ts is None:
+                    ts = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc)
+            if not self._is_timestamp_fresh(ts, period, ttl_hours=ttl_hours):
+                return False, None
+
+        if pf.metadata.num_rows == 0:
+            return True, pd.DataFrame()
+        return True, pf.read().to_pandas()
 
     def list_monthly_periods(
         self, dataset: str, parts: tuple[str, ...], year: int
@@ -487,7 +508,7 @@ class ChunkCache:
                 match = _PERIOD_MONTH_RE.match(parquet_file.stem)
                 if match and 1 <= int(match.group(2)) <= 12:
                     found.add(parquet_file.stem)
-        manifest = self._load_manifest()
+        manifest = self._load_manifest_cached()
         rel_dir = base_dir.relative_to(self.cache_dir).as_posix()
         key_prefix = f"{rel_dir}/{year_prefix}"
         for key, entry in manifest["entries"].items():
@@ -504,30 +525,31 @@ class ChunkCache:
     def prune_superseded_months(
         self, dataset: str, parts: tuple[str, ...], year: int, cutoff: datetime
     ) -> list[str]:
-        cutoff_utc = (
-            cutoff.replace(tzinfo=timezone.utc)
-            if cutoff.tzinfo is None
-            else cutoff.astimezone(timezone.utc)
-        )
-        monthly_periods = self.list_monthly_periods(dataset, parts, year)
-        if not monthly_periods:
-            return []
-        manifest = self._load_manifest()
-        pruned: list[str] = []
-        manifest_changed = False
-        for period in monthly_periods:
-            path = self.chunk_path(dataset, parts, period)
-            key = self._key_for(path)
-            ts = self._written_at_for_key(key, manifest=manifest)
-            if ts is None or ts <= cutoff_utc:
-                path.unlink(missing_ok=True)
-                if key in manifest["entries"]:
-                    manifest["entries"].pop(key, None)
-                    manifest_changed = True
-                pruned.append(period)
-        if manifest_changed:
-            self._save_manifest(manifest)
-        return pruned
+        with self._lock:
+            cutoff_utc = (
+                cutoff.replace(tzinfo=timezone.utc)
+                if cutoff.tzinfo is None
+                else cutoff.astimezone(timezone.utc)
+            )
+            monthly_periods = self.list_monthly_periods(dataset, parts, year)
+            if not monthly_periods:
+                return []
+            manifest = self._load_manifest()
+            pruned: list[str] = []
+            manifest_changed = False
+            for period in monthly_periods:
+                path = self.chunk_path(dataset, parts, period)
+                key = self._key_for(path)
+                ts = self._written_at_for_key(key, manifest=manifest)
+                if ts is None or ts <= cutoff_utc:
+                    path.unlink(missing_ok=True)
+                    if key in manifest["entries"]:
+                        manifest["entries"].pop(key, None)
+                        manifest_changed = True
+                    pruned.append(period)
+            if manifest_changed:
+                self._save_manifest(manifest)
+            return pruned
 
     def has_newer_monthly(
         self,
@@ -540,17 +562,12 @@ class ChunkCache:
         if not monthly_periods:
             return False
         month_filter = set(months) if months is not None else None
-        manifest = self._load_manifest()
+        manifest = self._load_manifest_cached()
         annual_path = self.chunk_path(dataset, parts, year)
         annual_key = self._key_for(annual_path)
         annual_entry = manifest["entries"].get(annual_key)
         annual_exists = annual_path.is_file() or (
             isinstance(annual_entry, dict) and bool(annual_entry.get("empty"))
-        )
-        annual_provisional_empty = (
-            annual_exists
-            and self._is_provisional_chunk(dataset, parts, year)
-            and self._is_empty_chunk(dataset, parts, year, manifest=manifest)
         )
         annual_ts = (
             self._written_at_for_key(annual_key, manifest=manifest) if annual_exists else None
@@ -558,8 +575,6 @@ class ChunkCache:
         for m_period in monthly_periods:
             _, _, m_num = _parse_period(m_period)
             if month_filter is not None and m_num not in month_filter:
-                continue
-            if self._is_provisional_chunk(dataset, parts, m_period):
                 continue
             m_path = self.chunk_path(dataset, parts, m_period)
             m_key = self._key_for(m_path)
@@ -569,7 +584,7 @@ class ChunkCache:
             )
             if not m_exists:
                 continue
-            if not annual_exists or annual_provisional_empty:
+            if not annual_exists:
                 return True
             m_ts = self._written_at_for_key(m_key, manifest=manifest)
             if m_ts is not None and (annual_ts is None or m_ts > annual_ts):
@@ -588,16 +603,13 @@ class ChunkCache:
             monthly_df = self.read(dataset, parts, label)
             monthly_ts = self.written_at(dataset, parts, label) if monthly_df is not None else None
             annual_df = self.read(dataset, parts, year)
-            annual_usable = annual_df is not None and not self._is_provisional_chunk(
-                dataset, parts, year
-            )
-            annual_ts = self.written_at(dataset, parts, year) if annual_usable else None
+            annual_ts = self.written_at(dataset, parts, year) if annual_df is not None else None
             use_annual = False
             if monthly_df is None:
-                if not annual_usable:
+                if annual_df is None:
                     return None
                 use_annual = True
-            elif annual_usable and annual_ts is not None and (
+            elif annual_df is not None and annual_ts is not None and (
                 monthly_ts is None or annual_ts > monthly_ts
             ):
                 use_annual = True
@@ -612,21 +624,14 @@ class ChunkCache:
 
         annual_df = self.read(dataset, parts, year)
         annual_ts = self.written_at(dataset, parts, year) if annual_df is not None else None
-        annual_provisional_empty = (
-            annual_df is not None
-            and annual_df.empty
-            and self._is_provisional_chunk(dataset, parts, year)
-        )
         overlays: list[tuple[int, pd.DataFrame]] = []
         for m_period in self.list_monthly_periods(dataset, parts, year):
-            if self._is_provisional_chunk(dataset, parts, m_period):
-                continue
             m_df = self.read(dataset, parts, m_period)
             if m_df is None:
                 continue
             m_ts = self.written_at(dataset, parts, m_period)
             include = False
-            if annual_df is None or annual_provisional_empty:
+            if annual_df is None:
                 include = True
             elif m_ts is not None and (annual_ts is None or m_ts > annual_ts):
                 include = True
@@ -640,7 +645,7 @@ class ChunkCache:
         if not overlays:
             return annual_df
 
-        if annual_df is None or annual_provisional_empty:
+        if annual_df is None:
             frames = [m_df for _, m_df in overlays]
         else:
             overlay_months = {m_num for m_num, _ in overlays}
@@ -666,8 +671,6 @@ class ChunkCache:
         self, dataset: str, parts: tuple[str, ...], year: int
     ) -> bool:
         for m_period in self.list_monthly_periods(dataset, parts, year):
-            if self._is_provisional_chunk(dataset, parts, m_period):
-                continue
             m_path = self.chunk_path(dataset, parts, m_period)
             if m_path.is_file():
                 try:
@@ -704,226 +707,36 @@ class ChunkCache:
                 "or inspect the new response with cache=False or a different cache_dir."
             )
 
-    def groundwater_admin_current(self, parts: tuple[str, ...], period: int | str) -> bool:
-        path = self.chunk_path("groundwater", parts, period)
-        if not path.is_file():
-            return False
-        metadata = pq.read_metadata(path).metadata or {}
-        return metadata.get(_GW_METHOD_KEY) == _GW_METHOD.encode()
-
-    def groundwater_admin_empty(self, parts: tuple[str, ...], period: int | str) -> bool:
-        path = self.chunk_path("groundwater", parts, period)
-        if path.is_file():
-            return pq.read_metadata(path).num_rows == 0
-        entry = self._load_manifest()["entries"].get(self._key_for(path))
-        return isinstance(entry, dict) and bool(entry.get("empty"))
-
-    def _groundwater_provisional_state(
-        self, parts: tuple[str, ...], period: int | str
-    ) -> tuple[bool, datetime | None, int]:
-        if parts[:1] != ("admin",):
-            return False, None, 0
-        path = self.chunk_path("groundwater", parts, period)
-        if not path.is_file():
-            return self.groundwater_admin_empty(parts, period), None, 0
-        footer = pq.read_metadata(path)
-        metadata = footer.metadata or {}
-        rechecks = _parse_provisional_rechecks(metadata.get(_GW_PROVISIONAL_RECHECKS))
-        marker = metadata.get(_GW_PROVISIONAL_SINCE)
-        if marker is None:
-            if rechecks >= _GW_MAX_PROVISIONAL_RECHECKS and not self._is_current_period(period):
-                return False, None, rechecks
-            return footer.num_rows == 0, None, rechecks
-        if rechecks >= _GW_MAX_PROVISIONAL_RECHECKS and not self._is_current_period(period):
-            return False, None, rechecks
-        try:
-            since = datetime.fromisoformat(marker.decode("ascii"))
-        except ValueError:
-            return True, None, rechecks
-        return True, since if since.tzinfo is not None else None, rechecks
-
-    def groundwater_admin_provisional(self, parts: tuple[str, ...], period: int | str) -> bool:
-        provisional, _, _ = self._groundwater_provisional_state(parts, period)
-        return provisional
-
-    def groundwater_admin_provisional_rechecks(self, parts: tuple[str, ...], period: int | str) -> int:
-        _, _, rechecks = self._groundwater_provisional_state(parts, period)
-        return rechecks
-
-    def groundwater_admin_recheck_due(self, parts: tuple[str, ...], period: int | str) -> bool:
-        provisional, since, rechecks = self._groundwater_provisional_state(parts, period)
-        if not provisional:
-            return False
-        if since is None:
-            return True
-        interval = _GW_RECHECK_INTERVALS[min(rechecks, len(_GW_RECHECK_INTERVALS) - 1)]
-        age = utc_now() - since
-        return age < timedelta(0) or age >= interval
-
-    def _check_groundwater_refresh(
-        self,
-        parts: tuple[str, ...],
-        period: int | str,
-        path: Path,
-        frame: pd.DataFrame,
-        provisional: bool,
-        allow_observation_loss: bool = False,
-    ) -> None:
-        _, year, month = _parse_period(period)
-        has_existing_rows = False
-        metadata = None
-        if path.is_file():
-            metadata = pq.read_metadata(path)
-            has_existing_rows = metadata.num_rows > 0
-        if not has_existing_rows:
-            if month is None and frame.empty and not provisional and self._has_nonempty_monthly(
-                "groundwater", parts, year
-            ):
-                raise DataNotAvailableError(
-                    f"Groundwater refresh for {self._key_for(path)} returned no observations. "
-                    "The original cache is unchanged. Retry later, use offline=True for the old data, "
-                    "or inspect the new response with cache=False or a different cache_dir."
-                )
-            return
-        assert metadata is not None
-        previous_partial = _GW_PROVISIONAL_SINCE in (metadata.metadata or {})
-        if frame.empty:
-            problem = "returned no observations"
-        elif provisional and not previous_partial:
-            problem = "returned provisional data that may be missing readings"
-        elif allow_observation_loss:
-            return
-        elif not previous_partial and (metadata.metadata or {}).get(_GW_METHOD_KEY) == _GW_METHOD.encode():
-            return
-        elif not set(_GW_KEYS).issubset(metadata.schema.names) or not set(_GW_KEYS).issubset(frame):
-            problem = "could not verify previous observation keys"
-        else:
-            previous = pd.read_parquet(path, columns=_GW_KEYS)
-            missing_count, _ = check_observation_loss(previous, frame, _GW_KEYS)
-            if not missing_count:
-                return
-            problem = f"omitted {missing_count:,} previously cached observation keys"
-        raise DataNotAvailableError(
-            f"Groundwater refresh for {self._key_for(path)} {problem}. "
-            "The original cache is unchanged. Retry later, use offline=True for the old data, "
-            "or inspect the new response with cache=False or a different cache_dir."
-        )
-
-    def _write_groundwater_admin(
-        self,
-        parts: tuple[str, ...],
-        period: int | str,
-        path: Path,
-        df: pd.DataFrame,
-        manifest: dict[str, Any],
-        entry: dict[str, Any],
-        *,
-        allow_observation_loss: bool = False,
-    ) -> None:
-        provisional = bool(entry.get("provisional", False))
-        self._check_groundwater_refresh(
-            parts,
-            period,
-            path,
-            df,
-            provisional,
-            allow_observation_loss=allow_observation_loss,
-        )
-        path.parent.mkdir(parents=True, exist_ok=True)
-        staging = path.with_suffix(f".{uuid.uuid4().hex}.tmp")
-        key = self._key_for(path)
-        updated = {**manifest, "entries": {**manifest["entries"], key: entry}}
-        if df.empty and len(df.columns) == 0:
-            table = pa.table({})
-        else:
-            table = pa.Table.from_pandas(df, preserve_index=False)
-        metadata = dict(table.schema.metadata or {})
-        metadata[_WRITTEN_AT_KEY] = entry["written_at"].encode("utf-8")
-        if "pagination" in entry:
-            metadata[_GW_METHOD_KEY] = _GW_METHOD.encode()
-        if provisional:
-            metadata[_GW_PROVISIONAL_SINCE] = entry["written_at"].encode("ascii")
-        if "provisional_rechecks" in entry:
-            metadata[_GW_PROVISIONAL_RECHECKS] = str(entry["provisional_rechecks"]).encode("ascii")
-        try:
-            pq.write_table(table.replace_schema_metadata(metadata), staging)
-            self._save_manifest(updated)
-            try:
-                os.replace(staging, path)
-            except OSError:
-                self._save_manifest(manifest)
-                raise
-        finally:
-            staging.unlink(missing_ok=True)
-
     def write(
         self,
         dataset: str,
         parts: tuple[str, ...],
         period: int | str,
         df: pd.DataFrame,
-        *,
-        groundwater_date_split: bool = False,
-        groundwater_provisional: bool = False,
-        provisional_rechecks: int = 0,
-        allow_observation_loss: bool = False,
     ) -> Path:
-        label, year, month = _parse_period(period)
-        path = self.chunk_path(dataset, parts, period)
-        key = self._key_for(path)
-        manifest = self._load_manifest()
-        now_utc = utc_now()
-        entry: dict[str, Any] = {
-            "dataset": _slugify(dataset),
-            "period": label,
-            "year": year,
-            "rows": int(len(df)),
-            "empty": len(df) == 0,
-            "written_at": now_utc.isoformat(),
-        }
-        if month is not None:
-            entry["month"] = month
-        if groundwater_date_split or groundwater_provisional or provisional_rechecks > 0:
-            if dataset != "groundwater" or parts[:1] != ("admin",):
-                raise ValueError("Groundwater provenance requires administrative groundwater data.")
-            rechecks = max(0, int(provisional_rechecks))
-            if groundwater_date_split:
-                entry["pagination"] = _GW_METHOD
-            graduated = (
-                groundwater_provisional
-                and rechecks >= _GW_MAX_PROVISIONAL_RECHECKS
-                and not self._is_current_period(period)
-            )
-            if groundwater_provisional and not graduated:
-                entry["provisional"] = True
-                entry["provisional_rechecks"] = rechecks
-            elif graduated or rechecks > 0:
-                entry["provisional_rechecks"] = rechecks
-            self._write_groundwater_admin(
-                parts,
-                period,
-                path,
-                df,
-                manifest,
-                entry,
-                allow_observation_loss=allow_observation_loss,
-            )
-            is_provisional_write = bool(entry.get("provisional", False)) or (
-                df.empty and not graduated
-            )
-            if month is None and not is_provisional_write:
+        with self._lock:
+            label, year, month = _parse_period(period)
+            path = self.chunk_path(dataset, parts, period)
+            key = self._key_for(path)
+            manifest = self._load_manifest()
+            now_utc = utc_now()
+            entry: dict[str, Any] = {
+                "dataset": _slugify(dataset),
+                "period": label,
+                "year": year,
+                "rows": int(len(df)),
+                "empty": len(df) == 0,
+                "written_at": now_utc.isoformat(),
+            }
+            if month is not None:
+                entry["month"] = month
+            self._check_empty_overwrite(dataset, parts, period, df)
+            _atomic_write_parquet(path, df, written_at=now_utc)
+            manifest["entries"][key] = entry
+            self._save_manifest(manifest)
+            if month is None:
                 self.prune_superseded_months(dataset, parts, year, now_utc)
             return path
-        self._check_empty_overwrite(dataset, parts, period, df)
-        _atomic_write_parquet(path, df, written_at=now_utc)
-        manifest["entries"][key] = entry
-        self._save_manifest(manifest)
-        is_gw_unmarked_empty = (
-            dataset == "groundwater" and parts[:1] == ("admin",) and df.empty
-        )
-        if month is None and not is_gw_unmarked_empty:
-            self.prune_superseded_months(dataset, parts, year, now_utc)
-        return path
 
     def delete_period(
         self,
@@ -931,20 +744,21 @@ class ChunkCache:
         parts: Sequence[str],
         period: int | str,
     ) -> bool:
-        path = self.chunk_path(dataset, tuple(parts), period)
-        key = self._key_for(path)
-        removed = False
-        if path.is_file():
-            path.unlink(missing_ok=True)
-            removed = True
-        manifest = self._load_manifest()
-        if key in manifest["entries"]:
-            manifest["entries"].pop(key, None)
-            self._save_manifest(manifest)
-            removed = True
-        if removed:
-            _prune_empty_dirs(path.parent, self.cache_dir)
-        return removed
+        with self._lock:
+            path = self.chunk_path(dataset, tuple(parts), period)
+            key = self._key_for(path)
+            removed = False
+            if path.is_file():
+                path.unlink(missing_ok=True)
+                removed = True
+            manifest = self._load_manifest()
+            if key in manifest["entries"]:
+                manifest["entries"].pop(key, None)
+                self._save_manifest(manifest)
+                removed = True
+            if removed:
+                _prune_empty_dirs(path.parent, self.cache_dir)
+            return removed
 
     def info(self) -> dict[str, Any]:
         if not self.cache_dir.exists():
@@ -973,44 +787,45 @@ class ChunkCache:
         }
 
     def clear(self, dataset: str | None = None) -> int:
-        if not self.cache_dir.exists():
-            return 0
-        deleted = 0
-        manifest = self._load_manifest()
-        entries: dict[str, Any] = manifest.get("entries", {})
-        if dataset is None:
-            for parquet_file in list(self.cache_dir.rglob("*.parquet")):
-                if parquet_file.is_file():
-                    parquet_file.unlink(missing_ok=True)
-                    deleted += 1
-            _prune_empty_dirs(self.cache_dir, self.cache_dir)
-            manifest["entries"] = {}
-            if self._manifest_path.exists():
+        with self._lock:
+            if not self.cache_dir.exists():
+                return 0
+            deleted = 0
+            manifest = self._load_manifest()
+            entries: dict[str, Any] = manifest.get("entries", {})
+            if dataset is None:
+                for parquet_file in list(self.cache_dir.rglob("*.parquet")):
+                    if parquet_file.is_file():
+                        parquet_file.unlink(missing_ok=True)
+                        deleted += 1
+                _prune_empty_dirs(self.cache_dir, self.cache_dir)
+                manifest["entries"] = {}
+                if self._manifest_path.exists():
+                    self._save_manifest(manifest)
+                return deleted
+            slug = _slugify(dataset)
+            target_dir = self.cache_dir / slug
+            if target_dir.exists():
+                for parquet_file in list(target_dir.rglob("*.parquet")):
+                    if parquet_file.is_file():
+                        parquet_file.unlink(missing_ok=True)
+                        deleted += 1
+                _prune_empty_dirs(target_dir, self.cache_dir)
+                if target_dir.exists():
+                    try:
+                        target_dir.rmdir()
+                    except OSError:
+                        pass
+            prefix = f"{slug}/"
+            remaining = {
+                k: v
+                for k, v in entries.items()
+                if not k.startswith(prefix) and not (isinstance(v, dict) and v.get("dataset") == slug)
+            }
+            if len(remaining) != len(entries):
+                manifest["entries"] = remaining
                 self._save_manifest(manifest)
             return deleted
-        slug = _slugify(dataset)
-        target_dir = self.cache_dir / slug
-        if target_dir.exists():
-            for parquet_file in list(target_dir.rglob("*.parquet")):
-                if parquet_file.is_file():
-                    parquet_file.unlink(missing_ok=True)
-                    deleted += 1
-            _prune_empty_dirs(target_dir, self.cache_dir)
-            if target_dir.exists():
-                try:
-                    target_dir.rmdir()
-                except OSError:
-                    pass
-        prefix = f"{slug}/"
-        remaining = {
-            k: v
-            for k, v in entries.items()
-            if not k.startswith(prefix) and not (isinstance(v, dict) and v.get("dataset") == slug)
-        }
-        if len(remaining) != len(entries):
-            manifest["entries"] = remaining
-            self._save_manifest(manifest)
-        return deleted
 
 
 def warn_offline_incomplete_periods(
@@ -1087,8 +902,6 @@ def _reconcile_protected_units(
     retry_keys: list[str],
     group_col: str | None,
     write_unit_fn: Callable[[str | None, int | str, pd.DataFrame], None] | None,
-    was_provisional: bool,
-    retried_provisional: bool,
     missing: int,
     added: int,
     chunk_label: str,
@@ -1111,7 +924,7 @@ def _reconcile_protected_units(
             UserWarning,
             stacklevel=warning_stacklevel,
         )
-        return prev_df, was_provisional
+        return prev_df, False
 
     if not has_group and (not is_annual or not has_dates):
         return _warn_atomic()
@@ -1152,24 +965,9 @@ def _reconcile_protected_units(
             prev_m = prev_sub.loc[prev_months == m] if not prev_sub.empty else prev_sub
             fresh_m = fresh_sub.loc[fresh_months == m] if not fresh_sub.empty else fresh_sub
             m_missing, _ = check_observation_loss(prev_m, fresh_m, retry_keys)
-            prov_df: pd.DataFrame | None = None
-            prov_affected = False
-            if (
-                gid is None
-                and m_missing == 0
-                and not fresh_m.empty
-                and cache._is_provisional_chunk(dataset, parts, m_label)
-            ):
-                prov_df = cache.read(dataset, parts, m_label)
-                if prov_df is not None and not prov_df.empty:
-                    p_keys = _resolve_loss_key_cols(prov_df, fresh_m, retry_keys)
-                    if p_keys is not None:
-                        p_missing, _ = check_observation_loss(prov_df, fresh_m, p_keys)
-                        prov_affected = p_missing > 0
-            if m_missing > 0 or prov_affected:
-                kept_m = prev_m if not prev_m.empty else prov_df
-                if kept_m is not None and not kept_m.empty:
-                    output_parts.append(kept_m)
+            if m_missing > 0:
+                if not prev_m.empty:
+                    output_parts.append(prev_m)
                 affected_labels.append(m_label if gid is None else f"{gid} {m_label}")
             elif not fresh_m.empty:
                 output_parts.append(fresh_m)
@@ -1261,7 +1059,7 @@ def _reconcile_protected_units(
         UserWarning,
         stacklevel=warning_stacklevel,
     )
-    return merged, retried_provisional
+    return merged, False
 
 
 def commit_refreshed_chunk(
@@ -1277,8 +1075,6 @@ def commit_refreshed_chunk(
     refresh: bool,
     previous_df: pd.DataFrame | None = None,
     use_provided_previous: bool = False,
-    was_provisional: bool = False,
-    strict_loss_error: bool = False,
     sleep_fn: Callable[[float], None] | None = None,
     retry_delay: float = 1.0,
     label: str | None = None,
@@ -1292,10 +1088,10 @@ def commit_refreshed_chunk(
         else cache.read_reconciled_period(dataset, parts, period, date_col)
     )
     has_previous = prev_df is not None and not prev_df.empty
-    fresh_df, is_provisional = fetch_once()
+    fresh_df, _ = fetch_once()
     if not has_previous:
-        write_fn(fresh_df, is_provisional)
-        return fresh_df, is_provisional
+        write_fn(fresh_df, False)
+        return fresh_df, False
 
     assert prev_df is not None
     chunk_label = label or cache._key_for(cache.chunk_path(dataset, parts, period))
@@ -1303,10 +1099,8 @@ def commit_refreshed_chunk(
     added = 0
     retry_keys: list[str] | None = None
     retried_df = fresh_df
-    retried_provisional = is_provisional
     for attempt in range(2):
         candidate_df = fresh_df if attempt == 0 else retried_df
-        candidate_prov = is_provisional if attempt == 0 else retried_provisional
         attempt_label = "refresh" if attempt == 0 else "refresh retry"
         if candidate_df.empty:
             raise DataNotAvailableError(
@@ -1314,39 +1108,21 @@ def commit_refreshed_chunk(
                 "The original cache is unchanged. Retry later, use offline=True for the old data, "
                 "or inspect the new response with cache=False or a different cache_dir."
             )
-        if candidate_prov and not was_provisional:
-            raise DataNotAvailableError(
-                f"Cache {attempt_label} for {chunk_label} returned provisional data that may be missing readings. "
-                "The original cache is unchanged. Retry later, use offline=True for the old data, "
-                "or inspect the new response with cache=False or a different cache_dir."
-            )
         retry_keys = _resolve_loss_key_cols(prev_df, candidate_df, key_cols)
         if retry_keys is None:
-            if strict_loss_error and not refresh:
-                raise DataNotAvailableError(
-                    f"Cache refresh for {chunk_label} could not verify previous observation keys. "
-                    "The original cache is unchanged. Retry later, use offline=True for the old data, "
-                    "or inspect the new response with cache=False or a different cache_dir."
-                )
-            write_fn(candidate_df, candidate_prov)
-            return candidate_df, candidate_prov
+            write_fn(candidate_df, False)
+            return candidate_df, False
         missing, added = check_observation_loss(prev_df, candidate_df, retry_keys)
         if missing == 0:
-            write_fn(candidate_df, candidate_prov)
-            return candidate_df, candidate_prov
+            write_fn(candidate_df, False)
+            return candidate_df, False
         if attempt == 0:
             if callable(sleep_fn):
                 sleep_fn(retry_delay)
-            retried_df, retried_provisional = fetch_once()
+            retried_df, _ = fetch_once()
 
     assert retry_keys is not None
 
-    if strict_loss_error and not refresh:
-        raise DataNotAvailableError(
-            f"Groundwater refresh for {chunk_label} omitted {missing:,} previously cached observation keys. "
-            "The original cache is unchanged. Retry later, use offline=True for the old data, "
-            "or inspect the new response with cache=False or a different cache_dir."
-        )
     if not refresh:
         return _reconcile_protected_units(
             cache,
@@ -1359,22 +1135,20 @@ def commit_refreshed_chunk(
             retry_keys=retry_keys,
             group_col=group_col,
             write_unit_fn=write_unit_fn,
-            was_provisional=was_provisional,
-            retried_provisional=retried_provisional,
             missing=missing,
             added=added,
             chunk_label=chunk_label,
             warning_stacklevel=warning_stacklevel,
         )
 
-    write_fn(retried_df, retried_provisional)
+    write_fn(retried_df, False)
     warnings.warn(
         f"Cache refresh for {chunk_label} replaced cached data while {missing:,} previously "
         f"cached observation(s) were no longer present upstream ({added:,} new observation(s) added).",
         UserWarning,
         stacklevel=warning_stacklevel,
     )
-    return retried_df, retried_provisional
+    return retried_df, False
 
 
 def get_dir() -> Path:

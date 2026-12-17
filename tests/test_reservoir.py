@@ -1451,13 +1451,10 @@ def test_reservoir_out_exports_parquet_csv_and_geojson(tmp_path: Path) -> None:
     assert set(loaded_parquet["reservoir_id"]) == {"D00742", "D00993"}
 
 
-def test_fetch_reservoir_raises_value_error_and_dataset_paths_removed() -> None:
+def test_reservoir_dataset_specs_and_aliases() -> None:
     spec = DATASETS["reservoir"]
     assert spec.admin_path is None
     assert spec.basin_path is None
-
-    with pytest.raises(ValueError, match=r"wris\.reservoir"):
-        wrislib.fetch("reservoir", state="Goa", start=2024)
 
     ops_spec = DATASETS["reservoir_operations"]
     assert ops_spec.code is None
@@ -1469,8 +1466,6 @@ def test_fetch_reservoir_raises_value_error_and_dataset_paths_removed() -> None:
     assert "reservoir_operations" in wrislib.list_datasets()
     for alias in ("reservoir_operations", "reservoir operations", "operations", "ffs"):
         assert get_dataset(alias).name == "reservoir_operations"
-        with pytest.raises(ValueError, match=r"wris\.reservoir_operations"):
-            wrislib.fetch(alias, state="Goa", start=2024)
 
 
 def test_reservoirs_and_stations_sequence_filters_and_empty_sequence_validation() -> None:

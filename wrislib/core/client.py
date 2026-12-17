@@ -4,7 +4,6 @@ import os
 import threading
 import time
 from collections.abc import Callable
-from contextlib import nullcontext
 from types import TracebackType
 from typing import Any, Generic, TypeVar
 
@@ -12,7 +11,6 @@ import requests
 
 from ..config import WrisConfig, get_config, resolve_proxy
 from ..exceptions import ApiError, GeoBlockError
-from .groundwater_progress import notice, waiting
 from .tls import mount_wris_tls, resolve_verify_ssl
 
 RETRY_DELAYS: tuple[float, ...] = (1.5, 4.0, 10.0)
@@ -133,7 +131,6 @@ def _extract_envelope_data(payload: dict[str, Any], path: str) -> list[dict[str,
 
 class BaseHttpClient:
     _geoblock_host: str = ""
-    _use_progress_hooks: bool = False
 
     def __init__(
         self,
@@ -145,6 +142,7 @@ class BaseHttpClient:
         base_url: str | None = None,
     ) -> None:
         self._config: WrisConfig = config if config is not None else get_config()
+        self._proxy_arg: str | dict[str, str] | None = proxy
         resolved_base = self._config.base_url if base_url is None else str(base_url)
         self._base_url: str = resolved_base.rstrip("/")
         self._sleep: Callable[[float], None] = sleep_fn if sleep_fn is not None else time.sleep
@@ -242,16 +240,14 @@ class BaseHttpClient:
         max_attempts = self._config.max_retries + 1
         for attempt in range(max_attempts):
             self._limiter.acquire()
-            wait_ctx = waiting() if self._use_progress_hooks else nullcontext()
             try:
-                with wait_ctx:
-                    response = self._send_http(
-                        method,
-                        url,
-                        params=params,
-                        json_body=json_body,
-                        verify=verify,
-                    )
+                response = self._send_http(
+                    method,
+                    url,
+                    params=params,
+                    json_body=json_body,
+                    verify=verify,
+                )
             except requests.exceptions.SSLError as exc:
                 raise ApiError(
                     f"TLS verification or handshake failed for {self._base_url}. "
@@ -259,10 +255,7 @@ class BaseHttpClient:
                 ) from exc
             except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as exc:
                 if attempt < self._config.max_retries:
-                    delay = self._backoff_delay(attempt)
-                    if self._use_progress_hooks:
-                        notice(f"{type(exc).__name__} | Attempt {attempt + 2}/{max_attempts} in {delay:g}s")
-                    self._sleep(delay)
+                    self._sleep(self._backoff_delay(attempt))
                     continue
                 if self._should_raise_geoblock(exc):
                     raise GeoBlockError(self._geoblock_message(path)) from exc
@@ -277,10 +270,7 @@ class BaseHttpClient:
                     if any(marker.lower() in haystack for marker in empty_on_500_markers):
                         return [], response.status_code
                 if attempt < self._config.max_retries:
-                    delay = self._backoff_delay(attempt)
-                    if self._use_progress_hooks:
-                        notice(f"HTTP {response.status_code} | Attempt {attempt + 2}/{max_attempts} in {delay:g}s")
-                    self._sleep(delay)
+                    self._sleep(self._backoff_delay(attempt))
                     continue
                 raise ApiError(message, status_code=response.status_code)
             if response.status_code >= 400:
@@ -314,7 +304,6 @@ class BaseHttpClient:
 
 class WrisClient(BaseHttpClient):
     _geoblock_host: str = "indiawris.gov.in"
-    _use_progress_hooks: bool = True
 
     def __init__(
         self,
@@ -329,6 +318,18 @@ class WrisClient(BaseHttpClient):
             session=session,
             sleep_fn=sleep_fn,
         )
+
+    def clone(self) -> WrisClient:
+        worker = WrisClient(
+            config=self._config,
+            proxy=self._proxy_arg,
+            sleep_fn=self._sleep,
+        )
+        worker._limiter = self._limiter
+        if self._session.proxies:
+            worker._session.proxies.update(self._session.proxies)
+            worker._has_proxy = True
+        return worker
 
     def _mount_tls_adapters(self) -> None:
         mount_wris_tls(self._session, self._base_url)

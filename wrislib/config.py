@@ -31,11 +31,11 @@ class WrisConfig:
     cache_dir: Path | None = None
     bulletin_url: str | None = None
     catalog_url: str | None = None
-    timeout: float = 30.0
+    timeout: float = 45.0
     verify_ssl: bool | str | Path = True
-    rate_limit: float = 2.5
+    rate_limit: float = 10.0
     max_retries: int = 3
-    page_size: int = 50000
+    max_workers: int = 4
     progress: bool = True
 
 
@@ -65,7 +65,7 @@ def configure(
     verify_ssl: Any = _UNSET,
     rate_limit: Any = _UNSET,
     max_retries: Any = _UNSET,
-    page_size: Any = _UNSET,
+    max_workers: Any = _UNSET,
     progress: Any = _UNSET,
 ) -> WrisConfig:
     if base_url is not _UNSET:
@@ -107,11 +107,11 @@ def configure(
         if retries_val < 0:
             raise ValueError("max_retries must be non-negative")
         _CONFIG.max_retries = retries_val
-    if page_size is not _UNSET:
-        page_val = int(page_size)
-        if page_val < 1:
-            raise ValueError("page_size must be at least 1")
-        _CONFIG.page_size = page_val
+    if max_workers is not _UNSET:
+        workers_val = int(max_workers)
+        if workers_val < 1:
+            raise ValueError("max_workers must be at least 1")
+        _CONFIG.max_workers = workers_val
     if progress is not _UNSET:
         _CONFIG.progress = bool(progress)
     return _CONFIG

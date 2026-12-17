@@ -14,15 +14,49 @@ _REPO_ROOT: Path = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from wrislib.adapters.engine import _fetch_district_agency_records
 from wrislib.core.client import WrisClient
 from wrislib.core.store import atomic_write_text as _atomic_write_text
-from wrislib.core.datasets import get_dataset
-from wrislib.core.locations import LocationRegistry, get_registry
+from wrislib.core.datasets import DatasetSpec, get_dataset
+from wrislib.core.locations import DistrictRecord, LocationRegistry, get_registry
 from wrislib.exceptions import ApiError, LocationNotFoundError
 from wrislib.reservoir.engine import _WRIS_EMPTY_500_MARKERS
 from wrislib.reservoir.operations import get_ffs_registry
 from wrislib.reservoir.registry import get_reservoir_registry
+
+
+def _fetch_district_agency_records(
+    client: WrisClient,
+    spec: DatasetSpec,
+    district_rec: DistrictRecord,
+) -> list[tuple[str, str]]:
+    if spec.code is None:
+        return []
+    found: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for did in district_rec.ids:
+        rows = client.post_master(
+            "/masterAgency/AgencyListInAnyCase",
+            {
+                "district_id": str(did),
+                "datasetcode": spec.code,
+                "localriverid": 0,
+                "tributaryid": 0,
+            },
+        )
+        for row in rows:
+            raw_name = row.get("agencyname") or row.get("agencyName") or row.get("agency_name")
+            raw_id = row.get("agencyid") if row.get("agencyid") is not None else row.get("agencyId")
+            if raw_name is None:
+                continue
+            name = str(raw_name).strip()
+            if not name:
+                continue
+            agency_id = "" if raw_id is None else str(raw_id).strip()
+            key = (agency_id, name)
+            if key not in seen:
+                seen.add(key)
+                found.append(key)
+    return found
 
 _DEFAULT_OUT_PATH: Path = _REPO_ROOT / "wrislib" / "data" / "agencies.json"
 _SLUG_RE = re.compile(r"[^a-z0-9]+")
