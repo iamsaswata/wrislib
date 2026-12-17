@@ -948,3 +948,179 @@ def test_stage2_review_regressions(
     with pytest.raises(ValueError, match="refresh=True with offline=True"):
         wrislib.locations("reservoir", offline=True, refresh=True)
 
+
+def test_district_query_mode_filters_after_retrieval_while_stations_uses_catalog_mode(
+    tmp_path: Path,
+) -> None:
+    bdir = _write_boundary_dir(tmp_path / "bdy")
+    cat_path = _write_catalog(tmp_path / "cat.parquet")
+
+    payloads: dict[str, list[dict[str, Any]]] = {
+        "GW_PUNE_1": [
+            {
+                "dataTime": "2024-01-10T00:00:00",
+                "dataValue": -6.5,
+                "unitCode": "m",
+                "datatypeCode": "GGZ",
+                "datatypeDescription": "GPRS-Water Level",
+            },
+            {
+                "dataTime": "2024-05-15T00:00:00",
+                "dataValue": -4.2,
+                "unitCode": "m",
+                "datatypeCode": "HGZ",
+                "datatypeDescription": "Manual WL",
+            },
+        ],
+        "GW_PUNE_2": [
+            {
+                "dataTime": "2024-02-12T00:00:00",
+                "dataValue": 8.3,
+                "unitCode": "m",
+                "datatypeCode": "HGZ",
+                "datatypeDescription": "Manual WL",
+            },
+            {
+                "dataTime": "2024-06-18T00:00:00",
+                "dataValue": -7.1,
+                "unitCode": "m",
+                "datatypeCode": "GGZ",
+                "datatypeDescription": "GPRS-Water Level",
+            },
+        ],
+    }
+
+    class _MixedModeClient:
+        def post_master(self, path: str, json_body: dict[str, Any]) -> list[dict[str, Any]]:
+            return list(payloads.get(json_body["station_code"], []))
+
+        def close(self) -> None:
+            return None
+
+    client = _MixedModeClient()
+
+    st_manual = wrislib.stations(
+        "groundwater",
+        district="Pune",
+        mode="manual",
+        catalog_url=cat_path,
+        boundary_url=bdir,
+    )
+    assert list(st_manual["station_code"]) == ["GW_PUNE_2"]
+
+    st_tele = wrislib.stations(
+        "groundwater",
+        district="Pune",
+        mode="telemetric",
+        catalog_url=cat_path,
+        boundary_url=bdir,
+    )
+    assert list(st_tele["station_code"]) == ["GW_PUNE_1"]
+
+    gw_all = wrislib.groundwater(
+        district="Pune",
+        start="2024-01-01",
+        end="2024-12-31",
+        mode="all",
+        cache=False,
+        catalog_url=cat_path,
+        boundary_url=bdir,
+        progress=False,
+        client=client,
+    )
+    gw_manual = wrislib.groundwater(
+        district="Pune",
+        start="2024-01-01",
+        end="2024-12-31",
+        mode="manual",
+        cache=False,
+        catalog_url=cat_path,
+        boundary_url=bdir,
+        progress=False,
+        client=client,
+    )
+    gw_tele = wrislib.groundwater(
+        district="Pune",
+        start="2024-01-01",
+        end="2024-12-31",
+        mode="telemetric",
+        cache=False,
+        catalog_url=cat_path,
+        boundary_url=bdir,
+        progress=False,
+        client=client,
+    )
+
+    assert set(gw_manual["station_code"]) == {"GW_PUNE_1", "GW_PUNE_2"}
+    assert set(gw_manual["mode"]) == {"Manual"}
+    pd.testing.assert_frame_equal(
+        gw_manual.reset_index(drop=True),
+        gw_all[gw_all["mode"] == "Manual"].reset_index(drop=True),
+    )
+
+    assert set(gw_tele["station_code"]) == {"GW_PUNE_1", "GW_PUNE_2"}
+    assert set(gw_tele["mode"]) == {"Telemetric"}
+    pd.testing.assert_frame_equal(
+        gw_tele.reset_index(drop=True),
+        gw_all[gw_all["mode"] == "Telemetric"].reset_index(drop=True),
+    )
+
+
+def test_boundary_rejects_non_string_inputs_and_pairs_basin_sub_basin(tmp_path: Path) -> None:
+    bdir = _write_boundary_dir(tmp_path / "bdy")
+    plugin = BoundaryPlugin(base_url=bdir, cache_dir=tmp_path / "cache")
+
+    with pytest.raises(TypeError):
+        normalize_boundary_name(["Maharashtra"])
+    with pytest.raises(TypeError):
+        plugin.resolve_state(["Maharashtra"])
+    with pytest.raises(TypeError):
+        plugin.resolve_district(["Pune"])
+    with pytest.raises(TypeError):
+        plugin.resolve_basin(["Ganga"])
+    with pytest.raises(TypeError):
+        plugin.resolve_sub_basin(["Yamuna Upper"])
+    with pytest.raises(TypeError):
+        wrislib.locations("groundwater", state=["Maharashtra"], boundary_url=bdir)
+    with pytest.raises(TypeError):
+        wrislib.locations("groundwater", basin=["Ganga"], boundary_url=bdir)
+
+    idx = _sample_boundary_index("2026")
+    idx["sub_basins"].append({"sub_basin": "Shared Sub", "basin": "Ganga"})
+    idx["sub_basins"].append({"sub_basin": "Shared Sub", "basin": "Tapi"})
+    stations = pd.DataFrame(
+        [
+            {
+                "station_code": "S_GANGA",
+                "state": "Bihar",
+                "district": "Aurangabad",
+                "basin": "Ganga",
+                "sub_basin": "Shared Sub",
+            },
+            {
+                "station_code": "S_TAPI",
+                "state": "Maharashtra",
+                "district": "Pune",
+                "basin": "Tapi",
+                "sub_basin": "Shared Sub",
+            },
+            {
+                "station_code": "S_CROSS",
+                "state": "Maharashtra",
+                "district": "Pune",
+                "basin": "Tapi",
+                "sub_basin": "Yamuna Upper",
+            },
+        ]
+    )
+    bdir2 = _write_boundary_dir(tmp_path / "bdy2", index_payload=idx, stations_df=stations)
+    plugin2 = BoundaryPlugin(base_url=bdir2, cache_dir=tmp_path / "cache2")
+    matched, _ = plugin2.query_stations(
+        basin=["Ganga", "Tapi"],
+        sub_basin="Yamuna Upper",
+    )
+    assert list(matched["station_code"]) == []
+
+    matched_ganga, _ = plugin2.query_stations(basin="Ganga", sub_basin="Shared Sub")
+    assert list(matched_ganga["station_code"]) == ["S_GANGA"]
+

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import threading
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -9,9 +10,9 @@ from typing import Any
 
 import pandas as pd
 
-from ..config import get_config, validate_boundary_version
+from ..config import get_config, validate_boundary_version, validate_max_workers
 from ..core.boundaries import BoundaryPlugin
-from ..core.cache import ChunkCache, ist_today, validate_cache_flags
+from ..core.cache import ChunkCache, _slugify, ist_today, validate_cache_flags
 from ..core.client import ClientScope, WrisClient, build_proxy_dict
 from ..core.dates import _resolve_date_bounds, is_date_only_input
 from ..core.progress import ProgressBar
@@ -20,6 +21,7 @@ from ..core.transforms import _validate_out_path, export
 from ..exceptions import DataNotAvailableError
 from .adapter import (
     attach_catalog_metadata,
+    backfill_missing_mode,
     empty_cache_frame,
     filter_cached_observations,
     normalize_station_records,
@@ -180,6 +182,18 @@ def _fetch_span_bounds(
     return span_start.isoformat(), span_end.isoformat()
 
 
+def _station_cache_key(station_code: str) -> str:
+    digest = hashlib.sha256(station_code.encode("utf-8")).hexdigest()[:12]
+    return f"{_slugify(station_code)}_{digest}"
+
+
+def _cached_frame_matches_station(frame: pd.DataFrame, code: str) -> bool:
+    if "station_code" not in frame.columns:
+        return False
+    codes = frame["station_code"]
+    return bool(codes.notna().all() and codes.eq(code).all())
+
+
 def _resolve_targets(
     *,
     requested_codes: list[str] | None,
@@ -191,7 +205,6 @@ def _resolve_targets(
     bbox: tuple[float, float, float, float] | None,
     geometry: Any,
     agency: str | Iterable[str] | None,
-    normalized_mode: str,
     boundary: str | None,
     boundary_url: str | Path | None,
     cache: bool,
@@ -277,7 +290,7 @@ def _resolve_targets(
     matched = catalog.query(
         station=boundary_codes,
         agency=agency,
-        mode=normalized_mode,
+        mode="all",
         near=near,
         bbox=bbox,
         geometry=geometry,
@@ -322,7 +335,7 @@ def _plan_station_fetches(
     collected: list[pd.DataFrame] = []
     fetch_jobs: list[tuple[str, list[int]]] = []
     for code in station_codes:
-        parts = ("station", code)
+        parts = ("station", _station_cache_key(code))
         if cache and chunk_cache is not None:
             missing_years: list[int] = []
             for year in years:
@@ -331,9 +344,11 @@ def _plan_station_fetches(
                         "groundwater", parts, year, allow_stale=offline
                     )
                     if hit:
-                        if cached_df is not None and not cached_df.empty:
+                        if cached_df is None or cached_df.empty:
+                            continue
+                        if _cached_frame_matches_station(cached_df, code):
                             collected.append(cached_df)
-                        continue
+                            continue
                 if not offline:
                     missing_years.append(year)
             if missing_years:
@@ -383,7 +398,7 @@ def _fetch_single_station(
     if not cache or chunk_cache is None:
         return [normalized] if not normalized.empty else []
 
-    parts = ("station", code)
+    parts = ("station", _station_cache_key(code))
     slices: list[pd.DataFrame] = []
     for year in missing_years:
         if normalized.empty:
@@ -528,8 +543,9 @@ def _assemble_groundwater_result(
             f"{start_ts.date()} to {end_ts.date()}."
         )
 
+    combined = backfill_missing_mode(pd.concat(non_empty, ignore_index=True), catalog_df)
     filtered = filter_cached_observations(
-        pd.concat(non_empty, ignore_index=True),
+        combined,
         start=start_ts,
         end=end_ts,
         end_inclusive_day=end_inclusive_day,
@@ -615,9 +631,11 @@ def fetch_groundwater(
     validated_geom = validate_geometry(geometry) if geometry is not None else None
 
     cfg = get_config()
-    workers_requested = int(max_workers) if max_workers is not None else cfg.max_workers
-    if workers_requested < 1:
-        raise ValueError("max_workers must be at least 1")
+    workers_requested = (
+        validate_max_workers(max_workers)
+        if max_workers is not None
+        else validate_max_workers(cfg.max_workers)
+    )
 
     start_ts, end_ts = _resolve_date_bounds(start, end)
     end_inclusive_day = is_date_only_input(end)
@@ -637,7 +655,6 @@ def fetch_groundwater(
         bbox=validated_bbox,
         geometry=validated_geom,
         agency=agency,
-        normalized_mode=normalized_mode,
         boundary=boundary,
         boundary_url=boundary_url,
         cache=cache,

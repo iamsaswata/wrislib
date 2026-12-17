@@ -42,11 +42,23 @@ def validate_bbox(
     )
     if not all(math.isfinite(v) for v in (min_lon, min_lat, max_lon, max_lat)):
         raise ValueError("bbox values must be finite numbers")
+    if min_lon < -180.0 or min_lon > 180.0 or max_lon < -180.0 or max_lon > 180.0:
+        raise ValueError(
+            f"bbox longitude out of range [-180, 180]: ({min_lon}, {max_lon})"
+        )
+    if min_lat < -90.0 or min_lat > 90.0 or max_lat < -90.0 or max_lat > 90.0:
+        raise ValueError(
+            f"bbox latitude out of range [-90, 90]: ({min_lat}, {max_lat})"
+        )
     if min_lon > max_lon:
         raise ValueError(f"bbox min_lon ({min_lon}) must be <= max_lon ({max_lon})")
     if min_lat > max_lat:
         raise ValueError(f"bbox min_lat ({min_lat}) must be <= max_lat ({max_lat})")
     return min_lon, min_lat, max_lon, max_lat
+
+
+def _repair_geometry(geom: BaseGeometry) -> BaseGeometry:
+    return shapely.make_valid(geom) if not geom.is_valid else geom
 
 
 def _reproject_geoseries(series: gpd.GeoSeries) -> gpd.GeoSeries:
@@ -58,13 +70,18 @@ def _reproject_geoseries(series: gpd.GeoSeries) -> gpd.GeoSeries:
 def _union_geoseries(series: gpd.GeoSeries) -> BaseGeometry:
     reprojected = _reproject_geoseries(series)
     geoms = [
-        geom
+        repaired
         for geom in reprojected.tolist()
-        if isinstance(geom, BaseGeometry) and not geom.is_empty
+        if isinstance(geom, BaseGeometry)
+        and not geom.is_empty
+        and not (repaired := _repair_geometry(geom)).is_empty
     ]
     if not geoms:
         raise ValueError("geometry cannot be empty")
     merged = unary_union(geoms)
+    if merged is None or merged.is_empty:
+        raise ValueError("geometry cannot be empty")
+    merged = _repair_geometry(merged)
     if merged is None or merged.is_empty:
         raise ValueError("geometry cannot be empty")
     return merged
@@ -74,7 +91,10 @@ def validate_geometry(geometry: Any) -> BaseGeometry:
     if isinstance(geometry, BaseGeometry):
         if geometry.is_empty:
             raise ValueError("geometry cannot be empty")
-        return geometry
+        repaired = _repair_geometry(geometry)
+        if repaired is None or repaired.is_empty:
+            raise ValueError("geometry cannot be empty")
+        return repaired
     if isinstance(geometry, gpd.GeoDataFrame):
         if geometry.empty:
             raise ValueError("geometry cannot be empty")

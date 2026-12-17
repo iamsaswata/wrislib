@@ -433,12 +433,45 @@ def build_groundwater_json(
     catalog_path: Path,
     alias_to_canon: dict[str, str],
     spatial_bundle: tuple[STRtree, list[tuple[str | None, str | None]], list[Any]] | None,
+    boundaries_stations_path: Path | None = None,
 ) -> tuple[Path, int, int, int, float]:
     df = pd.read_parquet(catalog_path)
     if "dataset" in df.columns:
         df = df[df["dataset"] == "groundwater"].copy()
     else:
         df = df.copy()
+
+    boundary_cols = ("state", "district", "basin", "sub_basin")
+    missing_boundary_cols = [col for col in boundary_cols if col not in df.columns]
+    if boundaries_stations_path is not None:
+        if "station_code" not in df.columns:
+            raise ValueError(
+                f"Groundwater catalog {catalog_path} is missing required column 'station_code' "
+                "needed to join --boundaries-stations."
+            )
+        bnd = pd.read_parquet(boundaries_stations_path)
+        missing_bnd = [
+            col for col in ("station_code", *boundary_cols) if col not in bnd.columns
+        ]
+        if missing_bnd:
+            raise ValueError(
+                f"Boundaries stations file {boundaries_stations_path} is missing required "
+                f"column(s): {missing_bnd}."
+            )
+        bnd_dedup = (
+            bnd[["station_code", *boundary_cols]]
+            .dropna(subset=["station_code"])
+            .drop_duplicates(subset=["station_code"], keep="first")
+        )
+        drop_cols = [col for col in boundary_cols if col in df.columns]
+        if drop_cols:
+            df = df.drop(columns=drop_cols)
+        df = df.merge(bnd_dedup, on="station_code", how="left")
+    elif missing_boundary_cols:
+        raise ValueError(
+            f"Groundwater catalog {catalog_path} is missing boundary column(s) "
+            f"{missing_boundary_cols}; pass --boundaries-stations to join them by station_code."
+        )
 
     if len(df) > 0:
         df = df.dropna(subset=["station_code", "latitude", "longitude"])
@@ -680,6 +713,7 @@ def build_explorer_data(
     *,
     out_dir: Path = _DEFAULT_OUT_DIR,
     catalog: Path | None = None,
+    boundaries_stations: Path | None = None,
     subbasins_geojson: Path | None = None,
     states_geojson: Path | None = None,
     basins_json_path: Path = _BASINS_JSON_PATH,
@@ -708,7 +742,13 @@ def build_explorer_data(
     gw_gz_kb = 0.0
     if catalog is not None:
         gw_path, gw_total, gw_states, gw_agencies, gw_gz_kb = build_groundwater_json(
-            out_dir, Path(catalog), alias_to_canon, spatial_bundle
+            out_dir,
+            Path(catalog),
+            alias_to_canon,
+            spatial_bundle,
+            boundaries_stations_path=(
+                Path(boundaries_stations) if boundaries_stations is not None else None
+            ),
         )
     else:
         existing_gw = out_dir / "groundwater.json"
@@ -771,7 +811,13 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--catalog",
         type=Path,
         default=None,
-        help="Path to station_catalog.parquet for generating groundwater.json.",
+        help="Path to groundwater_catalog.parquet for generating groundwater.json.",
+    )
+    parser.add_argument(
+        "--boundaries-stations",
+        type=Path,
+        default=None,
+        help="Path to boundaries_<version>_stations.parquet for joining station boundaries.",
     )
     parser.add_argument(
         "--subbasins-geojson",
@@ -793,6 +839,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     summary = build_explorer_data(
         out_dir=args.out_dir,
         catalog=args.catalog,
+        boundaries_stations=args.boundaries_stations,
         subbasins_geojson=args.subbasins_geojson,
         states_geojson=args.states_geojson,
     )

@@ -13,10 +13,11 @@ from shapely.geometry import Polygon
 
 import wrislib
 from wrislib.config import WrisConfig
+from wrislib.core.cache import ChunkCache
 from wrislib.core.client import WrisClient
 from wrislib.exceptions import DataNotAvailableError
 from wrislib.groundwater.adapter import GROUNDWATER_COLUMNS
-from wrislib.groundwater.engine import STATION_ENDPOINT
+from wrislib.groundwater.engine import STATION_ENDPOINT, _station_cache_key
 
 
 class _FakeStationWrisClient:
@@ -579,3 +580,382 @@ def test_concurrent_fetch_cancels_pending_futures_on_worker_error(
 
     assert cancelled_count >= 1
     assert len(executed) < len(stations)
+
+
+def test_area_query_mode_filters_observations_after_retrieval(tmp_path: Path) -> None:
+    cat_path = _build_catalog(tmp_path / "gw_cat.parquet")
+    store = {
+        "00123": [
+            _row("2024-01-10T00:00:00", -6.3, "GGZ", "GPRS-Water Level"),
+            _row("2024-05-15T00:00:00", -2.5, "HGZ", "Manual WL"),
+        ],
+        "GW 02": [
+            _row("2024-01-12T00:00:00", 7.4, "HGZ", "Manual WL"),
+            _row("2024-06-20T00:00:00", -8.1, "GGZ", "GPRS-Water Level"),
+        ],
+    }
+    client = _FakeStationWrisClient(_make_handler(store))
+
+    st_manual = wrislib.stations(
+        "groundwater",
+        near=(21.1458, 79.0882, 20.0),
+        mode="manual",
+        catalog_url=cat_path,
+    )
+    assert list(st_manual["station_code"]) == ["GW 02"]
+
+    st_tele = wrislib.stations(
+        "groundwater",
+        near=(21.1458, 79.0882, 20.0),
+        mode="telemetric",
+        catalog_url=cat_path,
+    )
+    assert list(st_tele["station_code"]) == ["00123"]
+
+    gw_all = wrislib.groundwater(
+        near=(21.1458, 79.0882, 20.0),
+        start="2024-01-01",
+        end="2024-12-31",
+        mode="all",
+        cache=False,
+        catalog_url=cat_path,
+        progress=False,
+        client=client,
+    )
+    gw_manual = wrislib.groundwater(
+        near=(21.1458, 79.0882, 20.0),
+        start="2024-01-01",
+        end="2024-12-31",
+        mode="manual",
+        cache=False,
+        catalog_url=cat_path,
+        progress=False,
+        client=client,
+    )
+    gw_tele = wrislib.groundwater(
+        near=(21.1458, 79.0882, 20.0),
+        start="2024-01-01",
+        end="2024-12-31",
+        mode="telemetric",
+        cache=False,
+        catalog_url=cat_path,
+        progress=False,
+        client=client,
+    )
+
+    assert set(gw_manual["station_code"]) == {"00123", "GW 02"}
+    assert set(gw_manual["mode"]) == {"Manual"}
+    pd.testing.assert_frame_equal(
+        gw_manual.reset_index(drop=True),
+        gw_all[gw_all["mode"] == "Manual"].reset_index(drop=True),
+    )
+
+    assert set(gw_tele["station_code"]) == {"00123", "GW 02"}
+    assert set(gw_tele["mode"]) == {"Telemetric"}
+    pd.testing.assert_frame_equal(
+        gw_tele.reset_index(drop=True),
+        gw_all[gw_all["mode"] == "Telemetric"].reset_index(drop=True),
+    )
+
+
+def test_station_cache_identity_isolation_and_defense_in_depth(tmp_path: Path) -> None:
+    keys = [
+        _station_cache_key("MAHGW 510"),
+        _station_cache_key("MAHGW-510"),
+        _station_cache_key("mahgw 510"),
+        _station_cache_key("A/1"),
+        _station_cache_key("A-1"),
+    ]
+    assert len(set(keys)) == len(keys)
+
+    chunk_cache = ChunkCache(tmp_path / "key_paths")
+    paths = [chunk_cache.chunk_path("groundwater", ("station", k), 2024) for k in keys]
+    assert len(set(paths)) == len(paths)
+
+    cat_path = tmp_path / "cat.parquet"
+    pd.DataFrame(
+        [
+            {
+                "station_code": "MAHGW 510",
+                "station_name": "Rise_1",
+                "agency": "Maharashtra GW",
+                "latitude": 18.5,
+                "longitude": 73.9,
+                "mode": "Telemetric",
+                "well_type": "Piezometer",
+                "well_depth_m": 40.0,
+                "aquifer_type": "Basalt",
+            },
+            {
+                "station_code": "mahgw 510",
+                "station_name": "Lowercase_Well",
+                "agency": "Maharashtra GW",
+                "latitude": 18.6,
+                "longitude": 73.8,
+                "mode": "Manual",
+                "well_type": "Dug Well",
+                "well_depth_m": 15.0,
+                "aquifer_type": "Basalt",
+            },
+            {
+                "station_code": "A/1",
+                "station_name": "Slash_Well",
+                "agency": "CGWB",
+                "latitude": 19.0,
+                "longitude": 74.0,
+                "mode": "Telemetric",
+                "well_type": "Piezometer",
+                "well_depth_m": 50.0,
+                "aquifer_type": "Basalt",
+            },
+        ]
+    ).to_parquet(cat_path, index=False)
+
+    store = {
+        "MAHGW 510": [_row("2024-06-15T12:00:00", -12.34, "GGZ")],
+        "MAHGW-510": [],
+        "mahgw 510": [_row("2024-06-16T12:00:00", 5.5, "HGZ", "Manual WL")],
+        "A/1": [_row("2024-06-17T12:00:00", -9.0, "GGZ")],
+        "A-1": [],
+    }
+
+    fwd_cache = tmp_path / "fwd_cache"
+    fwd_client = _FakeStationWrisClient(_make_handler(store))
+    df_real = wrislib.groundwater(
+        "MAHGW 510",
+        start="2024-06-01",
+        end="2024-06-30",
+        cache=True,
+        cache_dir=fwd_cache,
+        catalog_url=cat_path,
+        progress=False,
+        client=fwd_client,
+    )
+    assert len(df_real) == 1
+    assert df_real.loc[0, "station_code"] == "MAHGW 510"
+    assert df_real.loc[0, "station_name"] == "Rise_1"
+    assert len(fwd_client.calls) == 1
+
+    with pytest.raises(DataNotAvailableError):
+        wrislib.groundwater(
+            "MAHGW-510",
+            start="2024-06-01",
+            end="2024-06-30",
+            cache=True,
+            cache_dir=fwd_cache,
+            catalog_url=cat_path,
+            progress=False,
+            client=fwd_client,
+        )
+    assert len(fwd_client.calls) == 2
+    assert fwd_client.calls[1][1]["station_code"] == "MAHGW-510"
+
+    df_lower = wrislib.groundwater(
+        "mahgw 510",
+        start="2024-06-01",
+        end="2024-06-30",
+        cache=True,
+        cache_dir=fwd_cache,
+        catalog_url=cat_path,
+        progress=False,
+        client=fwd_client,
+    )
+    assert len(df_lower) == 1
+    assert df_lower.loc[0, "station_code"] == "mahgw 510"
+    assert df_lower.loc[0, "station_name"] == "Lowercase_Well"
+    assert len(fwd_client.calls) == 3
+
+    df_slash = wrislib.groundwater(
+        "A/1",
+        start="2024-06-01",
+        end="2024-06-30",
+        cache=True,
+        cache_dir=fwd_cache,
+        catalog_url=cat_path,
+        progress=False,
+        client=fwd_client,
+    )
+    assert df_slash.loc[0, "station_code"] == "A/1"
+    with pytest.raises(DataNotAvailableError):
+        wrislib.groundwater(
+            "A-1",
+            start="2024-06-01",
+            end="2024-06-30",
+            cache=True,
+            cache_dir=fwd_cache,
+            catalog_url=cat_path,
+            progress=False,
+            client=fwd_client,
+        )
+
+    rev_cache = tmp_path / "rev_cache"
+    rev_client = _FakeStationWrisClient(_make_handler(store))
+    with pytest.raises(DataNotAvailableError):
+        wrislib.groundwater(
+            "MAHGW-510",
+            start="2024-06-01",
+            end="2024-06-30",
+            cache=True,
+            cache_dir=rev_cache,
+            catalog_url=cat_path,
+            progress=False,
+            client=rev_client,
+        )
+    assert len(rev_client.calls) == 1
+
+    df_after_empty = wrislib.groundwater(
+        "MAHGW 510",
+        start="2024-06-01",
+        end="2024-06-30",
+        cache=True,
+        cache_dir=rev_cache,
+        catalog_url=cat_path,
+        progress=False,
+        client=rev_client,
+    )
+    assert len(df_after_empty) == 1
+    assert df_after_empty.loc[0, "station_code"] == "MAHGW 510"
+    assert df_after_empty.loc[0, "station_name"] == "Rise_1"
+    assert len(rev_client.calls) == 2
+
+    tampered_cache = ChunkCache(tmp_path / "tampered_cache")
+    foreign_df = pd.DataFrame(
+        [
+            {
+                "station_code": "MAHGW 510",
+                "datetime": pd.Timestamp("2024-06-15 12:00:00"),
+                "depth_m": 12.34,
+                "unit": "m",
+                "datatype_code": "GGZ",
+                "datatype_description": "GPRS-Water Level",
+                "mode": "Telemetric",
+            }
+        ]
+    )
+    tampered_cache.write(
+        "groundwater",
+        ("station", _station_cache_key("MAHGW-510")),
+        2024,
+        foreign_df,
+    )
+    tampered_client = _FakeStationWrisClient(
+        _make_handler(
+            {
+                "MAHGW-510": [_row("2024-06-20T00:00:00", -9.87, "GGZ")],
+            }
+        )
+    )
+    df_recovered = wrislib.groundwater(
+        "MAHGW-510",
+        start="2024-06-01",
+        end="2024-06-30",
+        cache=True,
+        cache_dir=tmp_path / "tampered_cache",
+        catalog_url=cat_path,
+        progress=False,
+        client=tampered_client,
+    )
+    assert len(tampered_client.calls) == 1
+    assert tampered_client.calls[0][1]["station_code"] == "MAHGW-510"
+    assert list(df_recovered["station_code"]) == ["MAHGW-510"]
+    assert df_recovered["depth_m"].tolist() == [9.87]
+
+
+def test_max_workers_validation_in_configure_and_groundwater(tmp_path: Path) -> None:
+    for bad_type in (True, False, "4", 2.5):
+        with pytest.raises(TypeError, match="max_workers"):
+            wrislib.configure(max_workers=bad_type)
+        with pytest.raises(TypeError, match="max_workers"):
+            wrislib.groundwater("GW001", start="2024-01-01", max_workers=bad_type)
+
+    for bad_val in (0, -3, 33, 1000):
+        with pytest.raises(ValueError, match="max_workers"):
+            wrislib.configure(max_workers=bad_val)
+        with pytest.raises(ValueError, match="max_workers"):
+            wrislib.groundwater("GW001", start="2024-01-01", max_workers=bad_val)
+
+    wrislib.configure(max_workers=32)
+    assert wrislib.get_config().max_workers == 32
+    wrislib.reset_config()
+
+
+def test_cached_null_mode_backfilled_from_catalog_before_mode_filter(tmp_path: Path) -> None:
+    cat_path = tmp_path / "catalog.parquet"
+    pd.DataFrame(
+        [
+            {
+                "station_code": "GW_MANUAL_NULL",
+                "station_name": "Manual Well",
+                "agency": "CGWB",
+                "latitude": 18.5,
+                "longitude": 73.8,
+                "mode": "Manual",
+                "well_type": "Dug Well",
+                "well_depth_m": 15.0,
+                "aquifer_type": "Basalt",
+            },
+            {
+                "station_code": "GW_TELE_NULL",
+                "station_name": "Tele Well",
+                "agency": "CGWB",
+                "latitude": 18.6,
+                "longitude": 73.9,
+                "mode": "Telemetric",
+                "well_type": "Piezometer",
+                "well_depth_m": 45.0,
+                "aquifer_type": "Basalt",
+            },
+        ]
+    ).to_parquet(cat_path, index=False)
+
+    cache_dir = tmp_path / "cache"
+    chunk_cache = ChunkCache(cache_dir)
+    for code, depth in (("GW_MANUAL_NULL", 6.2), ("GW_TELE_NULL", 14.8)):
+        cached_df = pd.DataFrame(
+            [
+                {
+                    "station_code": code,
+                    "datetime": pd.Timestamp("2024-06-15 00:00:00"),
+                    "depth_m": depth,
+                    "raw_value": depth,
+                    "unit": "m",
+                    "datatype_code": "UNK",
+                    "mode": None,
+                    "is_elevation": False,
+                }
+            ]
+        )
+        chunk_cache.write(
+            "groundwater",
+            ("station", _station_cache_key(code)),
+            2024,
+            cached_df,
+        )
+
+    manual_df = wrislib.groundwater(
+        ["GW_MANUAL_NULL", "GW_TELE_NULL"],
+        start="2024-06-01",
+        end="2024-06-30",
+        mode="manual",
+        cache=True,
+        offline=True,
+        cache_dir=cache_dir,
+        catalog_url=cat_path,
+        progress=False,
+    )
+    assert list(manual_df["station_code"]) == ["GW_MANUAL_NULL"]
+    assert list(manual_df["mode"]) == ["Manual"]
+
+    tele_df = wrislib.groundwater(
+        ["GW_MANUAL_NULL", "GW_TELE_NULL"],
+        start="2024-06-01",
+        end="2024-06-30",
+        mode="telemetric",
+        cache=True,
+        offline=True,
+        cache_dir=cache_dir,
+        catalog_url=cat_path,
+        progress=False,
+    )
+    assert list(tele_df["station_code"]) == ["GW_TELE_NULL"]
+    assert list(tele_df["mode"]) == ["Telemetric"]

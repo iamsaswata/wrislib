@@ -1277,3 +1277,74 @@ def test_export_geojson_geodataframe_non_point_custom_geom_and_plain_dataframe(
     assert plain_payload["features"][1]["geometry"] is None
     assert plain_payload["features"][1]["properties"]["latitude"] is None
     assert plain_payload["features"][1]["properties"]["longitude"] == pytest.approx(79.0882)
+
+
+def test_stations_from_dataframe_all_none_agency_uncataloged() -> None:
+    uncataloged = pd.DataFrame(
+        [
+            {
+                "station_code": "UNC001",
+                "station_name": None,
+                "agency": None,
+                "latitude": np.nan,
+                "longitude": np.nan,
+                "datetime": pd.Timestamp("2024-06-01"),
+                "depth_m": 10.5,
+            },
+            {
+                "station_code": "UNC001",
+                "station_name": None,
+                "agency": None,
+                "latitude": np.nan,
+                "longitude": np.nan,
+                "datetime": pd.Timestamp("2024-06-10"),
+                "depth_m": 11.2,
+            },
+            {
+                "station_code": "UNC002",
+                "station_name": None,
+                "agency": None,
+                "latitude": np.nan,
+                "longitude": np.nan,
+                "datetime": pd.Timestamp("2024-06-05"),
+                "depth_m": 8.0,
+            },
+        ]
+    )
+    stations = wrislib.stations.from_dataframe(uncataloged)
+    assert list(stations["station_code"]) == ["UNC001", "UNC002"]
+    assert list(stations["n_obs"]) == [2, 1]
+    assert stations["agency"].isna().all()
+    assert stations.loc[0, "first_date"] == pd.Timestamp("2024-06-01")
+    assert stations.loc[0, "last_date"] == pd.Timestamp("2024-06-10")
+
+
+def test_filter_spatial_repairs_invalid_bowtie_geometry_and_enforces_bbox_bounds() -> None:
+    import geopandas as gpd
+    from shapely.geometry import Polygon
+
+    bowtie = Polygon([(73.0, 18.0), (75.0, 20.0), (75.0, 18.0), (73.0, 20.0), (73.0, 18.0)])
+    assert not bowtie.is_valid
+
+    points_df = pd.DataFrame(
+        [
+            {"station_code": "LEFT_LOBE", "latitude": 19.0, "longitude": 73.2},
+            {"station_code": "RIGHT_LOBE", "latitude": 19.0, "longitude": 74.8},
+            {"station_code": "OUTSIDE", "latitude": 19.8, "longitude": 74.0},
+        ]
+    )
+    direct = wrislib.filter_spatial(points_df, geometry=bowtie)
+    assert list(direct["station_code"]) == ["LEFT_LOBE", "RIGHT_LOBE"]
+
+    gdf = gpd.GeoDataFrame({"name": ["bowtie"]}, geometry=[bowtie], crs="EPSG:4326")
+    from_gdf = wrislib.filter_spatial(points_df, geometry=gdf)
+    assert list(from_gdf["station_code"]) == ["LEFT_LOBE", "RIGHT_LOBE"]
+
+    for bad_bbox in (
+        (-181.0, 10.0, 80.0, 20.0),
+        (70.0, 10.0, 181.0, 20.0),
+        (70.0, -91.0, 80.0, 20.0),
+        (70.0, 10.0, 80.0, 91.0),
+    ):
+        with pytest.raises(ValueError, match="out of range"):
+            wrislib.filter_spatial(points_df, bbox=bad_bbox)

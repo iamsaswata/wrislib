@@ -28,6 +28,7 @@ _PERIOD_MONTH_RE = re.compile(r"^(\d{4})-(\d{2})$")
 _MANIFEST_NAME = "manifest.json"
 _MANIFEST_VERSION = 1
 _WRITTEN_AT_KEY: bytes = b"wrislib_written_at"
+_AUX_JSON_CACHE_DIRS: frozenset[str] = frozenset({"boundaries", "catalog", "bulletins"})
 
 
 def utc_now() -> datetime:
@@ -798,6 +799,13 @@ class ChunkCache:
                     if parquet_file.is_file():
                         parquet_file.unlink(missing_ok=True)
                         deleted += 1
+                for aux_dir_name in _AUX_JSON_CACHE_DIRS:
+                    aux_dir = self.cache_dir / aux_dir_name
+                    if aux_dir.is_dir():
+                        for json_file in list(aux_dir.rglob("*.json")):
+                            if json_file.is_file():
+                                json_file.unlink(missing_ok=True)
+                                deleted += 1
                 _prune_empty_dirs(self.cache_dir, self.cache_dir)
                 manifest["entries"] = {}
                 if self._manifest_path.exists():
@@ -810,6 +818,11 @@ class ChunkCache:
                     if parquet_file.is_file():
                         parquet_file.unlink(missing_ok=True)
                         deleted += 1
+                if slug in _AUX_JSON_CACHE_DIRS:
+                    for json_file in list(target_dir.rglob("*.json")):
+                        if json_file.is_file():
+                            json_file.unlink(missing_ok=True)
+                            deleted += 1
                 _prune_empty_dirs(target_dir, self.cache_dir)
                 if target_dir.exists():
                     try:

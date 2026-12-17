@@ -16,6 +16,7 @@ from wrislib.config import WrisConfig
 from wrislib.core import cache as cache_module
 from wrislib.core.cache import ChunkCache
 from wrislib.exceptions import DataNotAvailableError
+from wrislib.groundwater.engine import _station_cache_key
 from wrislib.reservoir.adapter import ReservoirAdapter
 from wrislib.reservoir.engine import _read_cwc_per_dam_cached
 
@@ -856,7 +857,7 @@ def test_parquet_footer_written_at_beats_forward_mtime_without_manifest(
     now = datetime(2024, 6, 15, 12, 0, tzinfo=timezone.utc)
     _set_clock(monkeypatch, lambda: now)
 
-    parts = ("station", "W1")
+    parts = ("station", _station_cache_key("W1"))
     cache_dir = tmp_path / "footer_mtime"
     cat_path = _write_sample_gw_catalog(tmp_path / "footer_cat.parquet", "W1")
     cache = ChunkCache(cache_dir)

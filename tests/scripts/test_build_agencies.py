@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
+import pytest
 
 from wrislib.exceptions import ApiError
 
@@ -183,3 +184,60 @@ def test_build_agencies_live_probe_filters_broken_gw_and_verifies_reservoir(
     assert ("Odisha", "APWRIMS") in res_pairs
     assert ("Gujarat", "BrokenAgency") not in res_pairs
     assert ("Jammu & Kashmir", "CWC") not in res_pairs
+
+
+def test_build_agencies_requires_and_joins_boundaries_stations(tmp_path: Path) -> None:
+    catalog_path = tmp_path / "groundwater_catalog.parquet"
+    pd.DataFrame(
+        [
+            {"station_code": "ST1", "agency": "CGWB"},
+            {"station_code": "ST2", "agency": "Mizoram"},
+            {"station_code": "ST3", "agency": "CGWB"},
+        ]
+    ).to_parquet(catalog_path, index=False)
+
+    boundaries_path = tmp_path / "boundaries_2026_stations.parquet"
+    pd.DataFrame(
+        [
+            {"station_code": "ST1", "state": "Ladakh", "district": "Leh", "basin": "Indus", "sub_basin": "Indus Upper"},
+            {"station_code": "ST2", "state": "Mizoram", "district": "Aizawl", "basin": "Barak", "sub_basin": "Barak"},
+            {
+                "station_code": "ST3",
+                "state": "The Dadra and Nagar Haveli and Daman and Diu",
+                "district": "Dadra and Nagar Haveli",
+                "basin": "West Flowing",
+                "sub_basin": "West Flowing",
+            },
+        ]
+    ).to_parquet(boundaries_path, index=False)
+
+    out_path = tmp_path / "agencies.json"
+    with pytest.raises(ValueError, match="boundaries-stations"):
+        build_agencies.main(
+            [
+                "--catalog",
+                str(catalog_path),
+                "--out",
+                str(out_path),
+                "--skip-network",
+            ]
+        )
+
+    rc = build_agencies.main(
+        [
+            "--catalog",
+            str(catalog_path),
+            "--boundaries-stations",
+            str(boundaries_path),
+            "--out",
+            str(out_path),
+            "--skip-network",
+        ]
+    )
+    assert rc == 0
+    payload = json.loads(out_path.read_text(encoding="utf-8"))
+    assert payload["datasets"]["groundwater"] == [
+        {"agency": "CGWB", "state": "Ladakh"},
+        {"agency": "Mizoram", "state": "Mizoram"},
+        {"agency": "CGWB", "state": "The Dadra and Nagar Haveli and Daman and Diu"},
+    ]

@@ -17,9 +17,64 @@ AGENCY_COLUMNS: list[str] = ["agency", "state"]
 _DEFAULT_AGENCIES_DATA_PATH: Path = (
     Path(__file__).resolve().parent.parent / "data" / "agencies.json"
 )
+_OFFICIAL_STATES: tuple[str, ...] = (
+    "Andaman and Nicobar Islands",
+    "Andhra Pradesh",
+    "Arunachal Pradesh",
+    "Assam",
+    "Bihar",
+    "Chandigarh",
+    "Chhattisgarh",
+    "Delhi",
+    "Goa",
+    "Gujarat",
+    "Haryana",
+    "Himachal Pradesh",
+    "Jammu and Kashmir",
+    "Jharkhand",
+    "Karnataka",
+    "Kerala",
+    "Ladakh",
+    "Lakshadweep",
+    "Madhya Pradesh",
+    "Maharashtra",
+    "Manipur",
+    "Meghalaya",
+    "Mizoram",
+    "Nagaland",
+    "Odisha",
+    "Puducherry",
+    "Punjab",
+    "Rajasthan",
+    "Sikkim",
+    "Tamil Nadu",
+    "Telangana",
+    "The Dadra and Nagar Haveli and Daman and Diu",
+    "Tripura",
+    "Uttar Pradesh",
+    "Uttarakhand",
+    "West Bengal",
+)
 _AGENCY_STATE_ALIASES: dict[str, str] = {
     **STATE_ALIASES,
     "gujrat": "gujarat",
+    "a and n islands": "andaman and nicobar islands",
+    "andaman and nicobar": "andaman and nicobar islands",
+    "andaman and nicobar islands": "andaman and nicobar islands",
+    "andaman nicobar": "andaman and nicobar islands",
+    "dadra and nagar haveli": "the dadra and nagar haveli and daman and diu",
+    "dadra and nagar haveli and daman and diu": "the dadra and nagar haveli and daman and diu",
+    "dadra nagar haveli": "the dadra and nagar haveli and daman and diu",
+    "daman and diu": "the dadra and nagar haveli and daman and diu",
+    "dnh and dd": "the dadra and nagar haveli and daman and diu",
+    "dnhdd": "the dadra and nagar haveli and daman and diu",
+    "delhi nct": "delhi",
+    "national capital territory of delhi": "delhi",
+    "jammu and kasmir": "jammu and kashmir",
+}
+_OFFICIAL_STATES_BY_NORM: dict[str, str] = {
+    _AGENCY_STATE_ALIASES.get(normalize_name(name), normalize_name(name)): name
+    for name in _OFFICIAL_STATES
 }
 
 
@@ -90,13 +145,20 @@ class AgencyRegistry:
         key = _normalize_state_key(state)
         if key and key in self._all_states_by_norm:
             return self._all_states_by_norm[key]
+        if key and key in _OFFICIAL_STATES_BY_NORM:
+            return _OFFICIAL_STATES_BY_NORM[key]
         loc_registry = get_registry()
         try:
             loc_state = loc_registry.resolve_state(state)
             loc_key = _normalize_state_key(loc_state.state)
-            return self._all_states_by_norm.get(loc_key, loc_state.state)
+            return self._all_states_by_norm.get(
+                loc_key,
+                _OFFICIAL_STATES_BY_NORM.get(loc_key, loc_state.state),
+            )
         except LocationNotFoundError:
             candidates: dict[str, str] = dict(self._all_states_by_norm)
+            for norm_key, official_name in _OFFICIAL_STATES_BY_NORM.items():
+                candidates.setdefault(norm_key, official_name)
             for rec in loc_registry.list_states():
                 rec_key = _normalize_state_key(rec.state)
                 if rec_key:

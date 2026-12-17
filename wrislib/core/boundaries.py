@@ -45,7 +45,9 @@ _INDEX_MEMO = FileMemoCache(maxsize=8)
 
 
 def normalize_boundary_name(text: str) -> str:
-    decomposed = unicodedata.normalize("NFKD", str(text))
+    if not isinstance(text, str):
+        raise TypeError(f"Expected a string, got {type(text).__name__}")
+    decomposed = unicodedata.normalize("NFKD", text)
     stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
     lowered = stripped.lower().replace("&", " and ")
     return _SPACES_RE.sub(" ", _PUNCTUATION_RE.sub(" ", lowered)).strip()
@@ -374,6 +376,8 @@ def _matches_search(
 
 
 def _resolve_top_level(level: _TopLevelIndex, name: str, label: str) -> str:
+    if not isinstance(name, str):
+        raise TypeError(f"{label} must be a string, got {type(name).__name__}")
     key = normalize_boundary_name(name)
     if not key:
         raise LocationNotFoundError(f"Unknown {label} {name!r}.")
@@ -402,6 +406,8 @@ def _resolve_child_level(
     child_kwarg: str,
     on_missing: Callable[[str, set[str] | None], None] | None = None,
 ) -> tuple[str, str]:
+    if not isinstance(name, str):
+        raise TypeError(f"{label} must be a string, got {type(name).__name__}")
     key = normalize_boundary_name(name)
     if not key:
         raise LocationNotFoundError(f"Unknown {label} {name!r}.")
@@ -581,6 +587,8 @@ class BoundaryPlugin:
     def resolve_state(
         self, name: str, *, cache: bool = True, offline: bool = False, refresh: bool = False, proxy: str | None = None
     ) -> str:
+        if not isinstance(name, str):
+            raise TypeError(f"state must be a string, got {type(name).__name__}")
         index = self._load_index(cache=cache, offline=offline, refresh=refresh, proxy=proxy)
         return _resolve_top_level(index.states, name, "state")
 
@@ -594,6 +602,8 @@ class BoundaryPlugin:
         refresh: bool = False,
         proxy: str | None = None,
     ) -> tuple[str, str]:
+        if not isinstance(name, str):
+            raise TypeError(f"district must be a string, got {type(name).__name__}")
         state_items = normalize_str_or_iterable(states, "states")
         index = self._load_index(cache=cache, offline=offline, refresh=refresh, proxy=proxy)
         return self._resolve_district_in(index, name, _resolve_many_top(index.states, state_items, "state"))
@@ -601,6 +611,8 @@ class BoundaryPlugin:
     def resolve_basin(
         self, name: str, *, cache: bool = True, offline: bool = False, refresh: bool = False, proxy: str | None = None
     ) -> str:
+        if not isinstance(name, str):
+            raise TypeError(f"basin must be a string, got {type(name).__name__}")
         index = self._load_index(cache=cache, offline=offline, refresh=refresh, proxy=proxy)
         return _resolve_top_level(index.basins, name, "basin")
 
@@ -614,6 +626,8 @@ class BoundaryPlugin:
         refresh: bool = False,
         proxy: str | None = None,
     ) -> tuple[str, str]:
+        if not isinstance(name, str):
+            raise TypeError(f"sub-basin must be a string, got {type(name).__name__}")
         basin_items = normalize_str_or_iterable(basins, "basins")
         index = self._load_index(cache=cache, offline=offline, refresh=refresh, proxy=proxy)
         return self._resolve_sub_basin_in(index, name, _resolve_many_top(index.basins, basin_items, "basin"))
@@ -675,8 +689,19 @@ class BoundaryPlugin:
             mask &= stations_df["state"].isin(set(resolved_states))
 
         if resolved_sub_basins is not None:
-            mask &= stations_df["sub_basin"].isin({sb_name for sb_name, _ in resolved_sub_basins})
-        if resolved_basins is not None:
+            if resolved_basins is not None:
+                sb_pair_mask = pd.Series(False, index=stations_df.index, dtype="bool")
+                for sb_name, basin_name in resolved_sub_basins:
+                    sb_pair_mask |= (
+                        (stations_df["sub_basin"] == sb_name)
+                        & (stations_df["basin"] == basin_name)
+                    )
+                mask &= sb_pair_mask
+            else:
+                mask &= stations_df["sub_basin"].isin(
+                    {sb_name for sb_name, _ in resolved_sub_basins}
+                )
+        elif resolved_basins is not None:
             mask &= stations_df["basin"].isin(set(resolved_basins))
 
         return stations_df.loc[mask, out_cols].reset_index(drop=True), attached_columns
@@ -699,6 +724,10 @@ class BoundaryPlugin:
             raise ValueError(f"Invalid level {level!r}. Choose one of: {', '.join(_VALID_LEVELS)}.")
         if search is not None and not isinstance(search, str):
             raise TypeError(f"Unsupported search type: {type(search).__name__}")
+        if state is not None and not isinstance(state, str):
+            raise TypeError(f"Unsupported state type: {type(state).__name__}")
+        if basin is not None and not isinstance(basin, str):
+            raise TypeError(f"Unsupported basin type: {type(basin).__name__}")
         if normalized_level in ("state", "district") and basin is not None:
             raise ValueError(
                 f"Cannot filter level={normalized_level!r} by basin=. Use level='basin' or level='sub_basin'."

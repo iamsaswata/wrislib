@@ -454,3 +454,56 @@ def test_annual_covers_month_has_for_window_and_is_incomplete_subyear(
         2024,
         window_end=pd.Timestamp("2024-12-31"),
     )
+
+
+def test_chunk_cache_clear_removes_boundary_and_catalog_json_while_preserving_manifest(
+    tmp_path: Path,
+) -> None:
+    cache = ChunkCache(tmp_path)
+    df = pd.DataFrame([{"station_code": "S1", "datetime": pd.Timestamp("2024-01-01"), "depth_m": 5.0}])
+    cache.write("groundwater", ("station", "s1"), 2024, df)
+
+    bdy_dir = tmp_path / "boundaries" / "2026"
+    bdy_dir.mkdir(parents=True)
+    bdy_parquet = bdy_dir / "boundaries_2026_stations.parquet"
+    bdy_index = bdy_dir / "boundaries_2026_index.json"
+    bdy_meta = bdy_dir / "boundaries_2026_index.meta.json"
+    df.to_parquet(bdy_parquet, index=False)
+    bdy_index.write_text('{"meta": {}}', encoding="utf-8")
+    bdy_meta.write_text('{"fetched_at": "2024-01-01T00:00:00Z"}', encoding="utf-8")
+
+    cat_dir = tmp_path / "catalog"
+    cat_dir.mkdir(parents=True)
+    cat_parquet = cat_dir / "groundwater_catalog.parquet"
+    cat_meta = cat_dir / "groundwater_catalog.meta.json"
+    df.to_parquet(cat_parquet, index=False)
+    cat_meta.write_text('{"fetched_at": "2024-01-01T00:00:00Z"}', encoding="utf-8")
+
+    removed_bdy = cache.clear("boundaries")
+    assert removed_bdy == 3
+    assert not bdy_parquet.exists()
+    assert not bdy_index.exists()
+    assert not bdy_meta.exists()
+    assert not (tmp_path / "boundaries").exists()
+    assert cat_meta.exists()
+    assert (tmp_path / "manifest.json").exists()
+
+    removed_cat = cache.clear("catalog")
+    assert removed_cat == 2
+    assert not cat_parquet.exists()
+    assert not cat_meta.exists()
+    assert not (tmp_path / "catalog").exists()
+    assert (tmp_path / "manifest.json").exists()
+
+    bdy_dir.mkdir(parents=True)
+    bdy_index.write_text('{"meta": {}}', encoding="utf-8")
+    bdy_meta.write_text('{"fetched_at": "2024-01-01T00:00:00Z"}', encoding="utf-8")
+    cat_dir.mkdir(parents=True)
+    cat_meta.write_text('{"fetched_at": "2024-01-01T00:00:00Z"}', encoding="utf-8")
+
+    removed_all = cache.clear()
+    assert removed_all == 4
+    assert not bdy_index.exists()
+    assert not bdy_meta.exists()
+    assert not cat_meta.exists()
+    assert (tmp_path / "manifest.json").exists()

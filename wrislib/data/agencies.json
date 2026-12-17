@@ -4,7 +4,7 @@
     "groundwater": [
       {
         "agency": "CGWB",
-        "state": "Andaman & Nicobar"
+        "state": "Andaman and Nicobar Islands"
       },
       {
         "agency": "Andhra Pradesh GW",
@@ -12,6 +12,10 @@
       },
       {
         "agency": "CGWB",
+        "state": "Andhra Pradesh"
+      },
+      {
+        "agency": "Telangana GW",
         "state": "Andhra Pradesh"
       },
       {
@@ -31,6 +35,14 @@
         "state": "Bihar"
       },
       {
+        "agency": "Jharkhand GW",
+        "state": "Bihar"
+      },
+      {
+        "agency": "UPGW",
+        "state": "Bihar"
+      },
+      {
         "agency": "CGWB",
         "state": "Chandigarh"
       },
@@ -43,8 +55,8 @@
         "state": "Chhattisgarh"
       },
       {
-        "agency": "CGWB",
-        "state": "Dadra & Nagar Haveli"
+        "agency": "Odisha GW",
+        "state": "Chhattisgarh"
       },
       {
         "agency": "CGWB",
@@ -52,6 +64,10 @@
       },
       {
         "agency": "Delhi SW GW",
+        "state": "Delhi"
+      },
+      {
+        "agency": "Haryana GW",
         "state": "Delhi"
       },
       {
@@ -75,11 +91,23 @@
         "state": "Haryana"
       },
       {
+        "agency": "Delhi SW GW",
+        "state": "Haryana"
+      },
+      {
         "agency": "Haryana GW",
         "state": "Haryana"
       },
       {
         "agency": "Irrigation & Water Resources Department, Haryana",
+        "state": "Haryana"
+      },
+      {
+        "agency": "Punjab GW",
+        "state": "Haryana"
+      },
+      {
+        "agency": "UPGW",
         "state": "Haryana"
       },
       {
@@ -91,8 +119,16 @@
         "state": "Himachal Pradesh"
       },
       {
+        "agency": "Punjab GW",
+        "state": "Himachal Pradesh"
+      },
+      {
         "agency": "CGWB",
-        "state": "Jammu & Kashmir"
+        "state": "Jammu and Kashmir"
+      },
+      {
+        "agency": "Bihar GW",
+        "state": "Jharkhand"
       },
       {
         "agency": "CGWB",
@@ -100,6 +136,10 @@
       },
       {
         "agency": "Jharkhand GW",
+        "state": "Jharkhand"
+      },
+      {
+        "agency": "Odisha GW",
         "state": "Jharkhand"
       },
       {
@@ -111,12 +151,32 @@
         "state": "Karnataka"
       },
       {
+        "agency": "Tamil Nadu SW GW",
+        "state": "Karnataka"
+      },
+      {
         "agency": "CGWB",
+        "state": "Kerala"
+      },
+      {
+        "agency": "Karnataka GW",
         "state": "Kerala"
       },
       {
         "agency": "Kerala Ground Water",
         "state": "Kerala"
+      },
+      {
+        "agency": "Tamil Nadu SW GW",
+        "state": "Kerala"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Ladakh"
+      },
+      {
+        "agency": "Haryana GW",
+        "state": "Ladakh"
       },
       {
         "agency": "CGWB",
@@ -127,7 +187,23 @@
         "state": "Madhya Pradesh"
       },
       {
+        "agency": "Rajasthan GW",
+        "state": "Madhya Pradesh"
+      },
+      {
+        "agency": "UPGW",
+        "state": "Madhya Pradesh"
+      },
+      {
         "agency": "CGWB",
+        "state": "Maharashtra"
+      },
+      {
+        "agency": "Karnataka GW",
+        "state": "Maharashtra"
+      },
+      {
+        "agency": "Madhya Pradesh GW",
         "state": "Maharashtra"
       },
       {
@@ -152,10 +228,30 @@
       },
       {
         "agency": "CGWB",
-        "state": "Nagaland"
+        "state": "Mizoram"
+      },
+      {
+        "agency": "Mizoram",
+        "state": "Mizoram"
       },
       {
         "agency": "CGWB",
+        "state": "Nagaland"
+      },
+      {
+        "agency": "Nagaland",
+        "state": "Nagaland"
+      },
+      {
+        "agency": "Andhra Pradesh GW",
+        "state": "Odisha"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Odisha"
+      },
+      {
+        "agency": "Jharkhand GW",
         "state": "Odisha"
       },
       {
@@ -167,11 +263,27 @@
         "state": "Puducherry"
       },
       {
+        "agency": "Kerala Ground Water",
+        "state": "Puducherry"
+      },
+      {
         "agency": "Puducherry",
         "state": "Puducherry"
       },
       {
+        "agency": "Tamil Nadu SW GW",
+        "state": "Puducherry"
+      },
+      {
         "agency": "CGWB",
+        "state": "Punjab"
+      },
+      {
+        "agency": "Haryana GW",
+        "state": "Punjab"
+      },
+      {
+        "agency": "Himachal Pradesh",
         "state": "Punjab"
       },
       {
@@ -183,11 +295,35 @@
         "state": "Rajasthan"
       },
       {
+        "agency": "Gujarat SW GW",
+        "state": "Rajasthan"
+      },
+      {
+        "agency": "Haryana GW",
+        "state": "Rajasthan"
+      },
+      {
+        "agency": "Madhya Pradesh GW",
+        "state": "Rajasthan"
+      },
+      {
         "agency": "Rajasthan GW",
         "state": "Rajasthan"
       },
       {
+        "agency": "UPGW",
+        "state": "Rajasthan"
+      },
+      {
+        "agency": "Andhra Pradesh GW",
+        "state": "Tamil Nadu"
+      },
+      {
         "agency": "CGWB",
+        "state": "Tamil Nadu"
+      },
+      {
+        "agency": "Kerala Ground Water",
         "state": "Tamil Nadu"
       },
       {
@@ -195,12 +331,24 @@
         "state": "Tamil Nadu"
       },
       {
+        "agency": "Andhra Pradesh GW",
+        "state": "Telangana"
+      },
+      {
         "agency": "CGWB",
+        "state": "Telangana"
+      },
+      {
+        "agency": "Maharashtra GW",
         "state": "Telangana"
       },
       {
         "agency": "Telangana GW",
         "state": "Telangana"
+      },
+      {
+        "agency": "CGWB",
+        "state": "The Dadra and Nagar Haveli and Daman and Diu"
       },
       {
         "agency": "CGWB",
@@ -211,7 +359,31 @@
         "state": "Tripura"
       },
       {
+        "agency": "Bihar GW",
+        "state": "Uttar Pradesh"
+      },
+      {
         "agency": "CGWB",
+        "state": "Uttar Pradesh"
+      },
+      {
+        "agency": "Delhi SW GW",
+        "state": "Uttar Pradesh"
+      },
+      {
+        "agency": "Haryana GW",
+        "state": "Uttar Pradesh"
+      },
+      {
+        "agency": "Irrigation & Water Resources Department, Haryana",
+        "state": "Uttar Pradesh"
+      },
+      {
+        "agency": "Madhya Pradesh GW",
+        "state": "Uttar Pradesh"
+      },
+      {
+        "agency": "Rajasthan GW",
         "state": "Uttar Pradesh"
       },
       {
@@ -219,7 +391,15 @@
         "state": "Uttar Pradesh"
       },
       {
+        "agency": "Uttarakhand",
+        "state": "Uttar Pradesh"
+      },
+      {
         "agency": "CGWB",
+        "state": "Uttarakhand"
+      },
+      {
+        "agency": "UPGW",
         "state": "Uttarakhand"
       },
       {

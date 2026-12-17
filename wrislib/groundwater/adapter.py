@@ -305,6 +305,51 @@ def filter_cached_observations(
     )
 
 
+def backfill_missing_mode(
+    obs_df: pd.DataFrame,
+    catalog_df: pd.DataFrame | None,
+) -> pd.DataFrame:
+    if (
+        obs_df is None
+        or obs_df.empty
+        or catalog_df is None
+        or catalog_df.empty
+        or "station_code" not in obs_df.columns
+        or "station_code" not in catalog_df.columns
+        or "mode" not in catalog_df.columns
+    ):
+        return obs_df
+
+    mode_by_code: dict[str, str] = {}
+    for row in catalog_df[["station_code", "mode"]].to_dict("records"):
+        raw_code = row.get("station_code")
+        if raw_code is None or pd.isna(raw_code):
+            continue
+        code = str(raw_code).strip()
+        if not code or code in mode_by_code:
+            continue
+        norm_mode = _normalize_fallback_mode(row.get("mode"))
+        if norm_mode is not None:
+            mode_by_code[code] = norm_mode
+
+    if not mode_by_code:
+        return obs_df
+
+    work = obs_df.copy()
+    if "mode" not in work.columns:
+        work["mode"] = pd.Series([None] * len(work), index=work.index, dtype="object")
+    missing_mode = work["mode"].isna() | (work["mode"].astype(str).str.strip() == "")
+    if not missing_mode.any():
+        return work
+
+    work["mode"] = work["mode"].astype("object")
+    codes = work.loc[missing_mode, "station_code"].fillna("").astype(str).str.strip()
+    work.loc[missing_mode, "mode"] = codes.map(mode_by_code).where(
+        codes.map(mode_by_code).notna(), None
+    )
+    return work
+
+
 def attach_catalog_metadata(
     obs_df: pd.DataFrame,
     catalog_df: pd.DataFrame | None,

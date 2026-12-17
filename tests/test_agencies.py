@@ -177,3 +177,72 @@ def test_custom_agency_registry_deduplicates_and_sorts(tmp_path: Path) -> None:
         ("Bihar", "CGWB"),
         ("Uttar Pradesh", "UPGW"),
     ]
+
+
+def test_groundwater_agencies_soi_2026_states_legacy_aliases_and_live_agencies() -> None:
+    gw = wrislib.agencies("groundwater")
+    unique_agencies = set(gw["agency"])
+    assert len(unique_agencies) == 29
+    assert "Mizoram" in unique_agencies
+    assert "Nagaland" in unique_agencies
+
+    soi_states = (
+        "Andaman and Nicobar Islands",
+        "Andhra Pradesh",
+        "Arunachal Pradesh",
+        "Assam",
+        "Bihar",
+        "Chandigarh",
+        "Chhattisgarh",
+        "Delhi",
+        "Goa",
+        "Gujarat",
+        "Haryana",
+        "Himachal Pradesh",
+        "Jammu and Kashmir",
+        "Jharkhand",
+        "Karnataka",
+        "Kerala",
+        "Ladakh",
+        "Lakshadweep",
+        "Madhya Pradesh",
+        "Maharashtra",
+        "Manipur",
+        "Meghalaya",
+        "Mizoram",
+        "Nagaland",
+        "Odisha",
+        "Puducherry",
+        "Punjab",
+        "Rajasthan",
+        "Sikkim",
+        "Tamil Nadu",
+        "Telangana",
+        "The Dadra and Nagar Haveli and Daman and Diu",
+        "Tripura",
+        "Uttar Pradesh",
+        "Uttarakhand",
+        "West Bengal",
+    )
+    for st in soi_states:
+        st_df = wrislib.agencies("groundwater", state=st)
+        assert list(st_df.columns) == AGENCY_COLUMNS
+
+    assert not wrislib.agencies("groundwater", state="Ladakh").empty
+    assert wrislib.agencies("groundwater", state="Lakshadweep").empty
+    assert not wrislib.agencies(
+        "groundwater", state="The Dadra and Nagar Haveli and Daman and Diu"
+    ).empty
+
+    for alias, canonical in (
+        ("Andaman & Nicobar", "Andaman and Nicobar Islands"),
+        ("Dadra & Nagar Haveli", "The Dadra and Nagar Haveli and Daman and Diu"),
+        ("Daman & Diu", "The Dadra and Nagar Haveli and Daman and Diu"),
+        ("Jammu & Kashmir", "Jammu and Kashmir"),
+        ("Orissa", "Odisha"),
+        ("Pondicherry", "Puducherry"),
+        ("Uttaranchal", "Uttarakhand"),
+    ):
+        alias_df = wrislib.agencies("groundwater", state=alias)
+        assert not alias_df.empty
+        assert set(alias_df["state"]) == {canonical}

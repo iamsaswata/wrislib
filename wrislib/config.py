@@ -13,6 +13,7 @@ DEFAULT_DATA_RELEASE_BASE_URL: str = (
     "https://github.com/iamsaswata/wrislib/releases/download/data-latest"
 )
 DEFAULT_BOUNDARY_VERSION: str = "2026"
+MAX_WORKERS_LIMIT: int = 32
 
 
 def _default_cache_dir() -> Path:
@@ -50,6 +51,16 @@ _BOUNDARY_VERSION_CONFIGURED: bool = False
 
 def get_config() -> WrisConfig:
     return _CONFIG
+
+
+def validate_max_workers(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"max_workers must be an int, got {type(value).__name__}")
+    if value < 1 or value > MAX_WORKERS_LIMIT:
+        raise ValueError(
+            f"max_workers must be between 1 and {MAX_WORKERS_LIMIT}, got {value}"
+        )
+    return value
 
 
 def validate_boundary_version(version: Any) -> str:
@@ -147,10 +158,7 @@ def configure(
             raise ValueError("max_retries must be non-negative")
         _CONFIG.max_retries = retries_val
     if max_workers is not _UNSET:
-        workers_val = int(max_workers)
-        if workers_val < 1:
-            raise ValueError("max_workers must be at least 1")
-        _CONFIG.max_workers = workers_val
+        _CONFIG.max_workers = validate_max_workers(max_workers)
     if progress is not _UNSET:
         _CONFIG.progress = bool(progress)
     return _CONFIG

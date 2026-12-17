@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
+import pytest
 
 _SCRIPTS_DIR: Path = Path(__file__).resolve().parents[2] / "scripts"
 if str(_SCRIPTS_DIR) not in sys.path:
@@ -282,3 +283,60 @@ def test_build_explorer_data_skips_groundwater_when_catalog_omitted(tmp_path: Pa
     manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
     gw_ds = next(d for d in manifest["datasets"] if d["id"] == "groundwater")
     assert gw_ds["count"] == 0
+
+
+def test_build_explorer_data_requires_and_joins_boundaries_stations(tmp_path: Path) -> None:
+    catalog_path = tmp_path / "groundwater_catalog.parquet"
+    pd.DataFrame(
+        [
+            {
+                "station_code": "GW100",
+                "station_name": "Leh Well",
+                "agency": "CGWB",
+                "latitude": 34.15,
+                "longitude": 77.58,
+                "mode": "Manual",
+                "well_type": "Dug Well",
+                "well_depth_m": 12.0,
+                "aquifer_type": "Alluvium",
+            }
+        ]
+    ).to_parquet(catalog_path, index=False)
+
+    boundaries_path = tmp_path / "boundaries_2026_stations.parquet"
+    pd.DataFrame(
+        [
+            {
+                "station_code": "GW100",
+                "state": "Ladakh",
+                "district": "Leh Ladakh",
+                "basin": "Indus",
+                "sub_basin": "Indus Upper",
+            }
+        ]
+    ).to_parquet(boundaries_path, index=False)
+
+    out_dir = tmp_path / "out"
+    with pytest.raises(ValueError, match="boundaries-stations"):
+        build_explorer_data.build_explorer_data(
+            out_dir=out_dir,
+            catalog=catalog_path,
+        )
+
+    rc = build_explorer_data.main(
+        [
+            "--out-dir",
+            str(out_dir),
+            "--catalog",
+            str(catalog_path),
+            "--boundaries-stations",
+            str(boundaries_path),
+        ]
+    )
+    assert rc == 0
+    gw = json.loads((out_dir / "groundwater.json").read_text(encoding="utf-8"))
+    assert gw["count"] == 1
+    assert gw["dict"]["state"] == ["Ladakh"]
+    assert gw["dict"]["district"] == ["Leh Ladakh"]
+    assert gw["dict"]["basin"] == ["Indus (Up to border)"]
+    assert gw["dict"]["sub_basin"] == ["Indus Upper"]

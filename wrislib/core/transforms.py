@@ -706,6 +706,18 @@ def stations_from_dataframe(
             .reset_index()
         )
 
+    unique_df = unique_df.copy()
+    for key_col in subset:
+        if (
+            unique_df[key_col].dtype == object
+            or stats[key_col].dtype == object
+            or unique_df[key_col].dtype != stats[key_col].dtype
+        ):
+            u_col = unique_df[key_col].astype("object")
+            s_col = stats[key_col].astype("object")
+            unique_df[key_col] = u_col.where(u_col.notna(), None)
+            stats[key_col] = s_col.where(s_col.notna(), None)
+
     unique_df = unique_df.merge(stats, on=subset, how="left", sort=False)
     unique_df["n_obs"] = unique_df["n_obs"].astype("int64")
     unique_df["first_date"] = parse_timestamps(unique_df["first_date"])

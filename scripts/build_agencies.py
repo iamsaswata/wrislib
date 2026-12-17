@@ -121,17 +121,55 @@ def load_existing_entries(path: Path | None) -> dict[str, set[tuple[str, str]]]:
 def extract_groundwater_from_catalog(
     catalog_path: Path,
     registry: LocationRegistry,
+    *,
+    boundaries_stations_path: Path | None = None,
 ) -> set[tuple[str, str]]:
     df = pd.read_parquet(catalog_path)
     if "dataset" in df.columns:
         mask = df["dataset"].fillna("").astype(str).str.strip().str.lower() == "groundwater"
         df = df.loc[mask]
+    if "agency" not in df.columns:
+        raise ValueError(
+            f"Groundwater catalog {catalog_path} is missing required column 'agency'."
+        )
+    use_boundary_states = False
+    if boundaries_stations_path is not None:
+        if "station_code" not in df.columns:
+            raise ValueError(
+                f"Groundwater catalog {catalog_path} is missing required column 'station_code' "
+                "needed to join --boundaries-stations."
+            )
+        bnd = pd.read_parquet(boundaries_stations_path)
+        missing_bnd = [col for col in ("station_code", "state") if col not in bnd.columns]
+        if missing_bnd:
+            raise ValueError(
+                f"Boundaries stations file {boundaries_stations_path} is missing required "
+                f"column(s): {missing_bnd}."
+            )
+        bnd_states = (
+            bnd[["station_code", "state"]]
+            .dropna(subset=["station_code"])
+            .drop_duplicates(subset=["station_code"], keep="first")
+        )
+        if "state" in df.columns:
+            df = df.drop(columns=["state"])
+        df = df.merge(bnd_states, on="station_code", how="left")
+        use_boundary_states = True
+    elif "state" not in df.columns:
+        raise ValueError(
+            f"Groundwater catalog {catalog_path} does not contain a 'state' column; "
+            "pass --boundaries-stations to join state assignments by station_code."
+        )
     pairs: set[tuple[str, str]] = set()
-    if df.empty or "state" not in df.columns or "agency" not in df.columns:
+    if df.empty:
         return pairs
     subset = df[["state", "agency"]].dropna().drop_duplicates()
     for raw_state, raw_agency in subset.itertuples(index=False, name=None):
-        state = _canonicalize_state(str(raw_state), registry)
+        state = (
+            str(raw_state).strip()
+            if use_boundary_states
+            else _canonicalize_state(str(raw_state), registry)
+        )
         agency = str(raw_agency).strip()
         if state and agency:
             pairs.add((state, agency))
@@ -340,6 +378,7 @@ def probe_reservoir_state_agencies(
 def build_agencies_payload(
     *,
     catalog: Path | None = None,
+    boundaries_stations: Path | None = None,
     checkpoints: Path | None = None,
     existing_out: Path | None = None,
     proxy: str | None = None,
@@ -351,7 +390,13 @@ def build_agencies_payload(
 
     gw_pairs: set[tuple[str, str]] = set()
     if catalog is not None:
-        gw_pairs.update(extract_groundwater_from_catalog(catalog, registry))
+        gw_pairs.update(
+            extract_groundwater_from_catalog(
+                catalog,
+                registry,
+                boundaries_stations_path=boundaries_stations,
+            )
+        )
     elif skip_network:
         for state, agency in existing.get("groundwater", set()):
             canon = _canonicalize_state(state, registry)
@@ -415,7 +460,13 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--catalog",
         type=Path,
         default=None,
-        help="Optional path to station_catalog.parquet for groundwater agencies.",
+        help="Optional path to groundwater_catalog.parquet for groundwater agencies.",
+    )
+    parser.add_argument(
+        "--boundaries-stations",
+        type=Path,
+        default=None,
+        help="Optional path to boundaries_<version>_stations.parquet for station state assignments.",
     )
     parser.add_argument(
         "--checkpoints",
@@ -441,6 +492,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     payload = build_agencies_payload(
         catalog=args.catalog,
+        boundaries_stations=args.boundaries_stations,
         checkpoints=args.checkpoints,
         existing_out=args.out,
         proxy=args.proxy,
