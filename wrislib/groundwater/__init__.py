@@ -19,6 +19,7 @@ from .catalog import (
     canonical_station_code,
     extract_station_codes,
     load_lookup_exceptions,
+    normalize_agency_filter,
     resolve_api_station_code,
 )
 from .engine import (
@@ -44,6 +45,7 @@ __all__ = [
     "fetch_groundwater",
     "filter_cached_observations",
     "load_lookup_exceptions",
+    "normalize_agency_filter",
     "normalize_station_records",
     "resolve_api_station_code",
     "resolve_mode",

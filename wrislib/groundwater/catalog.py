@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import functools
 import json
+import math
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -47,6 +48,19 @@ _LOOKUP_EXCEPTIONS_PATH: Path = (
     Path(__file__).resolve().parent.parent / "data" / "gw_lookup_exceptions.json"
 )
 _CATALOG_MEMO = FileMemoCache(maxsize=8)
+_STATION_CODE_TYPE_HINT: str = (
+    "Station codes must be strings to preserve leading zeros (e.g. '070212'). "
+    "When reading from CSV, pass dtype={'station_code': str}."
+)
+
+
+def normalize_agency_filter(
+    agency: str | Iterable[str] | None,
+) -> list[str] | None:
+    items = normalize_str_or_iterable(agency, "agency")
+    if items is None or any(item.lower() == "all" for item in items):
+        return None
+    return items
 
 
 def attach_boundary_columns(
@@ -132,16 +146,30 @@ def extract_station_codes(
         codes: list[str] = []
         seen: set[str] = set()
         for raw in station["station_code"].tolist():
-            if raw is None or pd.isna(raw):
+            if isinstance(raw, str):
+                cleaned = canonical_station_code(raw)
+                if cleaned and cleaned not in seen:
+                    seen.add(cleaned)
+                    codes.append(cleaned)
+            elif (
+                raw is None
+                or raw is pd.NA
+                or raw is pd.NaT
+                or (isinstance(raw, float) and math.isnan(raw))
+            ):
                 continue
-            cleaned = canonical_station_code(str(raw))
-            if cleaned and cleaned not in seen:
-                seen.add(cleaned)
-                codes.append(cleaned)
+            else:
+                raise TypeError(
+                    f"Unsupported station_code item type: {type(raw).__name__}. "
+                    f"{_STATION_CODE_TYPE_HINT}"
+                )
         if not codes:
             raise ValueError("station cannot be empty.")
         return codes
-    return normalize_str_or_iterable(station, "station")
+    try:
+        return normalize_str_or_iterable(station, "station")
+    except TypeError as exc:
+        raise TypeError(f"{exc}. {_STATION_CODE_TYPE_HINT}") from None
 
 
 def _normalize_catalog_frame(df: pd.DataFrame | None) -> pd.DataFrame:
@@ -274,15 +302,13 @@ class GroundwaterCatalog(RemoteParquetStore):
             raise TypeError(f"Unsupported search type: {type(search).__name__}")
 
         target_codes = extract_station_codes(station)
-        agency_items = normalize_str_or_iterable(agency, "agency")
+        agency_items = normalize_agency_filter(agency)
         normalized_mode = validate_mode(mode)
         target_mode = None if normalized_mode == "all" else normalized_mode
 
-        target_agencies: set[str] | None = None
-        if agency_items is not None:
-            lowered = [item.lower() for item in agency_items]
-            if "all" not in lowered:
-                target_agencies = set(lowered)
+        target_agencies: set[str] | None = (
+            {item.lower() for item in agency_items} if agency_items is not None else None
+        )
 
         if df is None:
             work = self._load_frame(

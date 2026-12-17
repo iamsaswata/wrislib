@@ -507,3 +507,152 @@ def test_chunk_cache_clear_removes_boundary_and_catalog_json_while_preserving_ma
     assert not bdy_meta.exists()
     assert not cat_meta.exists()
     assert (tmp_path / "manifest.json").exists()
+
+
+def test_cache_info_and_clear_ignore_unmanaged_user_files_and_dirs(tmp_path: Path) -> None:
+    cache = ChunkCache(tmp_path)
+    gw_df = pd.DataFrame(
+        [{"station_code": "S1", "datetime": pd.Timestamp("2024-01-01"), "depth_m": 5.0}]
+    )
+    res_df = pd.DataFrame([{"date": pd.Timestamp("2024-01-01"), "storage_bcm": 1.5}])
+
+    cache.write_many(
+        "groundwater",
+        ("station", "s1"),
+        [(2023, pd.DataFrame()), (2024, gw_df)],
+        write_empty_files=False,
+        prune_months=False,
+    )
+    cache.write("reservoir", ("cwc", "tehri"), 2024, res_df)
+
+    cat_dir = tmp_path / "catalog"
+    cat_dir.mkdir(parents=True)
+    gw_df.to_parquet(cat_dir / "groundwater_catalog.parquet", index=False)
+    (cat_dir / "groundwater_catalog.meta.json").write_text("{}", encoding="utf-8")
+    user_cat_extra = cat_dir / "extra.json"
+    user_cat_extra.write_text('{"keep": true}', encoding="utf-8")
+
+    bul_dir = tmp_path / "bulletins"
+    bul_dir.mkdir(parents=True)
+    res_df.to_parquet(bul_dir / "cwc_weekly_bulletins.parquet", index=False)
+    (bul_dir / "manifest.json").write_text("{}", encoding="utf-8")
+
+    bdy_dir = tmp_path / "boundaries" / "2026"
+    bdy_dir.mkdir(parents=True)
+    gw_df.to_parquet(bdy_dir / "boundaries_2026_stations.parquet", index=False)
+    (bdy_dir / "boundaries_2026_stations.meta.json").write_text("{}", encoding="utf-8")
+    (bdy_dir / "boundaries_2026_index.json").write_text("{}", encoding="utf-8")
+    (bdy_dir / "boundaries_2026_index.meta.json").write_text("{}", encoding="utf-8")
+
+    user_study_area = tmp_path / "boundaries" / "study_area.json"
+    user_study_area.write_text('{"type": "FeatureCollection"}', encoding="utf-8")
+    user_bdy_custom = bdy_dir / "custom.json"
+    user_bdy_custom.write_text('{"custom": 1}', encoding="utf-8")
+
+    exports_dir = tmp_path / "exports"
+    exports_dir.mkdir(parents=True)
+    user_export = exports_dir / "my_analysis.parquet"
+    gw_df.to_parquet(user_export, index=False)
+    user_empty_dir = exports_dir / "empty_sub"
+    user_empty_dir.mkdir()
+
+    user_gw_notes = tmp_path / "groundwater" / "my_notes.parquet"
+    gw_df.to_parquet(user_gw_notes, index=False)
+
+    summary = cache.info()
+    assert summary["file_count"] == 10
+    assert summary["datasets"] == [
+        "boundaries",
+        "bulletins",
+        "catalog",
+        "groundwater",
+        "reservoir",
+    ]
+    assert "exports" not in summary["datasets"]
+
+    assert cache.clear("boundaries") == 4
+    assert user_study_area.is_file()
+    assert user_bdy_custom.is_file()
+    assert not (bdy_dir / "boundaries_2026_stations.parquet").exists()
+
+    assert cache.clear("groundwater") == 1
+    assert user_gw_notes.is_file()
+    assert not cache.has("groundwater", ("station", "s1"), 2023)
+    assert not cache.has("groundwater", ("station", "s1"), 2024)
+
+    assert cache.clear() == 5
+    assert cache.info()["file_count"] == 0
+    assert cache.info()["datasets"] == []
+    assert user_export.is_file()
+    assert user_empty_dir.is_dir()
+    assert user_study_area.is_file()
+    assert user_bdy_custom.is_file()
+    assert user_gw_notes.is_file()
+    assert user_cat_extra.is_file()
+    assert (tmp_path / "manifest.json").is_file()
+
+
+def test_chunk_cache_batch_and_write_many_manifest_only_empty_semantics(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    now = datetime(2026, 2, 1, 10, 0, tzinfo=timezone.utc)
+    _set_clock(monkeypatch, lambda: now)
+
+    cache = ChunkCache(tmp_path)
+    orig_write_text = cache_module._atomic_write_text
+    manifest_writes: list[int] = []
+
+    def tracked_write_text(path: Path, content: str) -> None:
+        if path.name == "manifest.json":
+            manifest_writes.append(len(content.encode("utf-8")))
+        orig_write_text(path, content)
+
+    monkeypatch.setattr(cache_module, "_atomic_write_text", tracked_write_text)
+
+    parts = ("station", "s1")
+    df_2024 = pd.DataFrame(
+        [{"station_code": "S1", "datetime": pd.Timestamp("2024-06-01"), "depth_m": 4.2}]
+    )
+
+    with cache.batch():
+        with cache.batch():
+            cache.write_many(
+                "groundwater",
+                parts,
+                [(2022, pd.DataFrame()), (2023, pd.DataFrame()), (2024, df_2024)],
+                write_empty_files=False,
+                prune_months=False,
+            )
+            assert manifest_writes == []
+        assert manifest_writes == []
+    assert len(manifest_writes) == 1
+
+    assert not cache.chunk_path("groundwater", parts, 2022).exists()
+    assert not cache.chunk_path("groundwater", parts, 2023).exists()
+    assert cache.chunk_path("groundwater", parts, 2024).is_file()
+
+    assert cache.has("groundwater", parts, 2022)
+    assert cache.written_at("groundwater", parts, 2022) == now
+    assert not cache.is_incomplete_period("groundwater", parts, 2022)
+    read_empty = cache.read("groundwater", parts, 2022)
+    assert read_empty is not None and read_empty.empty
+    hit, fresh_empty = cache.read_fresh("groundwater", parts, 2022)
+    assert hit is True and fresh_empty is not None and fresh_empty.empty
+
+    with pytest.raises(DataNotAvailableError, match="original cache is unchanged"):
+        cache.write_many(
+            "groundwater",
+            parts,
+            [(2024, pd.DataFrame())],
+            write_empty_files=False,
+            prune_months=False,
+        )
+    preserved = cache.read("groundwater", parts, 2024)
+    assert preserved is not None and len(preserved) == 1
+
+    assert cache.delete_period("groundwater", parts, 2022) is True
+    assert not cache.has("groundwater", parts, 2022)
+    assert cache.delete_period("groundwater", parts, 2022) is False
+
+    res_empty_path = cache.write("reservoir", ("cwc", "tehri"), 2021, pd.DataFrame())
+    assert res_empty_path.is_file()

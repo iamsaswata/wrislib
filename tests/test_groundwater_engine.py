@@ -959,3 +959,201 @@ def test_cached_null_mode_backfilled_from_catalog_before_mode_filter(tmp_path: P
     )
     assert list(tele_df["station_code"]) == ["GW_TELE_NULL"]
     assert list(tele_df["mode"]) == ["Telemetric"]
+
+
+def test_offline_partial_station_and_partial_year_raise_and_full_cache_succeeds(
+    tmp_path: Path,
+) -> None:
+    cat_path = _build_catalog(tmp_path / "gw_cat.parquet")
+    store = _station_store()
+    client = _FakeStationWrisClient(_make_handler(store))
+    cache_dir = tmp_path / "offline_cache"
+
+    df_one = wrislib.groundwater(
+        "00123",
+        start=2024,
+        end=2024,
+        cache_dir=cache_dir,
+        catalog_url=cat_path,
+        progress=False,
+        client=client,
+    )
+    assert len(df_one) == 2
+
+    with pytest.raises(DataNotAvailableError, match=r"GW 02: 2024.*offline=False"):
+        wrislib.groundwater(
+            ["00123", "GW 02"],
+            start=2024,
+            end=2024,
+            offline=True,
+            cache_dir=cache_dir,
+            catalog_url=cat_path,
+            progress=False,
+        )
+
+    with pytest.raises(DataNotAvailableError, match=r"00123: 2023.*offline=False"):
+        wrislib.groundwater(
+            "00123",
+            start=2023,
+            end=2024,
+            offline=True,
+            cache_dir=cache_dir,
+            catalog_url=cat_path,
+            progress=False,
+        )
+
+    wrislib.groundwater(
+        ["00123", "GW 02"],
+        start=2023,
+        end=2024,
+        cache_dir=cache_dir,
+        catalog_url=cat_path,
+        progress=False,
+        client=client,
+    )
+
+    df_off = wrislib.groundwater(
+        ["00123", "GW 02"],
+        start=2023,
+        end=2024,
+        offline=True,
+        cache_dir=cache_dir,
+        catalog_url=cat_path,
+        progress=False,
+    )
+    assert set(df_off["station_code"]) == {"00123", "GW 02"}
+    assert len(df_off) == 5
+    assert df_off.attrs["stations_requested"] == 2
+    assert df_off.attrs["stations_fetched"] == 0
+    assert df_off.attrs["stations_cached"] == 2
+
+
+def test_agency_all_variants_match_agency_none_and_preserve_uncataloged_stations(
+    tmp_path: Path,
+) -> None:
+    cat_path = _build_catalog(tmp_path / "gw_cat.parquet")
+    store = _station_store()
+    client = _FakeStationWrisClient(_make_handler(store))
+    codes = ["00123", "UNCATALOGED_99"]
+
+    baseline = wrislib.groundwater(
+        codes,
+        start=2024,
+        end=2024,
+        agency=None,
+        cache=False,
+        catalog_url=cat_path,
+        progress=False,
+        client=client,
+    )
+    assert set(baseline["station_code"]) == {"00123", "UNCATALOGED_99"}
+
+    for agency_value in ("all", "ALL", ["all"], ["CGWB", "all"]):
+        actual = wrislib.groundwater(
+            codes,
+            start=2024,
+            end=2024,
+            agency=agency_value,
+            cache=False,
+            catalog_url=cat_path,
+            progress=False,
+            client=client,
+        )
+        pd.testing.assert_frame_equal(actual, baseline)
+
+    missing_cat = tmp_path / "missing_catalog.parquet"
+    uncat_none = wrislib.groundwater(
+        "UNCATALOGED_99",
+        start=2024,
+        end=2024,
+        agency=None,
+        cache=False,
+        catalog_url=missing_cat,
+        progress=False,
+        client=client,
+    )
+    uncat_all = wrislib.groundwater(
+        "UNCATALOGED_99",
+        start=2024,
+        end=2024,
+        agency="all",
+        cache=False,
+        catalog_url=missing_cat,
+        progress=False,
+        client=client,
+    )
+    pd.testing.assert_frame_equal(uncat_all, uncat_none)
+
+
+def test_groundwater_batch_writes_manifest_once_and_skips_empty_parquet_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from wrislib.core import cache as cache_mod
+
+    cat_path = _build_catalog(tmp_path / "gw_cat.parquet")
+    store = _station_store()
+    stations = ["00123", "GW 02", "GWHY35", "21KI06BW040"]
+
+    orig_write_text = cache_mod._atomic_write_text
+    manifest_writes: list[int] = []
+
+    def tracked_write_text(path: Path, content: str) -> None:
+        if path.name == "manifest.json":
+            manifest_writes.append(len(content.encode("utf-8")))
+        orig_write_text(path, content)
+
+    monkeypatch.setattr(cache_mod, "_atomic_write_text", tracked_write_text)
+
+    for workers in (1, 4):
+        cache_dir = tmp_path / f"batch_w{workers}"
+        client = _FakeStationWrisClient(_make_handler(store))
+        manifest_writes.clear()
+
+        df = wrislib.groundwater(
+            stations,
+            start=2015,
+            end=2024,
+            max_workers=workers,
+            cache_dir=cache_dir,
+            catalog_url=cat_path,
+            progress=False,
+            client=client,
+        )
+        assert len(df) == 8
+        assert len(manifest_writes) == 1
+
+        chunk_cache = ChunkCache(cache_dir)
+        empty_year_path = chunk_cache.chunk_path(
+            "groundwater", ("station", _station_cache_key("GW 02")), 2018
+        )
+        assert not empty_year_path.exists()
+        assert chunk_cache.has("groundwater", ("station", _station_cache_key("GW 02")), 2018)
+
+        client.calls.clear()
+        df_cached = wrislib.groundwater(
+            stations,
+            start=2015,
+            end=2024,
+            cache_dir=cache_dir,
+            catalog_url=cat_path,
+            progress=False,
+            client=client,
+        )
+        assert client.calls == []
+        pd.testing.assert_frame_equal(df_cached, df)
+
+        df_offline = wrislib.groundwater(
+            stations,
+            start=2015,
+            end=2024,
+            offline=True,
+            cache_dir=cache_dir,
+            catalog_url=cat_path,
+            progress=False,
+        )
+        pd.testing.assert_frame_equal(df_offline, df)
+
+        chunk_cache.clear("groundwater")
+        assert not chunk_cache.has(
+            "groundwater", ("station", _station_cache_key("GW 02")), 2018
+        )

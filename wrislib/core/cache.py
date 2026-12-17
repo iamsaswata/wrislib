@@ -7,7 +7,8 @@ import threading
 import uuid
 import warnings
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -16,8 +17,9 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from ..config import resolve_cache_dir
+from ..config import _VERSION_RE, resolve_cache_dir
 from ..exceptions import DataNotAvailableError
+from .datasets import DATASETS
 from .dates import IST, parse_timestamps
 from .store import atomic_write_text as _atomic_write_text
 from .store import validate_cache_flags
@@ -29,6 +31,21 @@ _MANIFEST_NAME = "manifest.json"
 _MANIFEST_VERSION = 1
 _WRITTEN_AT_KEY: bytes = b"wrislib_written_at"
 _AUX_JSON_CACHE_DIRS: frozenset[str] = frozenset({"boundaries", "catalog", "bulletins"})
+_MANAGED_CATALOG_FILES: tuple[str, ...] = (
+    "groundwater_catalog.parquet",
+    "groundwater_catalog.meta.json",
+)
+_MANAGED_BULLETIN_FILES: tuple[str, ...] = (
+    "cwc_weekly_bulletins.parquet",
+    "manifest.json",
+)
+
+
+def _is_period_stem(stem: str) -> bool:
+    if _PERIOD_YEAR_RE.match(stem):
+        return True
+    month_match = _PERIOD_MONTH_RE.match(stem)
+    return bool(month_match and 1 <= int(month_match.group(2)) <= 12)
 
 
 def utc_now() -> datetime:
@@ -225,6 +242,9 @@ class ChunkCache:
         self._lock: threading.RLock = threading.RLock()
         self._manifest_sig: tuple[int, int, int] | None = None
         self._manifest_data: dict[str, Any] | None = None
+        self._batch_depth: int = 0
+        self._batch_manifest: dict[str, Any] | None = None
+        self._batch_dirty: bool = False
 
     def _load_manifest(self) -> dict[str, Any]:
         if not self._manifest_path.is_file():
@@ -238,25 +258,68 @@ class ChunkCache:
         return payload
 
     def _load_manifest_cached(self) -> dict[str, Any]:
+        with self._lock:
+            if self._batch_manifest is not None:
+                return self._batch_manifest
+            try:
+                st = self._manifest_path.stat()
+            except OSError:
+                self._manifest_sig = None
+                self._manifest_data = None
+                return {"version": _MANIFEST_VERSION, "entries": {}}
+            sig = (st.st_ino, st.st_mtime_ns, st.st_size)
+            if self._manifest_sig == sig and self._manifest_data is not None:
+                return self._manifest_data
+            payload = self._load_manifest()
+            self._manifest_sig = sig
+            self._manifest_data = payload
+            return payload
+
+    def _save_manifest(self, manifest: dict[str, Any]) -> None:
+        content = json.dumps(manifest, separators=(",", ":"), sort_keys=True)
+        _atomic_write_text(self._manifest_path, content)
         try:
             st = self._manifest_path.stat()
         except OSError:
             self._manifest_sig = None
             self._manifest_data = None
-            return {"version": _MANIFEST_VERSION, "entries": {}}
-        sig = (st.st_ino, st.st_mtime_ns, st.st_size)
-        if self._manifest_sig == sig and self._manifest_data is not None:
-            return self._manifest_data
-        payload = self._load_manifest()
-        self._manifest_sig = sig
-        self._manifest_data = payload
-        return payload
+        else:
+            self._manifest_sig = (st.st_ino, st.st_mtime_ns, st.st_size)
+            self._manifest_data = manifest
 
-    def _save_manifest(self, manifest: dict[str, Any]) -> None:
-        content = json.dumps(manifest, indent=2, sort_keys=True)
-        _atomic_write_text(self._manifest_path, content)
-        self._manifest_sig = None
-        self._manifest_data = None
+    def _get_manifest_for_update(self) -> dict[str, Any]:
+        if self._batch_depth > 0 and self._batch_manifest is not None:
+            return self._batch_manifest
+        return self._load_manifest()
+
+    def _commit_manifest_update(self, manifest: dict[str, Any]) -> None:
+        if self._batch_depth > 0 and self._batch_manifest is not None:
+            self._batch_dirty = True
+        else:
+            self._save_manifest(manifest)
+
+    @contextmanager
+    def batch(self) -> Iterator[ChunkCache]:
+        with self._lock:
+            if self._batch_depth == 0:
+                cached = self._load_manifest_cached()
+                self._batch_manifest = {
+                    "version": cached.get("version", _MANIFEST_VERSION),
+                    "entries": dict(cached["entries"]),
+                }
+                self._batch_dirty = False
+            self._batch_depth += 1
+        try:
+            yield self
+        finally:
+            with self._lock:
+                self._batch_depth -= 1
+                if self._batch_depth == 0:
+                    manifest_to_save = self._batch_manifest if self._batch_dirty else None
+                    self._batch_manifest = None
+                    self._batch_dirty = False
+                    if manifest_to_save is not None:
+                        self._save_manifest(manifest_to_save)
 
     def _key_for(self, path: Path) -> str:
         return path.relative_to(self.cache_dir).as_posix()
@@ -535,7 +598,7 @@ class ChunkCache:
             monthly_periods = self.list_monthly_periods(dataset, parts, year)
             if not monthly_periods:
                 return []
-            manifest = self._load_manifest()
+            manifest = self._get_manifest_for_update()
             pruned: list[str] = []
             manifest_changed = False
             for period in monthly_periods:
@@ -549,7 +612,7 @@ class ChunkCache:
                         manifest_changed = True
                     pruned.append(period)
             if manifest_changed:
-                self._save_manifest(manifest)
+                self._commit_manifest_update(manifest)
             return pruned
 
     def has_newer_monthly(
@@ -681,6 +744,13 @@ class ChunkCache:
                     continue
         return False
 
+    def _empty_overwrite_error(self, key: str) -> DataNotAvailableError:
+        return DataNotAvailableError(
+            f"Cache refresh for {key} returned no observations. "
+            "The original cache is unchanged. Retry later, use offline=True for the old data, "
+            "or inspect the new response with cache=False or a different cache_dir."
+        )
+
     def _check_empty_overwrite(
         self,
         dataset: str,
@@ -702,11 +772,7 @@ class ChunkCache:
         if not has_previous and month is None:
             has_previous = self._has_nonempty_monthly(dataset, parts, year)
         if has_previous:
-            raise DataNotAvailableError(
-                f"Cache refresh for {key} returned no observations. "
-                "The original cache is unchanged. Retry later, use offline=True for the old data, "
-                "or inspect the new response with cache=False or a different cache_dir."
-            )
+            raise self._empty_overwrite_error(key)
 
     def write(
         self,
@@ -719,7 +785,7 @@ class ChunkCache:
             label, year, month = _parse_period(period)
             path = self.chunk_path(dataset, parts, period)
             key = self._key_for(path)
-            manifest = self._load_manifest()
+            manifest = self._get_manifest_for_update()
             now_utc = utc_now()
             entry: dict[str, Any] = {
                 "dataset": _slugify(dataset),
@@ -734,10 +800,100 @@ class ChunkCache:
             self._check_empty_overwrite(dataset, parts, period, df)
             _atomic_write_parquet(path, df, written_at=now_utc)
             manifest["entries"][key] = entry
-            self._save_manifest(manifest)
+            self._commit_manifest_update(manifest)
             if month is None:
                 self.prune_superseded_months(dataset, parts, year, now_utc)
             return path
+
+    def write_many(
+        self,
+        dataset: str,
+        parts: tuple[str, ...],
+        period_frames: Sequence[tuple[int | str, pd.DataFrame]],
+        *,
+        write_empty_files: bool = False,
+        prune_months: bool = False,
+    ) -> list[Path]:
+        if not period_frames:
+            return []
+        ds_slug = _slugify(dataset)
+        prepared: list[tuple[str, int, int | None, Path, str, pd.DataFrame]] = []
+        for period, df in period_frames:
+            label, year, month = _parse_period(period)
+            path = self.chunk_path(dataset, parts, period)
+            key = self._key_for(path)
+            prepared.append((label, year, month, path, key, df))
+
+        base_dir = prepared[0][3].parent
+        existing_names: set[str] = set()
+        if base_dir.is_dir():
+            try:
+                existing_names = set(os.listdir(base_dir))
+            except OSError:
+                existing_names = set()
+
+        stale_empty_files: list[Path] = []
+        for label, year, month, path, key, df in prepared:
+            if not df.empty:
+                continue
+            if path.name in existing_names:
+                try:
+                    num_rows = pq.read_metadata(path).num_rows
+                except (OSError, pa.ArrowInvalid):
+                    num_rows = 0
+                if num_rows > 0:
+                    raise self._empty_overwrite_error(key)
+                if not write_empty_files:
+                    stale_empty_files.append(path)
+            if month is None and existing_names:
+                year_prefix = f"{year:04d}-"
+                for fname in existing_names:
+                    if not fname.startswith(year_prefix) or not fname.endswith(".parquet"):
+                        continue
+                    stem = fname[:-8]
+                    match = _PERIOD_MONTH_RE.match(stem)
+                    if not (match and 1 <= int(match.group(2)) <= 12):
+                        continue
+                    try:
+                        if pq.read_metadata(base_dir / fname).num_rows > 0:
+                            raise self._empty_overwrite_error(key)
+                    except (OSError, pa.ArrowInvalid):
+                        continue
+
+        now_utc = utc_now()
+        now_iso = now_utc.isoformat()
+        for _, _, _, path, _, df in prepared:
+            if not df.empty or write_empty_files:
+                _atomic_write_parquet(path, df, written_at=now_utc)
+        for stale_path in stale_empty_files:
+            stale_path.unlink(missing_ok=True)
+
+        with self._lock:
+            manifest = self._get_manifest_for_update()
+            for label, year, month, path, key, df in prepared:
+                if df.empty and path.is_file():
+                    try:
+                        if pq.read_metadata(path).num_rows > 0:
+                            raise self._empty_overwrite_error(key)
+                    except (OSError, pa.ArrowInvalid):
+                        pass
+                entry: dict[str, Any] = {
+                    "dataset": ds_slug,
+                    "period": label,
+                    "year": year,
+                    "rows": int(len(df)),
+                    "empty": len(df) == 0,
+                    "written_at": now_iso,
+                }
+                if month is not None:
+                    entry["month"] = month
+                manifest["entries"][key] = entry
+            self._commit_manifest_update(manifest)
+            if prune_months:
+                for _, year, month, _, _, _ in prepared:
+                    if month is None:
+                        self.prune_superseded_months(dataset, parts, year, now_utc)
+        return [item[3] for item in prepared]
 
     def delete_period(
         self,
@@ -752,14 +908,113 @@ class ChunkCache:
             if path.is_file():
                 path.unlink(missing_ok=True)
                 removed = True
-            manifest = self._load_manifest()
+            manifest = self._get_manifest_for_update()
             if key in manifest["entries"]:
                 manifest["entries"].pop(key, None)
-                self._save_manifest(manifest)
+                self._commit_manifest_update(manifest)
                 removed = True
             if removed:
                 _prune_empty_dirs(path.parent, self.cache_dir)
             return removed
+
+    def _iter_managed_files(
+        self,
+        dataset: str | None = None,
+        *,
+        manifest: dict[str, Any] | None = None,
+    ) -> list[tuple[str, Path]]:
+        if not self.cache_dir.exists():
+            return []
+        target_slug = _slugify(dataset) if dataset is not None else None
+        loaded_manifest = manifest if manifest is not None else self._load_manifest_cached()
+        entries = loaded_manifest.get("entries", {})
+        root_resolved = self.cache_dir.resolve()
+        manifest_datasets: set[str] = set()
+        manifest_paths: dict[str, set[Path]] = {}
+        if isinstance(entries, dict):
+            for key, entry in entries.items():
+                if not isinstance(key, str) or not key:
+                    continue
+                rel = Path(key)
+                if rel.is_absolute() or ".." in rel.parts or not rel.parts:
+                    continue
+                candidate = (self.cache_dir / rel).resolve()
+                if candidate == root_resolved or not candidate.is_relative_to(root_resolved):
+                    continue
+                top_ds = rel.parts[0]
+                if top_ds not in _AUX_JSON_CACHE_DIRS:
+                    manifest_datasets.add(top_ds)
+                    manifest_paths.setdefault(top_ds, set()).add(candidate)
+                if isinstance(entry, dict) and isinstance(entry.get("dataset"), str):
+                    entry_ds = _slugify(entry["dataset"])
+                    if entry_ds not in _AUX_JSON_CACHE_DIRS:
+                        manifest_datasets.add(entry_ds)
+
+        results: list[tuple[str, Path]] = []
+        seen: set[Path] = set()
+
+        def _add_if_file(ds_name: str, path: Path) -> None:
+            if not path.is_file():
+                return
+            resolved = path.resolve()
+            if resolved == root_resolved or not resolved.is_relative_to(root_resolved):
+                return
+            if resolved not in seen:
+                seen.add(resolved)
+                results.append((ds_name, path))
+
+        if target_slug is None or target_slug == "catalog":
+            cat_dir = self.cache_dir / "catalog"
+            if cat_dir.is_dir():
+                for fname in _MANAGED_CATALOG_FILES:
+                    _add_if_file("catalog", cat_dir / fname)
+
+        if target_slug is None or target_slug == "bulletins":
+            bul_dir = self.cache_dir / "bulletins"
+            if bul_dir.is_dir():
+                for fname in _MANAGED_BULLETIN_FILES:
+                    _add_if_file("bulletins", bul_dir / fname)
+
+        if target_slug is None or target_slug == "boundaries":
+            bdy_root = self.cache_dir / "boundaries"
+            if bdy_root.is_dir():
+                for child in sorted(bdy_root.iterdir()):
+                    if not child.is_dir():
+                        continue
+                    ver = child.name
+                    if not _VERSION_RE.fullmatch(ver):
+                        continue
+                    for fname in (
+                        f"boundaries_{ver}_stations.parquet",
+                        f"boundaries_{ver}_stations.meta.json",
+                        f"boundaries_{ver}_index.json",
+                        f"boundaries_{ver}_index.meta.json",
+                    ):
+                        _add_if_file("boundaries", child / fname)
+
+        known_datasets = (set(DATASETS.keys()) | manifest_datasets) - _AUX_JSON_CACHE_DIRS
+        if target_slug is None:
+            chunk_datasets = sorted(known_datasets)
+        elif target_slug in known_datasets:
+            chunk_datasets = [target_slug]
+        else:
+            chunk_datasets = []
+
+        for ds_name in chunk_datasets:
+            ds_dir = self.cache_dir / ds_name
+            if not ds_dir.is_dir():
+                continue
+            ds_manifest_paths = manifest_paths.get(ds_name, set())
+            for parquet_file in ds_dir.rglob("*.parquet"):
+                if not parquet_file.is_file():
+                    continue
+                if (
+                    _is_period_stem(parquet_file.stem)
+                    or parquet_file.resolve() in ds_manifest_paths
+                ):
+                    _add_if_file(ds_name, parquet_file)
+
+        return results
 
     def info(self) -> dict[str, Any]:
         if not self.cache_dir.exists():
@@ -772,14 +1027,14 @@ class ChunkCache:
         file_count = 0
         total_bytes = 0
         datasets: set[str] = set()
-        for parquet_file in self.cache_dir.rglob("*.parquet"):
-            if not parquet_file.is_file():
+        for ds_name, managed_path in self._iter_managed_files():
+            try:
+                size = managed_path.stat().st_size
+            except OSError:
                 continue
             file_count += 1
-            total_bytes += parquet_file.stat().st_size
-            rel_parts = parquet_file.relative_to(self.cache_dir).parts
-            if rel_parts:
-                datasets.add(rel_parts[0])
+            total_bytes += size
+            datasets.add(ds_name)
         return {
             "cache_dir": str(self.cache_dir),
             "file_count": file_count,
@@ -791,53 +1046,40 @@ class ChunkCache:
         with self._lock:
             if not self.cache_dir.exists():
                 return 0
-            deleted = 0
-            manifest = self._load_manifest()
+            manifest = self._get_manifest_for_update()
             entries: dict[str, Any] = manifest.get("entries", {})
-            if dataset is None:
-                for parquet_file in list(self.cache_dir.rglob("*.parquet")):
-                    if parquet_file.is_file():
-                        parquet_file.unlink(missing_ok=True)
-                        deleted += 1
-                for aux_dir_name in _AUX_JSON_CACHE_DIRS:
-                    aux_dir = self.cache_dir / aux_dir_name
-                    if aux_dir.is_dir():
-                        for json_file in list(aux_dir.rglob("*.json")):
-                            if json_file.is_file():
-                                json_file.unlink(missing_ok=True)
-                                deleted += 1
-                _prune_empty_dirs(self.cache_dir, self.cache_dir)
-                manifest["entries"] = {}
-                if self._manifest_path.exists():
-                    self._save_manifest(manifest)
-                return deleted
-            slug = _slugify(dataset)
-            target_dir = self.cache_dir / slug
-            if target_dir.exists():
-                for parquet_file in list(target_dir.rglob("*.parquet")):
-                    if parquet_file.is_file():
-                        parquet_file.unlink(missing_ok=True)
-                        deleted += 1
-                if slug in _AUX_JSON_CACHE_DIRS:
-                    for json_file in list(target_dir.rglob("*.json")):
-                        if json_file.is_file():
-                            json_file.unlink(missing_ok=True)
-                            deleted += 1
-                _prune_empty_dirs(target_dir, self.cache_dir)
-                if target_dir.exists():
+            managed = self._iter_managed_files(dataset=dataset, manifest=manifest)
+            deleted = 0
+            touched_datasets: set[str] = set()
+            for ds_name, managed_path in managed:
+                if managed_path.is_file():
+                    managed_path.unlink(missing_ok=True)
+                    deleted += 1
+                    touched_datasets.add(ds_name)
+            for ds_name in sorted(touched_datasets):
+                ds_dir = self.cache_dir / ds_name
+                _prune_empty_dirs(ds_dir, self.cache_dir)
+                if ds_dir.exists():
                     try:
-                        target_dir.rmdir()
+                        ds_dir.rmdir()
                     except OSError:
                         pass
+            if dataset is None:
+                manifest["entries"] = {}
+                if self._manifest_path.exists() or self._batch_depth > 0:
+                    self._commit_manifest_update(manifest)
+                return deleted
+            slug = _slugify(dataset)
             prefix = f"{slug}/"
             remaining = {
                 k: v
                 for k, v in entries.items()
-                if not k.startswith(prefix) and not (isinstance(v, dict) and v.get("dataset") == slug)
+                if not k.startswith(prefix)
+                and not (isinstance(v, dict) and v.get("dataset") == slug)
             }
             if len(remaining) != len(entries):
                 manifest["entries"] = remaining
-                self._save_manifest(manifest)
+                self._commit_manifest_update(manifest)
             return deleted
 
 

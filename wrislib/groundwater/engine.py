@@ -4,6 +4,7 @@ import hashlib
 import threading
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import nullcontext
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -32,6 +33,7 @@ from .catalog import (
     attach_boundary_columns,
     extract_station_codes,
     load_lookup_exceptions,
+    normalize_agency_filter,
     resolve_api_station_code,
 )
 
@@ -98,6 +100,7 @@ def discover_groundwater_stations(
     if boundary is not None:
         validate_boundary_version(boundary)
     requested_codes = extract_station_codes(station)
+    normalized_agency = normalize_agency_filter(agency)
     catalog = GroundwaterCatalog(cache_dir=cache_dir, catalog_url=catalog_url)
     boundary_df, boundary_cols, _ = _query_boundary_stations(
         state=state,
@@ -115,7 +118,7 @@ def discover_groundwater_stations(
     if boundary_df is None:
         return catalog.query(
             station=requested_codes,
-            agency=agency,
+            agency=normalized_agency,
             mode=mode,
             search=search,
             near=near,
@@ -137,7 +140,7 @@ def discover_groundwater_stations(
     if not effective_codes:
         empty = catalog.query(
             df=catalog.empty_frame(),
-            agency=agency,
+            agency=normalized_agency,
             mode=mode,
             search=search,
             near=near,
@@ -149,7 +152,7 @@ def discover_groundwater_stations(
 
     matched = catalog.query(
         station=effective_codes,
-        agency=agency,
+        agency=normalized_agency,
         mode=mode,
         search=search,
         near=near,
@@ -215,6 +218,7 @@ def _resolve_targets(
     proxy: str | None,
 ) -> tuple[list[str], pd.DataFrame | None, pd.DataFrame | None, list[str], str | None]:
     proxies = build_proxy_dict(proxy)
+    normalized_agency = normalize_agency_filter(agency)
     catalog = GroundwaterCatalog(cache_dir=cache_dir, catalog_url=catalog_url)
 
     boundary_df, boundary_cols, boundary_version = _query_boundary_stations(
@@ -248,7 +252,10 @@ def _resolve_targets(
                     "No groundwater stations matched the requested filters."
                 )
         has_extra_catalog_filter = (
-            agency is not None or near is not None or bbox is not None or geometry is not None
+            normalized_agency is not None
+            or near is not None
+            or bbox is not None
+            or geometry is not None
         )
         try:
             full_catalog = catalog._load_frame(
@@ -266,7 +273,7 @@ def _resolve_targets(
             matched = catalog.query(
                 df=full_catalog,
                 station=station_codes,
-                agency=agency,
+                agency=normalized_agency,
                 near=near,
                 bbox=bbox,
                 geometry=geometry,
@@ -289,7 +296,7 @@ def _resolve_targets(
 
     matched = catalog.query(
         station=boundary_codes,
-        agency=agency,
+        agency=normalized_agency,
         mode="all",
         near=near,
         bbox=bbox,
@@ -323,6 +330,24 @@ def _extract_fallback_modes(catalog_df: pd.DataFrame | None) -> dict[str, str | 
     return fallback_modes
 
 
+def _format_missing_years(years: list[int]) -> str:
+    if len(years) <= 3:
+        return ", ".join(str(y) for y in years)
+    return f"{years[0]}-{years[-1]} ({len(years)} years)"
+
+
+def _raise_offline_missing(fetch_jobs: list[tuple[str, list[int]]]) -> None:
+    missing_chunks = sum(len(yrs) for _, yrs in fetch_jobs)
+    missing_stations = len(fetch_jobs)
+    examples = [f"{code}: {_format_missing_years(yrs)}" for code, yrs in fetch_jobs[:3]]
+    suffix = f", +{missing_stations - 3} more" if missing_stations > 3 else ""
+    raise DataNotAvailableError(
+        f"Offline mode: missing {missing_chunks} cached groundwater chunk(s) "
+        f"across {missing_stations} station(s) ({'; '.join(examples)}{suffix}). "
+        "Run with offline=False to download the missing data first."
+    )
+
+
 def _plan_station_fetches(
     station_codes: list[str],
     years: list[int],
@@ -349,12 +374,13 @@ def _plan_station_fetches(
                         if _cached_frame_matches_station(cached_df, code):
                             collected.append(cached_df)
                             continue
-                if not offline:
-                    missing_years.append(year)
+                missing_years.append(year)
             if missing_years:
                 fetch_jobs.append((code, missing_years))
         else:
             fetch_jobs.append((code, list(years)))
+    if offline and fetch_jobs:
+        _raise_offline_missing(fetch_jobs)
     return collected, fetch_jobs
 
 
@@ -400,17 +426,30 @@ def _fetch_single_station(
 
     parts = ("station", _station_cache_key(code))
     slices: list[pd.DataFrame] = []
-    for year in missing_years:
-        if normalized.empty:
-            year_df = empty_cache_frame()
-        else:
-            year_mask = normalized["datetime"].dt.year == year
-            year_df = normalized.loc[year_mask].reset_index(drop=True)
-            if year_df.empty:
-                year_df = empty_cache_frame()
-        chunk_cache.write("groundwater", parts, year, year_df)
-        if not year_df.empty:
-            slices.append(year_df)
+    period_frames: list[tuple[int, pd.DataFrame]] = []
+    empty_frame = empty_cache_frame()
+    if normalized.empty:
+        for year in missing_years:
+            period_frames.append((year, empty_frame))
+    else:
+        grouped = {
+            int(yr): grp.reset_index(drop=True)
+            for yr, grp in normalized.groupby(normalized["datetime"].dt.year, sort=False)
+        }
+        for year in missing_years:
+            year_df = grouped.get(year)
+            if year_df is None or year_df.empty:
+                period_frames.append((year, empty_frame))
+            else:
+                period_frames.append((year, year_df))
+                slices.append(year_df)
+    chunk_cache.write_many(
+        "groundwater",
+        parts,
+        period_frames,
+        write_empty_files=False,
+        prune_months=False,
+    )
     return slices
 
 
@@ -447,7 +486,10 @@ def _execute_fetch_jobs(
         )
         effective_workers = min(workers_requested, len(fetch_jobs))
 
-        with ClientScope(client, proxy) as client_scope:
+        cache_ctx = (
+            chunk_cache.batch() if (cache and chunk_cache is not None) else nullcontext()
+        )
+        with ClientScope(client, proxy) as client_scope, cache_ctx:
             base_client = client_scope.get()
             if effective_workers == 1:
                 for code, missing_years in fetch_jobs:
@@ -626,6 +668,7 @@ def fetch_groundwater(
             "sub_basin, near, bbox, or geometry."
         )
     requested_codes = extract_station_codes(station)
+    normalized_agency = normalize_agency_filter(agency)
     validated_near = validate_near(near) if near is not None else None
     validated_bbox = validate_bbox(bbox) if bbox is not None else None
     validated_geom = validate_geometry(geometry) if geometry is not None else None
@@ -654,7 +697,7 @@ def fetch_groundwater(
         near=validated_near,
         bbox=validated_bbox,
         geometry=validated_geom,
-        agency=agency,
+        agency=normalized_agency,
         boundary=boundary,
         boundary_url=boundary_url,
         cache=cache,

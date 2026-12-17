@@ -16,7 +16,9 @@ from wrislib.groundwater.catalog import (
     CATALOG_COLUMNS,
     GroundwaterCatalog,
     canonical_station_code,
+    extract_station_codes,
     load_lookup_exceptions,
+    normalize_agency_filter,
     resolve_api_station_code,
 )
 
@@ -282,3 +284,52 @@ def test_catalog_in_process_memoization_and_invalidation(
     df_updated = cat_b.query()
     assert len(df_updated) == 2
     assert read_calls == 4
+
+
+def test_normalize_agency_filter_variants() -> None:
+    assert normalize_agency_filter(None) is None
+    assert normalize_agency_filter("all") is None
+    assert normalize_agency_filter("ALL") is None
+    assert normalize_agency_filter(" all ") is None
+    assert normalize_agency_filter(["all"]) is None
+    assert normalize_agency_filter(["CGWB", "all"]) is None
+    assert normalize_agency_filter("CGWB") == ["CGWB"]
+    assert normalize_agency_filter(["CGWB", "Maharashtra GW"]) == ["CGWB", "Maharashtra GW"]
+    with pytest.raises(ValueError, match="agency cannot be empty"):
+        normalize_agency_filter("")
+    with pytest.raises(ValueError, match="agency cannot be empty"):
+        normalize_agency_filter([])
+    with pytest.raises(TypeError, match="Unsupported agency type"):
+        normalize_agency_filter(123)
+
+
+def test_extract_station_codes_rejects_numeric_types_with_csv_hint(tmp_path: Path) -> None:
+    csv_path = tmp_path / "stations.csv"
+    csv_path.write_text("station_code\n070212\n", encoding="utf-8")
+
+    df_numeric = pd.read_csv(csv_path)
+    with pytest.raises(TypeError, match=r"dtype=\{'station_code': str\}"):
+        extract_station_codes(df_numeric)
+    with pytest.raises(TypeError, match=r"dtype=\{'station_code': str\}"):
+        wrislib.groundwater(df_numeric, start=2024, end=2024)
+
+    csv_with_null = tmp_path / "stations_null.csv"
+    csv_with_null.write_text("station_code\n070212\n\n", encoding="utf-8")
+    df_float = pd.read_csv(csv_with_null)
+    with pytest.raises(TypeError, match=r"dtype=\{'station_code': str\}"):
+        extract_station_codes(df_float)
+
+    df_str = pd.read_csv(csv_path, dtype={"station_code": str})
+    assert extract_station_codes(df_str) == ["070212"]
+
+    df_mixed_nulls = pd.DataFrame({"station_code": ["070212", None, pd.NA, float("nan")]})
+    assert extract_station_codes(df_mixed_nulls) == ["070212"]
+
+    with pytest.raises(ValueError, match="station cannot be empty"):
+        extract_station_codes(pd.DataFrame({"station_code": []}))
+    with pytest.raises(ValueError, match="station cannot be empty"):
+        extract_station_codes(pd.DataFrame({"station_code": [None, pd.NA, float("nan")]}))
+
+    for bad_input in (70212, [70212], pd.Series([70212]), pd.Index([70212])):
+        with pytest.raises(TypeError, match=r"dtype=\{'station_code': str\}"):
+            extract_station_codes(bad_input)
