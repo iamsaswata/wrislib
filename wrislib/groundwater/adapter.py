@@ -39,6 +39,12 @@ _FLOAT_COLUMNS: frozenset[str] = frozenset(
     {"latitude", "longitude", "depth_m", "raw_value", "well_depth_m"}
 )
 _CACHE_FLOAT_COLUMNS: frozenset[str] = frozenset({"depth_m", "raw_value"})
+_CACHE_STRING_COLUMNS: tuple[str, ...] = (
+    "station_code",
+    "unit",
+    "datatype_code",
+    "mode",
+)
 _DEDUP_KEYS: list[str] = ["station_code", "datetime", "datatype_code"]
 _SORT_KEYS: list[str] = ["station_code", "datetime", "datatype_code"]
 _VALID_MODES: frozenset[str] = frozenset({"all", "manual", "telemetric"})
@@ -297,6 +303,10 @@ def filter_cached_observations(
     work["datetime"] = parse_timestamps(work["datetime"])
     work["depth_m"] = pd.to_numeric(work["depth_m"], errors="coerce").astype("float64")
     work["raw_value"] = pd.to_numeric(work["raw_value"], errors="coerce").astype("float64")
+    for col in _CACHE_STRING_COLUMNS:
+        series = work[col]
+        na_mask = series.isna()
+        work[col] = series.astype("object").where(~na_mask, None)
     if has_is_elevation:
         work["is_elevation"] = work["is_elevation"].fillna(False).astype("bool")
     else:
@@ -453,6 +463,10 @@ def attach_catalog_metadata(
             )
 
     work["datetime"] = parse_timestamps(work["datetime"])
+    for col in _CACHE_STRING_COLUMNS:
+        series = work[col]
+        na_mask = series.isna()
+        work[col] = series.astype("object").where(~na_mask, None)
     for col in _FLOAT_COLUMNS:
         work[col] = pd.to_numeric(work[col], errors="coerce").astype("float64")
     return work[GROUNDWATER_COLUMNS].reset_index(drop=True)
