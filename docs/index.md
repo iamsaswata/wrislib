@@ -6,13 +6,20 @@
 
 ## Datasets
 
-<div class="dataset-grid" markdown="1">
+<div class="compare-grid" markdown="1">
 
 <div class="dataset-card" markdown="1">
 <div class="dataset-card-fn">wris.groundwater()</div>
 <div class="dataset-card-title" markdown="1">[Groundwater](datasets/groundwater.md)</div>
 <p class="dataset-card-desc">Depth-to-water observations from Central Ground Water Board (CGWB) and state monitoring wells across India.</p>
 <div class="dataset-card-meta">CGWB and state boards · Seasonal and 6&#8209;hourly</div>
+</div>
+
+<div class="dataset-card" markdown="1">
+<div class="dataset-card-fn">wris.discharge()</div>
+<div class="dataset-card-title" markdown="1">[River Discharge](datasets/discharge.md)</div>
+<p class="dataset-card-desc">Daily manual and sub-hourly telemetric streamflow observations at publicly available river gauging stations across India.</p>
+<div class="dataset-card-meta">CWC and state agencies · Daily and sub&#8209;hourly</div>
 </div>
 
 <div class="dataset-card" markdown="1">
@@ -43,6 +50,19 @@
     )
     goa_manual = wris.groundwater(
         state="Goa", start=2023, end=2023, mode="manual"
+    )
+    ```
+
+=== "River Discharge"
+
+    ```python
+    import wrislib as wris
+
+    brahmani = wris.discharge(
+        river="Brahmani", start="2023-07-01", end="2023-07-31"
+    )
+    jenapur = wris.discharge(
+        station="023-ERDBWN", start=2023, end=2023
     )
     ```
 
@@ -81,7 +101,7 @@ Consistent physical units, WGS84 coordinates, and depth or elevation conventions
 <div class="compare-eyebrow">Flexible Queries</div>
 <div class="compare-title">One interface across datasets</div>
 
-Query any dataset by station or reservoir, state, district, river basin, radius, bounding box, or custom polygon (`geometry=`).
+Query any dataset by station, river, reservoir, state, district, river basin, radius, bounding box, or custom polygon (`geometry=`).
 </div>
 
 <div class="compare-card" markdown="1">
@@ -104,5 +124,5 @@ Automatic Parquet caching keeps repeated queries fast and lets cached workflows 
 
 - [Getting Started](getting-started.md) — install `wrislib` and walk through a complete discover, fetch, and export workflow.
 - [User Guide](user-guide/index.md) — date conventions, discovery, transforms, local caching, and configuration.
-- [Explorer](explorer.md) — interactive map to browse stations across all three datasets, draw spatial selections, and copy ready-to-run `wrislib` queries.
+- [Explorer](explorer.md) — interactive map to browse stations across all datasets, draw spatial selections, and copy ready-to-run `wrislib` queries.
 - [API Reference](reference/api.md) — full signatures, parameters, and return schemas for every public function.

@@ -25,7 +25,8 @@ conda install -c conda-forge wrislib
 | Dataset | Function | Frequency | Coverage |
 | --- | --- | --- | --- |
 | **Groundwater** | `wris.groundwater()` | Seasonal and 6-hourly | Pan-India (Central Ground Water Board and state boards) |
-| **Reservoir Storage** | `wris.reservoir()` | Weekly and historical daily | Pan-India (Central Water Commission (CWC) and state agencies), 1991–present |
+| **River Discharge** | `wris.discharge()` | Daily and sub-hourly | Public river gauges (Central Water Commission (CWC) and state agencies) |
+| **Reservoir Storage** | `wris.reservoir()` | Weekly and historical daily | Pan-India (CWC and state agencies), 1991–present |
 | **Reservoir Operations** | `wris.reservoir_operations()` | Hourly and sub-daily | Pan-India (CWC Flood Forecast System), ~2014–present |
 
 ## Quickstart
@@ -38,6 +39,10 @@ nagpur = wris.groundwater(
 )
 goa = wris.groundwater(state="Goa", start=2023, end=2023, mode="manual")
 
+brahmani = wris.discharge(
+    river="Brahmani", start="2023-07-01", end="2023-07-31"
+)
+
 tehri = wris.reservoir("Tehri", start=2020, end=2025)
 krishna = wris.reservoir(basin="Krishna")
 
@@ -48,10 +53,10 @@ almatti = wris.reservoir_operations(
 
 ## Key Capabilities
 
-- **Discovery and spatial queries:** Look up states, districts, river basins, sub-basins, agencies, and stations (`wris.locations()`, `wris.agencies()`, `wris.reservoirs()`, `wris.stations()`), and filter by `basin=`, `sub_basin=`, `near=`, `bbox=`, or custom polygon (`geometry=`).
-- **Consistent physical units and conventions:** Standardized depth and elevation conventions, WGS84 coordinates, placeholder cleanup, and unified column schemas across every state and agency.
+- **Discovery and spatial queries:** Look up rivers, states, districts, river basins, sub-basins, agencies, and stations (`wris.locations()`, `wris.agencies()`, `wris.reservoirs()`, `wris.stations()`), and filter by `river=`, `basin=`, `sub_basin=`, `near=`, `bbox=`, or custom polygon (`geometry=`).
+- **Consistent physical units and conventions:** Standardized depth, elevation, and streamflow (`m³/s`) conventions, WGS84 coordinates, placeholder cleanup, and unified column schemas across every state and agency.
 - **Transforms and export:** Auto-detecting `wris.to_wide()`, Indian hydrological `wris.seasonal_summary()`, `wris.to_geodataframe()`, and `wris.export()` to Parquet, CSV, JSON, and GeoJSON.
-- **Local caching and offline replay:** Automatic local Parquet caching with `offline=True` replay and optional Indian proxy configuration (`WRIS_PROXY` or `wris.configure(proxy=...)`).
+- **Local caching and offline replay:** Automatic local Parquet caching with `offline=True` replay, global proxy-free access to NWDP discharge and hosted bulletins, and optional Indian proxy configuration (`WRIS_PROXY` or `wris.configure(proxy=...)`).
 
 ## License
 

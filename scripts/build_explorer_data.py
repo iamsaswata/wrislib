@@ -18,6 +18,11 @@ from shapely.ops import unary_union
 from shapely.prepared import prep
 from shapely.validation import make_valid
 
+try:
+    from _explorer_discharge import build_discharge_json
+except ImportError:
+    from scripts._explorer_discharge import build_discharge_json
+
 _REPO_ROOT: Path = Path(__file__).resolve().parent.parent
 _PACKAGE_DATA_DIR: Path = _REPO_ROOT / "wrislib" / "data"
 _BASINS_JSON_PATH: Path = _PACKAGE_DATA_DIR / "basins.json"
@@ -733,6 +738,38 @@ def build_manifest(
                     {"key": "aquifer_type", "label": "Aquifer"},
                 ],
             },
+            {
+                "id": "discharge",
+                "label": "River Discharge",
+                "short_label": "River Discharge",
+                "unit_singular": "gauge",
+                "unit_plural": "gauges",
+                "data_file": "data/discharge.json",
+                "count": counts.get("discharge", 0),
+                "accent": "#2563eb",
+                "id_field": "id",
+                "python_fn": "wris.discharge",
+                "id_kwarg": "station",
+                "default_start": 2024,
+                "default_end": 2025,
+                "categoryField": "mode",
+                "categoryLabel": "Mode",
+                "marker_radius": 4.6,
+                "categories": [
+                    {"value": "Manual", "label": "Manual", "color": "#2563eb"},
+                    {"value": "Telemetric", "label": "Telemetric", "color": "#ea580c"},
+                ],
+                "detail_fields": [
+                    {"key": "state", "label": "State"},
+                    {"key": "district", "label": "District"},
+                    {"key": "basin", "label": "Basin"},
+                    {"key": "sub_basin", "label": "Sub-basin"},
+                    {"key": "river", "label": "River"},
+                    {"key": "agency", "label": "Agency"},
+                    {"key": "mode", "label": "Mode"},
+                    {"key": "source", "label": "Source"},
+                ],
+            },
         ],
     }
     out_path = out_dir / "manifest.json"
@@ -745,6 +782,7 @@ def build_explorer_data(
     *,
     out_dir: Path = _DEFAULT_OUT_DIR,
     catalog: Path | None = None,
+    discharge_catalog: Path | None = None,
     boundaries_stations: Path | None = None,
     subbasins_geojson: Path | None = None,
     states_geojson: Path | None = None,
@@ -793,12 +831,30 @@ def build_explorer_data(
             gw_states = int(meta.get("states_covered", 0))
             gw_agencies = int(meta.get("agencies_covered", 0))
 
+    discharge_path: Path | None = None
+    discharge_count = 0
+    if discharge_catalog is not None:
+        discharge_path, discharge_count = build_discharge_json(
+            out_dir,
+            Path(discharge_catalog),
+            alias_to_canon=alias_to_canon,
+            spatial_bundle=spatial_bundle,
+        )
+    else:
+        existing_discharge = out_dir / "discharge.json"
+        if existing_discharge.exists():
+            discharge_path = existing_discharge
+            with open(existing_discharge, "r", encoding="utf-8") as fh:
+                existing_records = json.load(fh)
+            discharge_count = len(existing_records) if isinstance(existing_records, list) else 0
+
     manifest_path = build_manifest(
         out_dir,
         {
             "reservoir": res_count,
             "reservoir_operations": ops_count,
             "groundwater": gw_total,
+            "discharge": discharge_count,
         },
     )
     elapsed = time.perf_counter() - t0
@@ -811,6 +867,7 @@ def build_explorer_data(
             "reservoir.json": res_path,
             "reservoir_operations.json": ops_path,
             "groundwater.json": gw_path,
+            "discharge.json": discharge_path,
             "manifest.json": manifest_path,
         },
         "counts": {
@@ -822,6 +879,7 @@ def build_explorer_data(
             "groundwater": gw_total,
             "groundwater_states": gw_states,
             "groundwater_agencies": gw_agencies,
+            "discharge": discharge_count,
         },
         "groundwater_gzip_kb": gw_gz_kb,
         "elapsed_s": elapsed,
@@ -844,6 +902,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         type=Path,
         default=None,
         help="Path to groundwater_catalog.parquet for generating groundwater.json.",
+    )
+    parser.add_argument(
+        "--discharge-catalog",
+        type=Path,
+        default=None,
+        help="Path to discharge_catalog.parquet for generating discharge.json.",
     )
     parser.add_argument(
         "--boundaries-stations",
@@ -871,6 +935,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     summary = build_explorer_data(
         out_dir=args.out_dir,
         catalog=args.catalog,
+        discharge_catalog=args.discharge_catalog,
         boundaries_stations=args.boundaries_stations,
         subbasins_geojson=args.subbasins_geojson,
         states_geojson=args.states_geojson,
@@ -886,7 +951,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"reservoir_operations={counts['reservoir_operations']}, "
         f"groundwater={counts['groundwater']} "
         f"(states={counts['groundwater_states']}, agencies={counts['groundwater_agencies']}, "
-        f"gzip={summary['groundwater_gzip_kb']:.1f} KB) in {summary['elapsed_s']:.2f}s"
+        f"gzip={summary['groundwater_gzip_kb']:.1f} KB), "
+        f"discharge={counts['discharge']} in {summary['elapsed_s']:.2f}s"
     )
     return 0
 

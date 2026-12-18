@@ -36,6 +36,7 @@ class WrisConfig:
     cache_dir: Path | None = None
     bulletin_url: str | None = None
     catalog_url: str | None = None
+    discharge_catalog_url: str | None = None
     boundary_version: str = DEFAULT_BOUNDARY_VERSION
     boundary_url: str | None = None
     timeout: float = 45.0
@@ -173,6 +174,7 @@ def configure(
     cache_dir: Any = _UNSET,
     bulletin_url: Any = _UNSET,
     catalog_url: Any = _UNSET,
+    discharge_catalog_url: Any = _UNSET,
     boundary_version: Any = _UNSET,
     boundary_url: Any = _UNSET,
     timeout: Any = _UNSET,
@@ -188,6 +190,11 @@ def configure(
     new_cache_dir = _validate_cache_dir(cache_dir) if cache_dir is not _UNSET else _UNSET
     new_bulletin_url = _clean_optional_str(bulletin_url) if bulletin_url is not _UNSET else _UNSET
     new_catalog_url = _clean_optional_str(catalog_url) if catalog_url is not _UNSET else _UNSET
+    new_discharge_catalog_url = (
+        _clean_optional_str(discharge_catalog_url)
+        if discharge_catalog_url is not _UNSET
+        else _UNSET
+    )
     if boundary_version is _UNSET:
         new_boundary_version: Any = _UNSET
         new_boundary_configured: Any = _UNSET
@@ -227,6 +234,8 @@ def configure(
         _CONFIG.bulletin_url = new_bulletin_url
     if new_catalog_url is not _UNSET:
         _CONFIG.catalog_url = new_catalog_url
+    if new_discharge_catalog_url is not _UNSET:
+        _CONFIG.discharge_catalog_url = new_discharge_catalog_url
     if new_boundary_version is not _UNSET:
         _CONFIG.boundary_version = new_boundary_version
         _BOUNDARY_VERSION_CONFIGURED = new_boundary_configured
@@ -277,6 +286,14 @@ def resolve_bulletin_url(override: str | Path | None = None) -> str | None:
 
 def resolve_catalog_url(override: str | Path | None = None) -> str | None:
     return _resolve_optional_str(override, _CONFIG.catalog_url, "WRIS_CATALOG_URL")
+
+
+def resolve_discharge_catalog_url(override: str | Path | None = None) -> str | None:
+    return _resolve_optional_str(
+        override,
+        _CONFIG.discharge_catalog_url,
+        "WRIS_DISCHARGE_CATALOG_URL",
+    )
 
 
 def resolve_boundary_version(override: str | None = None) -> str:

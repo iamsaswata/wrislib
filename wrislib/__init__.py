@@ -3,6 +3,7 @@ from __future__ import annotations
 from .api import (
     agencies,
     configure,
+    discharge,
     filter_spatial,
     groundwater,
     locations,
@@ -23,6 +24,7 @@ from .core.transforms import (
     to_geodataframe,
     to_wide,
 )
+from .discharge import DischargeCatalog, NwdpClient
 from .exceptions import (
     AmbiguousLocationError,
     ApiError,
@@ -45,6 +47,7 @@ __all__ = [
     "locations",
     "stations",
     "stations_from_dataframe",
+    "discharge",
     "groundwater",
     "reservoir",
     "reservoir_operations",
@@ -57,7 +60,9 @@ __all__ = [
     "list_datasets",
     "cache",
     "BoundaryPlugin",
+    "DischargeCatalog",
     "GroundwaterCatalog",
+    "NwdpClient",
     "WrisClient",
     "FfsClient",
     "WrisError",

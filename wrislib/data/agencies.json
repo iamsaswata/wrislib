@@ -618,6 +618,192 @@
         "agency": "CWC",
         "state": "West Bengal"
       }
+    ],
+    "river_discharge": [
+      {
+        "agency": "Andhra Pradesh SW",
+        "state": "Andhra Pradesh"
+      },
+      {
+        "agency": "CWC",
+        "state": "Andhra Pradesh"
+      },
+      {
+        "agency": "Karnataka SW",
+        "state": "Andhra Pradesh"
+      },
+      {
+        "agency": "Odisha SW",
+        "state": "Andhra Pradesh"
+      },
+      {
+        "agency": "CWC",
+        "state": "Arunachal Pradesh"
+      },
+      {
+        "agency": "CWC",
+        "state": "Assam"
+      },
+      {
+        "agency": "Bihar SW",
+        "state": "Bihar"
+      },
+      {
+        "agency": "CWC",
+        "state": "Chhattisgarh"
+      },
+      {
+        "agency": "Chhattisgarh SW",
+        "state": "Chhattisgarh"
+      },
+      {
+        "agency": "Maharashtra SW",
+        "state": "Chhattisgarh"
+      },
+      {
+        "agency": "CWC",
+        "state": "Goa"
+      },
+      {
+        "agency": "CWC",
+        "state": "Gujarat"
+      },
+      {
+        "agency": "Gujarat SW",
+        "state": "Gujarat"
+      },
+      {
+        "agency": "Himachal Pradesh SW",
+        "state": "Himachal Pradesh"
+      },
+      {
+        "agency": "CWC",
+        "state": "Jammu and Kashmir"
+      },
+      {
+        "agency": "CWC",
+        "state": "Jharkhand"
+      },
+      {
+        "agency": "Jharkhand SW",
+        "state": "Jharkhand"
+      },
+      {
+        "agency": "CWC",
+        "state": "Karnataka"
+      },
+      {
+        "agency": "Karnataka SW",
+        "state": "Karnataka"
+      },
+      {
+        "agency": "CWC",
+        "state": "Kerala"
+      },
+      {
+        "agency": "Kerala SW",
+        "state": "Kerala"
+      },
+      {
+        "agency": "CWC",
+        "state": "Ladakh"
+      },
+      {
+        "agency": "CWC",
+        "state": "Madhya Pradesh"
+      },
+      {
+        "agency": "Madhya Pradesh SW",
+        "state": "Madhya Pradesh"
+      },
+      {
+        "agency": "CWC",
+        "state": "Maharashtra"
+      },
+      {
+        "agency": "Madhya Pradesh SW",
+        "state": "Maharashtra"
+      },
+      {
+        "agency": "Maharashtra SW",
+        "state": "Maharashtra"
+      },
+      {
+        "agency": "CWC",
+        "state": "Meghalaya"
+      },
+      {
+        "agency": "CWC",
+        "state": "Mizoram"
+      },
+      {
+        "agency": "Andhra Pradesh SW",
+        "state": "Odisha"
+      },
+      {
+        "agency": "CWC",
+        "state": "Odisha"
+      },
+      {
+        "agency": "Odisha SW",
+        "state": "Odisha"
+      },
+      {
+        "agency": "CWC",
+        "state": "Puducherry"
+      },
+      {
+        "agency": "CWC",
+        "state": "Rajasthan"
+      },
+      {
+        "agency": "Rajasthan SW",
+        "state": "Rajasthan"
+      },
+      {
+        "agency": "CWC",
+        "state": "Sikkim"
+      },
+      {
+        "agency": "CWC",
+        "state": "Tamil Nadu"
+      },
+      {
+        "agency": "Tamil Nadu SW",
+        "state": "Tamil Nadu"
+      },
+      {
+        "agency": "CWC",
+        "state": "Telangana"
+      },
+      {
+        "agency": "Telangana SW",
+        "state": "Telangana"
+      },
+      {
+        "agency": "CWC",
+        "state": "The Dadra and Nagar Haveli and Daman and Diu"
+      },
+      {
+        "agency": "CWC",
+        "state": "Tripura"
+      },
+      {
+        "agency": "CWC",
+        "state": "Uttarakhand"
+      },
+      {
+        "agency": "Himachal Pradesh SW",
+        "state": "Uttarakhand"
+      },
+      {
+        "agency": "CWC",
+        "state": "West Bengal"
+      },
+      {
+        "agency": "West Bengal SW",
+        "state": "West Bengal"
+      }
     ]
   }
 }

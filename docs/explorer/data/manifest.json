@@ -185,6 +185,70 @@
           "label": "Aquifer"
         }
       ]
+    },
+    {
+      "id": "discharge",
+      "label": "River Discharge",
+      "short_label": "River Discharge",
+      "unit_singular": "gauge",
+      "unit_plural": "gauges",
+      "data_file": "data/discharge.json",
+      "count": 1042,
+      "accent": "#2563eb",
+      "id_field": "id",
+      "python_fn": "wris.discharge",
+      "id_kwarg": "station",
+      "default_start": 2024,
+      "default_end": 2025,
+      "categoryField": "mode",
+      "categoryLabel": "Mode",
+      "marker_radius": 4.6,
+      "categories": [
+        {
+          "value": "Manual",
+          "label": "Manual",
+          "color": "#2563eb"
+        },
+        {
+          "value": "Telemetric",
+          "label": "Telemetric",
+          "color": "#ea580c"
+        }
+      ],
+      "detail_fields": [
+        {
+          "key": "state",
+          "label": "State"
+        },
+        {
+          "key": "district",
+          "label": "District"
+        },
+        {
+          "key": "basin",
+          "label": "Basin"
+        },
+        {
+          "key": "sub_basin",
+          "label": "Sub-basin"
+        },
+        {
+          "key": "river",
+          "label": "River"
+        },
+        {
+          "key": "agency",
+          "label": "Agency"
+        },
+        {
+          "key": "mode",
+          "label": "Mode"
+        },
+        {
+          "key": "source",
+          "label": "Source"
+        }
+      ]
     }
   ]
 }

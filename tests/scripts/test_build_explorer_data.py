@@ -420,3 +420,212 @@ def test_build_groundwater_keeps_null_agency(tmp_path: Path) -> None:
     gw = json.loads((out_dir / "groundwater.json").read_text(encoding="utf-8"))
     assert gw["dict"]["agency"] == []
     assert gw["cols"]["a"] == [-1]
+
+
+def _write_synthetic_discharge_catalog(tmp_path: Path) -> Path:
+    discharge_path = tmp_path / "discharge_catalog.parquet"
+    rows = [
+        {
+            "station_code": "001-CDBNG",
+            "station_name": "Shimoga Old",
+            "agency": "CWC",
+            "state": "Karnataka",
+            "district": "Shivamogga",
+            "basin": None,
+            "sub_basin": None,
+            "river": "Krishna",
+            "latitude": 17.5,
+            "longitude": 75.5,
+            "mode": "manual",
+            "source": "nwdp",
+            "nwdp_package": "pkg-old",
+            "nwdp_station": "Shimoga",
+            "nwdp_filter_field": "Station",
+            "nwdp_state_hint": "Karnataka",
+            "wris_station_code": "001-CDBNG",
+        },
+        {
+            "station_code": "001-CDBNG",
+            "station_name": "Shimoga",
+            "agency": "CWC",
+            "state": "Karnataka",
+            "district": "Shivamogga",
+            "basin": None,
+            "sub_basin": None,
+            "river": "Tunga",
+            "latitude": 17.5,
+            "longitude": 75.5,
+            "mode": "telemetric",
+            "source": "wris",
+            "nwdp_package": "pkg-new",
+            "nwdp_station": "Shimoga",
+            "nwdp_filter_field": "Station",
+            "nwdp_state_hint": "Karnataka",
+            "wris_station_code": "001-CDBNG",
+        },
+        {
+            "station_code": "002-SUB",
+            "station_name": "Ghatsila",
+            "agency": "CWC",
+            "state": "Jharkhand",
+            "district": "East Singhbhum",
+            "basin": "Subernarekha",
+            "sub_basin": "Subarnarekha Lower",
+            "river": "Subarnarekha",
+            "latitude": 22.58,
+            "longitude": 86.48,
+            "mode": "Manual",
+            "source": "nwdp",
+            "nwdp_package": "pkg-sub",
+            "nwdp_station": "Ghatsila",
+            "nwdp_filter_field": "Station",
+            "nwdp_state_hint": "Jharkhand",
+            "wris_station_code": "002-SUB",
+        },
+        {
+            "station_code": "003-NULL",
+            "station_name": "Missing Coords",
+            "agency": "CWC",
+            "state": "Bihar",
+            "district": "Patna",
+            "basin": "Ganga",
+            "sub_basin": None,
+            "river": "Ganga",
+            "latitude": None,
+            "longitude": None,
+            "mode": "Manual",
+            "source": "nwdp",
+            "nwdp_package": "pkg-null",
+            "nwdp_station": "Missing",
+            "nwdp_filter_field": "Station",
+            "nwdp_state_hint": None,
+            "wris_station_code": None,
+        },
+        {
+            "station_code": "004-OUT",
+            "station_name": "Out Of Bounds",
+            "agency": "CWC",
+            "state": "Bihar",
+            "district": "Patna",
+            "basin": "Ganga",
+            "sub_basin": None,
+            "river": "Ganga",
+            "latitude": 52.0,
+            "longitude": 10.0,
+            "mode": "Manual",
+            "source": "nwdp",
+            "nwdp_package": "pkg-out",
+            "nwdp_station": "Out",
+            "nwdp_filter_field": "Station",
+            "nwdp_state_hint": None,
+            "wris_station_code": None,
+        },
+    ]
+    pd.DataFrame(rows).to_parquet(discharge_path, index=False)
+    return discharge_path
+
+
+def test_build_explorer_data_discharge_catalog_and_preserves_existing(tmp_path: Path) -> None:
+    subbasins_path, states_path, catalog_path = _write_synthetic_inputs(tmp_path)
+    discharge_path = _write_synthetic_discharge_catalog(tmp_path)
+    out_dir = tmp_path / "out"
+
+    rc = build_explorer_data.main(
+        [
+            "--out-dir",
+            str(out_dir),
+            "--catalog",
+            str(catalog_path),
+            "--discharge-catalog",
+            str(discharge_path),
+            "--subbasins-geojson",
+            str(subbasins_path),
+            "--states-geojson",
+            str(states_path),
+        ]
+    )
+    assert rc == 0
+
+    records = json.loads((out_dir / "discharge.json").read_text(encoding="utf-8"))
+    assert len(records) == 2
+    expected_keys = {
+        "id",
+        "name",
+        "state",
+        "district",
+        "basin",
+        "sub_basin",
+        "river",
+        "agency",
+        "mode",
+        "source",
+        "lat",
+        "lon",
+    }
+    for rec in records:
+        assert set(rec.keys()) == expected_keys
+        for forbidden in (
+            "nwdp_package",
+            "nwdp_station",
+            "nwdp_filter_field",
+            "nwdp_state_hint",
+            "wris_station_code",
+        ):
+            assert forbidden not in rec
+
+    assert records[0]["id"] == "001-CDBNG"
+    assert records[0]["name"] == "Shimoga"
+    assert records[0]["mode"] == "Telemetric"
+    assert records[0]["source"] == "wris"
+    assert records[0]["basin"] == "Krishna"
+    assert records[0]["sub_basin"] == "Upper Krishna"
+    assert records[1]["id"] == "002-SUB"
+    assert records[1]["basin"] == "Subarnarekha"
+    assert records[1]["mode"] == "Manual"
+    assert records[1]["source"] == "nwdp"
+
+    manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert [d["id"] for d in manifest["datasets"]] == [
+        "reservoir",
+        "reservoir_operations",
+        "groundwater",
+        "discharge",
+    ]
+    ds = manifest["datasets"][3]
+    assert ds["label"] == "River Discharge"
+    assert ds["unit_singular"] == "gauge"
+    assert ds["unit_plural"] == "gauges"
+    assert ds["data_file"] == "data/discharge.json"
+    assert ds["count"] == 2
+    assert ds["python_fn"] == "wris.discharge"
+    assert ds["id_kwarg"] == "station"
+    assert ds["default_start"] == 2024
+    assert ds["default_end"] == 2025
+    assert ds["categoryField"] == "mode"
+    assert [c["value"] for c in ds["categories"]] == ["Manual", "Telemetric"]
+
+    discharge_before = (out_dir / "discharge.json").read_text(encoding="utf-8")
+    rc2 = build_explorer_data.main(["--out-dir", str(out_dir)])
+    assert rc2 == 0
+    assert (out_dir / "discharge.json").read_text(encoding="utf-8") == discharge_before
+    manifest2 = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    ds2 = next(d for d in manifest2["datasets"] if d["id"] == "discharge")
+    assert ds2["count"] == 2
+
+
+def test_build_discharge_json_direct_and_omitted_default(tmp_path: Path) -> None:
+    fresh_dir = tmp_path / "fresh"
+    summary = build_explorer_data.build_explorer_data(out_dir=fresh_dir)
+    assert not (fresh_dir / "discharge.json").exists()
+    assert summary["counts"]["discharge"] == 0
+    manifest = json.loads((fresh_dir / "manifest.json").read_text(encoding="utf-8"))
+    ds = next(d for d in manifest["datasets"] if d["id"] == "discharge")
+    assert ds["count"] == 0
+
+    discharge_path = _write_synthetic_discharge_catalog(tmp_path)
+    direct_dir = tmp_path / "direct"
+    out_path, count = build_explorer_data.build_discharge_json(direct_dir, discharge_path)
+    assert out_path == direct_dir / "discharge.json"
+    assert count == 2
+    records = json.loads(out_path.read_text(encoding="utf-8"))
+    assert records[1]["basin"] == "Subarnarekha"

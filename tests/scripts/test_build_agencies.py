@@ -241,3 +241,52 @@ def test_build_agencies_requires_and_joins_boundaries_stations(tmp_path: Path) -
         {"agency": "Mizoram", "state": "Mizoram"},
         {"agency": "CGWB", "state": "The Dadra and Nagar Haveli and Daman and Diu"},
     ]
+
+
+def test_build_agencies_discharge_catalog_and_preserve(tmp_path: Path) -> None:
+    discharge_path = tmp_path / "discharge_catalog.parquet"
+    pd.DataFrame(
+        [
+            {"station_code": "D1", "state": "Orissa", "agency": "Odisha SW"},
+            {"station_code": "D2", "state": "Odisha", "agency": "CWC"},
+            {"station_code": "D3", "state": "Jammu and Kashmir", "agency": "CWC"},
+            {"station_code": "D4", "state": "Ladakh", "agency": "CWC"},
+        ]
+    ).to_parquet(discharge_path, index=False)
+
+    out_path = tmp_path / "agencies.json"
+    rc = build_agencies.main(
+        [
+            "--discharge-catalog",
+            str(discharge_path),
+            "--out",
+            str(out_path),
+            "--skip-network",
+        ]
+    )
+    assert rc == 0
+    payload = json.loads(out_path.read_text(encoding="utf-8"))
+    assert payload["datasets"]["river_discharge"] == [
+        {"agency": "CWC", "state": "Jammu and Kashmir"},
+        {"agency": "CWC", "state": "Ladakh"},
+        {"agency": "CWC", "state": "Odisha"},
+        {"agency": "Odisha SW", "state": "Odisha"},
+    ]
+
+    rc_2 = build_agencies.main(["--out", str(out_path), "--skip-network"])
+    assert rc_2 == 0
+    payload_2 = json.loads(out_path.read_text(encoding="utf-8"))
+    assert payload_2["datasets"]["river_discharge"] == payload["datasets"]["river_discharge"]
+
+    bad_path = tmp_path / "bad_discharge.parquet"
+    pd.DataFrame([{"station_code": "D1", "state": "Odisha"}]).to_parquet(bad_path, index=False)
+    with pytest.raises(ValueError, match="missing required"):
+        build_agencies.main(
+            [
+                "--discharge-catalog",
+                str(bad_path),
+                "--out",
+                str(out_path),
+                "--skip-network",
+            ]
+        )

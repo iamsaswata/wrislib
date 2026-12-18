@@ -13,7 +13,7 @@ Reshape observation tables into time-series matrices, summarize by Indian hydrol
 
 ## Wide Matrix
 
-`wris.to_wide()` pivots an observation table into a timestamp-by-station (or reservoir) matrix. Time (`datetime` or `date`) and identifier (`station_code`, `ffs_station_code`, `reservoir_id`, or `reservoir_name`) columns are detected automatically—select the variable with `value_col=` *(default `"depth_m"`)* and pass `freq=` to resample onto a regular time step.
+`wris.to_wide()` pivots an observation table into a timestamp-by-station (or reservoir) matrix. Time (`datetime` or `date`), identifier (`station_code`, `ffs_station_code`, `reservoir_id`, or `reservoir_name`), and primary value (`depth_m`, `discharge_cumecs`, `storage_bcm`, or `inflow_cumecs`) columns are detected automatically—pass `value_col=` to choose a different variable and `freq=` to resample onto a regular time step.
 
 === "Groundwater"
 
@@ -26,7 +26,20 @@ Reshape observation tables into time-series matrices, summarize by Indian hydrol
         end="2024-01-31",
         mode="telemetric",
     )
-    daily = wris.to_wide(gw, value_col="depth_m", freq="D")
+    daily = wris.to_wide(gw, freq="D")
+    ```
+
+=== "River Discharge"
+
+    ```python
+    import wrislib as wris
+
+    karna = wris.discharge(
+        station="017-HGDDDN",
+        start="2023-09-05",
+        end="2023-09-30",
+    )
+    daily = wris.to_wide(karna, freq="D")
     ```
 
 === "Reservoir Storage"
@@ -68,7 +81,7 @@ Omit `freq=` to keep original observation timestamps, and pass `agg=` *(default 
 | `monsoon` | June–September |
 | `post_monsoon` | October–December |
 
-Select the variable with `value_col=` *(default `"depth_m"`)*; the time column (`datetime` or `date`) is detected automatically, and station or reservoir metadata—including `mode` when present, so manual and telemetric series remain separate—is preserved. By default (`agg="mean"`, `pivot=False`), each row reports `year`, `season`, `value`, and `count`; pass `pivot=True` to pivot `value` into chronologically ordered `<year>_<season>` columns.
+The primary value column (`depth_m`, `discharge_cumecs`, `storage_bcm`, or `inflow_cumecs`) and time column (`datetime` or `date`) are detected automatically—override with `value_col=` when summarizing another variable. Station or reservoir metadata—including `mode` when present, so manual and telemetric series remain separate—is preserved. By default (`agg="mean"`, `pivot=False`), each row reports `year`, `season`, `value`, and `count`; pass `pivot=True` to pivot `value` into chronologically ordered `<year>_<season>` columns.
 
 === "Groundwater"
 
@@ -80,6 +93,15 @@ Select the variable with `value_col=` *(default `"depth_m"`)*; the time column (
     wide = wris.seasonal_summary(gw, agg="median", pivot=True)
     ```
 
+=== "River Discharge"
+
+    ```python
+    import wrislib as wris
+
+    brahmani = wris.discharge(river="Brahmani", start=2023, end=2023)
+    seasonal = wris.seasonal_summary(brahmani, pivot=True)
+    ```
+
 === "Reservoir Storage"
 
     ```python
@@ -89,7 +111,7 @@ Select the variable with `value_col=` *(default `"depth_m"`)*; the time column (
     seasonal = wris.seasonal_summary(res, value_col="storage_bcm")
     ```
 
-`wris.seasonal_summary()` verifies that non-null observations share a single measurement type and raises `ValueError` if rows mix units, variables, or incompatible `datatype_code` values—for example, summarizing `raw_value` when `include_elevation=True` mixes depths and elevations, or passing raw multi-variable output from `wris.reservoir_operations(..., raw=True)`. Filter to one variable or `datatype_code` first. See [`wris.seasonal_summary()`](../reference/api.md#wrisseasonal_summary) for full details.
+`wris.seasonal_summary()` verifies that non-null observations share a single measurement type and raises `ValueError` if rows mix units (`unit` or `raw_unit`), variables, or incompatible `datatype_code` values—for example, summarizing `raw_value` when `include_elevation=True` mixes depths and elevations, mixing `m3/sec` and `cusec` in discharge `raw_value`, or passing raw multi-variable output from `wris.reservoir_operations(..., raw=True)`. Filter to one variable or `datatype_code` first. See [`wris.seasonal_summary()`](../reference/api.md#wrisseasonal_summary) for full details.
 
 ## GeoDataFrames
 
@@ -134,7 +156,7 @@ wris.export(wide, "outputs/cauvery_storage_wide.csv")
 
 ### Export During Fetch
 
-Pass `out=` to `wris.groundwater()`, `wris.reservoir()`, or `wris.reservoir_operations()` to write results directly to disk while returning the DataFrame:
+Pass `out=` to `wris.groundwater()`, `wris.discharge()`, `wris.reservoir()`, or `wris.reservoir_operations()` to write results directly to disk while returning the DataFrame:
 
 ```python
 import wrislib as wris

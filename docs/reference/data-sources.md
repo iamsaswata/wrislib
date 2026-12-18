@@ -6,9 +6,19 @@ Official Government of India water-data portals integrated by <code>wrislib</cod
 
 | Portal | Datasets | Scope | Span | Function |
 | --- | --- | --- | --- | --- |
-| [**India-WRIS**](https://indiawris.gov.in) | Groundwater, Historical Reservoir | Pan-India wells; Central Water Commission (CWC) and state dams | Groundwater: varies<br>CWC: 1991–2025 | [`wris.groundwater()`](api.md#wrisgroundwater)<br>[`wris.reservoir()`](api.md#wrisreservoir) |
+| [**NWDP**](https://nwdp.nwic.gov.in) | River Discharge | Public natural-river gauges (CWC and state agencies) | Varies by gauge<br>(daily and sub-hourly) | [`wris.discharge()`](api.md#wrisdischarge) |
+| [**India-WRIS**](https://indiawris.gov.in) | Groundwater, River Discharge, Historical Reservoir | Pan-India wells; river gauges; Central Water Commission (CWC) and state dams | Groundwater and discharge: varies<br>CWC dams: 1991–2025 | [`wris.groundwater()`](api.md#wrisgroundwater)<br>[`wris.discharge()`](api.md#wrisdischarge)<br>[`wris.reservoir()`](api.md#wrisreservoir) |
 | [**CWC RSMS**](https://rsms.cwc.gov.in) | Reservoir Storage | Pan-India CWC dams | 2024-05–present<br>(weekly) | [`wris.reservoir()`](api.md#wrisreservoir) |
 | [**CWC FFS**](https://ffs.india-water.gov.in) | Reservoir Operations | CWC flood-forecast dams | ~2014–present<br>(hourly) | [`wris.reservoir_operations()`](api.md#wrisreservoir_operations) |
+
+## National Water Data Portal (NWDP)
+
+Operated by the National Water Informatics Centre (NWIC) under the Ministry of Jal Shakti (`nwdp.nwic.gov.in`). Unlike `indiawris.gov.in`, NWDP is publicly accessible worldwide without an Indian proxy.
+
+- **Delivery:** Queries NWDP's open CKAN API (`/api/3/action/package_show` and `/api/3/action/datastore_search`, with CSV fallback where a resource datastore is inactive) and caches package resource listings locally for 24 hours.
+- **Public Coverage:** Serves openly published natural-river gauging stations across India, covering peninsular and coastal CWC basins in full alongside openly published state-agency and telemetric gauges in Himalayan and transboundary basins (Ganga, Brahmaputra, Indus, and Barak). Classified CWC manual gauges in those transboundary basins are not publicly distributed.
+- **Observation Modes:** Supports both daily manual gauges (`mode="manual"`) and automated 15-minute or hourly telemetric sensors (`mode="telemetric"`), preserving exact IST timestamps.
+- **Documentation:** See [River Discharge](../datasets/discharge.md) and [Data Handling](../datasets/discharge.md#data-handling).
 
 ## India-WRIS
 
@@ -21,6 +31,11 @@ Operated by the National Water Informatics Centre (NWIC) under the Ministry of J
 - **Acquisition Modes:** Supports both **Telemetric** digital recorders (`GG*` depth and `MS4` elevation — typically 6-hourly) and **Manual** monitoring wells (`HG*` depth and `MSL` elevation — typically seasonal or quarterly).
 - **Query Scopes:** Accepts explicit `station=` codes, administrative filters (`state=`, `district=`), watershed filters (`basin=`, `sub_basin=`), or spatial filters (`near=`, `bbox=`, `geometry=`).
 - **Documentation:** See [Groundwater](../datasets/groundwater.md) and [Data Handling](../datasets/groundwater.md#data-handling).
+
+### River Discharge
+
+- **Endpoint:** Queries `/CommonDataSetMasterAPI/getCommonDataSetByStationCode` with `dataset="DISCHARG"` for India-WRIS-only stations and, when a proxy or `WrisClient` is configured, as a fallback for requested years missing on NWDP.
+- **Documentation:** See [River Discharge](../datasets/discharge.md) and [Data Handling](../datasets/discharge.md#data-handling).
 
 ### Historical Daily Reservoir
 
@@ -47,23 +62,25 @@ CWC's operational Flood Forecast System (FFS, `ffs.india-water.gov.in`) provides
 
 ## Hosted Catalog and Boundaries
 
-`wrislib` pairs live portal queries with curated, hosted reference files for groundwater well discovery and spatial assignment.
+`wrislib` pairs live portal queries with curated, hosted reference files for station discovery and spatial assignment.
 
 - **Groundwater Well Catalog:** A curated pan-India monitoring-well table (`station_code`, `station_name`, `agency`, verified WGS84 coordinates, `mode`, `well_type`, `well_depth_m`, `aquifer_type`) compiled from India-WRIS station records. During catalog curation, verified latitude/longitude swaps are repaired, non-positive `well_depth_m <= 0` entries are cleared to `NaN`, and stations without usable coordinates or outside India are excluded. Cached locally for 7 days; override via `catalog_url=`, `wris.configure(catalog_url=...)`, or the `WRIS_CATALOG_URL` environment variable.
-- **Administrative and Watershed Boundaries:** Official boundaries used to assign groundwater wells to states, districts, basins, and sub-basins and to resolve historical or alternate place names:
+- **Discharge Station Catalog:** A curated river-gauging station catalog (`station_code`, `station_name`, `agency`, `state`, `district`, `basin`, `sub_basin`, `river`, WGS84 coordinates, `mode`, `source`) covering publicly available NWDP and India-WRIS river gauges. Cached locally for 7 days; override via `catalog_url=`, `wris.configure(discharge_catalog_url=...)`, or the `WRIS_DISCHARGE_CATALOG_URL` environment variable.
+- **Administrative and Watershed Boundaries:** Official boundaries used to assign groundwater wells and river gauges to states, districts, basins, and sub-basins and to resolve historical or alternate place names:
     - *States and districts:* Survey of India (SOI) official state and district boundaries (`STATE_BDY`, `DISTRICT_BDY`) aligned with the Local Government Directory (LGD). GeoNames India (CC-BY 4.0) was consulted only to locate parent districts for newly formed districts.
     - *River basins and sub-basins:* CWC and India-WRIS official basin and sub-basin boundaries (`BASIN_CWC`, `CWCSUBBASIN`).
-    - *Versioning and caching:* Distributed as versioned boundary files (default `boundary="2026"`) cached locally for 30 days. Override the version or base URL/local directory via `boundary=`, `boundary_url=`, `wris.configure(boundary_version=..., boundary_url=...)`, or the `WRIS_BOUNDARY_VERSION` and `WRIS_BOUNDARY_URL` environment variables.
+    - *Versioning and caching:* Distributed as versioned boundary files cached locally for 30 days. Override the version or base URL/local directory via `boundary=`, `boundary_url=`, `wris.configure(boundary_version=..., boundary_url=...)`, or the `WRIS_BOUNDARY_VERSION` and `WRIS_BOUNDARY_URL` environment variables.
 
-All hosted files (groundwater well catalog, official boundaries, and CWC weekly bulletins) validate downloads before updating the disk cache (retaining any prior copy on failure) and respect `proxy`, `verify_ssl`, `cache=False`, `refresh=True`, and `offline=True`.
+All hosted files (groundwater and discharge station catalogs, official boundaries, and CWC weekly bulletins) validate downloads before updating the disk cache (retaining any prior copy on failure) and respect `proxy`, `verify_ssl`, `cache=False`, `refresh=True`, and `offline=True`.
 
 ## Portal Access and Known Quirks
 
 !!! warning "Geo-blocking from non-Indian IP addresses"
-    `indiawris.gov.in` and `ffs.india-water.gov.in` drop connections from non-Indian IP addresses without returning an HTTP response, causing `wrislib` to raise [`GeoBlockError`](api.md#exceptions). Outside India, configure an Indian proxy via `wris.configure(proxy=...)` or the `WRIS_PROXY` environment variable (see [Proxy Access](../user-guide/caching-config.md#proxy-access)). Discovery (`wris.locations()`, `wris.agencies()`, `wris.reservoirs()`, `wris.stations()`) — served from bundled registries or hosted reference files — and hosted CWC weekly bulletins (`wris.reservoir()` without dates or with `source="bulletin"`) do not require an Indian IP.
+    `indiawris.gov.in` and `ffs.india-water.gov.in` drop connections from non-Indian IP addresses without returning an HTTP response, causing `wrislib` to raise [`GeoBlockError`](api.md#exceptions). Outside India, configure an Indian proxy via `wris.configure(proxy=...)` or the `WRIS_PROXY` environment variable (see [Proxy Access](../user-guide/caching-config.md#proxy-access)). Discovery (`wris.locations()`, `wris.agencies()`, `wris.reservoirs()`, `wris.stations()`), NWDP river discharge queries (`wris.discharge()` for NWDP stations), and hosted CWC weekly bulletins (`wris.reservoir()` without dates or with `source="bulletin"`) do not require an Indian IP.
 
 - **India-WRIS TLS certificate chain:** `indiawris.gov.in` omits an intermediate certificate during its Transport Layer Security (TLS) handshake. Under default `verify_ssl=True`, `wrislib` supplies the bundled Sectigo DV R36 intermediate certificate while verifying against trusted root certificate authorities (CAs) (see [TLS Verification](../user-guide/caching-config.md#tls-verification)).
 - **Groundwater signs, elevations, and sentinel values:** Telemetric `GG*` depths are converted to positive `depth_m` via `abs()` (keeping manual negative artesian heads and `raw_value`), `MSL`/`MS4` elevation rows are excluded unless `include_elevation=True` (which sets `depth_m` to `NaN` while retaining `raw_value`), and sentinel placeholders (`-99.9`, `-99.99`, `-999`, `-999.999`, `-9999`, `999`, `9999`) become `NaN` in `depth_m` while `raw_value` keeps the reported number. See [Groundwater — Data Handling](../datasets/groundwater.md#data-handling).
+- **River discharge units, sentinels, and duplicates:** Reported `cusec`/`cfs`/`ft3/s` values are converted to `m³/s` in `discharge_cumecs` (`× 0.028316846592`) while preserving `raw_value` and `raw_unit`; portal sentinels (`-99.9`, `-99.99`, `-999`, `-999.99`, `-999.999`, `-9999`, `-99999.99`, `-100000000`) become `NaN` in `discharge_cumecs`; exact duplicate rows are removed while conflicting readings on the same timestamp and extreme flow values are preserved. See [River Discharge — Data Handling](../datasets/discharge.md#data-handling).
 - **CWC capacity revisions and monsoon flood cushion:** On `2025-05-01`, CWC revised elevation–storage curves for 14 reservoirs, and four Damodar Valley Corporation (DVC) flood-control dams (`Maithon`, `Panchet Hill`, `Konar`, and `Tilaiya`) store temporary monsoon flood cushion above Full Reservoir Level (FRL). For the `2024-05-27`–`2025-05-26` daily data gap and `2025-07-11` daily cutoff, see [Reservoir Storage — Data Handling](../datasets/reservoir-storage.md#data-handling).
 - **FFS operational storage and reference levels:** FFS `storage_mcm` is operational storage as reported by the flood portal and may differ from official weekly live storage (`storage_bcm`) — for example, `Balimela`, `Sathanur`, `Tuirial`, and `Tungabhadra` report gross storage or older capacity tables — and bundled station entries where Maximum Water Level (MWL) fell below FRL have `mwl_m` set to `NaN`. See [Reservoir Operations — Data Handling](../datasets/reservoir-operations.md#data-handling).
 - **FFS station codes and timestamps:** Trailing whitespace in portal station codes is stripped in `ffs_station_code` while sent verbatim to the portal, and unreadable or pre-1980 timestamps are dropped during parsing.

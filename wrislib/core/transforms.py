@@ -76,6 +76,12 @@ def _validate_out_path(out: str | Path | None) -> Path | None:
     return out_path
 
 _TIME_COL_CANDIDATES: tuple[str, ...] = ("datetime", "date")
+_VALUE_COL_CANDIDATES: tuple[str, ...] = (
+    "depth_m",
+    "discharge_cumecs",
+    "storage_bcm",
+    "inflow_cumecs",
+)
 _ID_COL_CANDIDATES: tuple[str, ...] = (
     "station_code",
     "ffs_station_code",
@@ -115,6 +121,15 @@ def _resolve_time_col(df: pd.DataFrame, col: str | None) -> str:
     return _TIME_COL_CANDIDATES[0]
 
 
+def _resolve_value_col(df: pd.DataFrame, col: str | None) -> str:
+    if col is not None:
+        return col
+    for candidate in _VALUE_COL_CANDIDATES:
+        if candidate in df.columns:
+            return candidate
+    return _VALUE_COL_CANDIDATES[0]
+
+
 def _resolve_columns_col(df: pd.DataFrame, col: str | None) -> str:
     if col is not None:
         return col
@@ -147,17 +162,18 @@ def _resolve_columns_col(df: pd.DataFrame, col: str | None) -> str:
 def to_wide(
     df: pd.DataFrame,
     *,
-    value_col: str = "depth_m",
+    value_col: str | None = None,
     index_col: str | None = None,
     columns_col: str | None = None,
     freq: str | None = None,
     agg: str = "mean",
 ) -> pd.DataFrame:
+    resolved_value_col = _resolve_value_col(df, value_col)
     resolved_index_col = _resolve_time_col(df, index_col)
     resolved_columns_col = _resolve_columns_col(df, columns_col)
     missing = [
         col
-        for col in (resolved_index_col, resolved_columns_col, value_col)
+        for col in (resolved_index_col, resolved_columns_col, resolved_value_col)
         if col not in df.columns
     ]
     if missing:
@@ -170,7 +186,7 @@ def to_wide(
     for col in (
         resolved_index_col,
         resolved_columns_col,
-        value_col,
+        resolved_value_col,
         "datatype_code",
         "state",
     ):
@@ -273,7 +289,7 @@ def to_wide(
     if freq is not None:
         resampled = (
             work.set_index(resolved_index_col)
-            .groupby(resolved_columns_col, observed=True)[value_col]
+            .groupby(resolved_columns_col, observed=True)[resolved_value_col]
             .resample(freq)
             .agg(agg)
         )
@@ -284,7 +300,7 @@ def to_wide(
         wide = work.pivot_table(
             index=resolved_index_col,
             columns=resolved_columns_col,
-            values=value_col,
+            values=resolved_value_col,
             aggfunc=agg,
         )
 
@@ -297,6 +313,16 @@ def _validate_seasonal_homogeneity(df: pd.DataFrame, value_col: str) -> None:
     active = df.loc[df[value_col].notna()]
     if active.empty:
         return
+    if value_col == "raw_value" and "raw_unit" in active.columns:
+        raw_units = sorted(
+            {str(u).strip() for u in active["raw_unit"].dropna() if str(u).strip()}
+        )
+        if len({u.lower() for u in raw_units}) > 1:
+            raise ValueError(
+                f"seasonal_summary() cannot aggregate mixed raw_unit values "
+                f"({', '.join(raw_units)}) in {value_col!r}. Filter raw_unit to a single unit "
+                "or aggregate the standardized column instead."
+            )
     if "unit" in active.columns:
         units = sorted({str(u).strip() for u in active["unit"].dropna() if str(u).strip()})
         if len({u.lower() for u in units}) > 1:
@@ -331,13 +357,16 @@ def _validate_seasonal_homogeneity(df: pd.DataFrame, value_col: str) -> None:
 def seasonal_summary(
     df: pd.DataFrame,
     *,
-    value_col: str = "depth_m",
+    value_col: str | None = None,
     datetime_col: str | None = None,
     agg: str = "mean",
     pivot: bool = False,
 ) -> pd.DataFrame:
+    resolved_value_col = _resolve_value_col(df, value_col)
     resolved_datetime_col = _resolve_time_col(df, datetime_col)
-    missing = [col for col in (resolved_datetime_col, value_col) if col not in df.columns]
+    missing = [
+        col for col in (resolved_datetime_col, resolved_value_col) if col not in df.columns
+    ]
     if missing:
         raise KeyError(f"Missing required column(s): {missing}")
 
@@ -350,10 +379,12 @@ def seasonal_summary(
 
     extra_check_cols = [
         col
-        for col in ("datatype_code", "variable", "unit")
-        if col in df.columns and col not in meta_cols and col not in (resolved_datetime_col, value_col)
+        for col in ("datatype_code", "variable", "unit", "raw_unit")
+        if col in df.columns
+        and col not in meta_cols
+        and col not in (resolved_datetime_col, resolved_value_col)
     ]
-    work = df[[*meta_cols, *extra_check_cols, resolved_datetime_col, value_col]].copy()
+    work = df[[*meta_cols, *extra_check_cols, resolved_datetime_col, resolved_value_col]].copy()
     work[resolved_datetime_col] = parse_timestamps(work[resolved_datetime_col])
     work = work.dropna(subset=[resolved_datetime_col])
 
@@ -362,13 +393,13 @@ def seasonal_summary(
             return pd.DataFrame(columns=list(meta_cols))
         return pd.DataFrame(columns=[*meta_cols, "year", "season", "value", "count"])
 
-    _validate_seasonal_homogeneity(work, value_col)
+    _validate_seasonal_homogeneity(work, resolved_value_col)
 
     work["year"] = work[resolved_datetime_col].dt.year.astype("int64")
     work["season"] = work[resolved_datetime_col].dt.month.map(SEASON_BY_MONTH)
 
     group_cols = [*meta_cols, "year", "season"]
-    grouped = work.groupby(group_cols, dropna=False, sort=False, observed=True)[value_col]
+    grouped = work.groupby(group_cols, dropna=False, sort=False, observed=True)[resolved_value_col]
     tidy = grouped.agg(value=agg, count="count").reset_index()
 
     tidy["_season_rank"] = tidy["season"].map(_SEASON_RANK)

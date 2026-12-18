@@ -34,6 +34,9 @@ _AUX_JSON_CACHE_DIRS: frozenset[str] = frozenset({"boundaries", "catalog", "bull
 _MANAGED_CATALOG_FILES: tuple[str, ...] = (
     "groundwater_catalog.parquet",
     "groundwater_catalog.meta.json",
+    "discharge_catalog.parquet",
+    "discharge_catalog.meta.json",
+    "nwdp_resources.json",
 )
 _MANAGED_BULLETIN_FILES: tuple[str, ...] = (
     "cwc_weekly_bulletins.parquet",

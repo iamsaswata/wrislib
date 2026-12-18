@@ -258,6 +258,7 @@ window.WrisExplorer = (function () {
         stateCounts,
         basins: d.basin.slice().sort(),
         states: d.state.slice().sort(),
+        agencies: d.agency.slice().sort(),
         getRecord(idx) {
           return {
             id: c.code[idx],
@@ -284,6 +285,9 @@ window.WrisExplorer = (function () {
         getState(idx) {
           return c.s[idx] >= 0 ? d.state[c.s[idx]] : null;
         },
+        getAgency(idx) {
+          return c.a[idx] >= 0 ? d.agency[c.a[idx]] : null;
+        },
         getCategoryValue(idx) {
           return c.m[idx] >= 0 ? d.mode[c.m[idx]] : "Manual";
         },
@@ -305,6 +309,7 @@ window.WrisExplorer = (function () {
     const stateCounts = {};
     const basinSet = new Set();
     const stateSet = new Set();
+    const agencySet = new Set();
     const catField = ds.categoryField;
 
     for (let i = 0; i < n; i++) {
@@ -319,6 +324,9 @@ window.WrisExplorer = (function () {
         stateSet.add(r.state);
         stateCounts[r.state] = (stateCounts[r.state] || 0) + 1;
       }
+      if (r.agency) {
+        agencySet.add(r.agency);
+      }
       searchText[i] = (
         (r.id || "") +
         " " +
@@ -332,7 +340,13 @@ window.WrisExplorer = (function () {
         " " +
         (r.sub_basin || "") +
         " " +
-        (r.river || "")
+        (r.river || "") +
+        " " +
+        (r.agency || "") +
+        " " +
+        (r.mode || "") +
+        " " +
+        (r.source || "")
       ).toLowerCase();
     }
 
@@ -347,6 +361,7 @@ window.WrisExplorer = (function () {
       stateCounts,
       basins: Array.from(basinSet).sort(),
       states: Array.from(stateSet).sort(),
+      agencies: Array.from(agencySet).sort(),
       getRecord(idx) {
         return list[idx];
       },
@@ -359,6 +374,9 @@ window.WrisExplorer = (function () {
       getState(idx) {
         return list[idx].state || null;
       },
+      getAgency(idx) {
+        return list[idx].agency || null;
+      },
       getCategoryValue(idx) {
         if (!catField) return null;
         return list[idx][catField];
@@ -366,16 +384,57 @@ window.WrisExplorer = (function () {
       getHoverSummary(idx) {
         const r = list[idx];
         const parts = [r.name];
+        if (r.river && r.river !== r.basin) parts.push(r.river);
         if (r.basin) parts.push(r.basin);
         if (r.live_cap_bcm != null) parts.push(r.live_cap_bcm.toFixed(2) + " BCM");
-        else if (r.river) parts.push(r.river);
+        else if (r.mode) parts.push(r.mode);
         else if (r.frl_m != null) parts.push("FRL " + r.frl_m + " m");
         return parts.join(" · ");
       },
     };
   }
 
-  function themeColors(dark) {
+  function clusterPalette(dark, datasetId) {
+    if (datasetId === "discharge") {
+      return dark
+        ? {
+            cluster0: "#1e3a8a",
+            cluster1: "#1d4ed8",
+            cluster2: "#2563eb",
+            cluster3: "#3b82f6",
+            clusterText0: "#eff6ff",
+            clusterTextRest: "#ffffff",
+          }
+        : {
+            cluster0: "#bfdbfe",
+            cluster1: "#60a5fa",
+            cluster2: "#2563eb",
+            cluster3: "#1d4ed8",
+            clusterText0: "#0f172a",
+            clusterTextRest: "#ffffff",
+          };
+    }
+    return dark
+      ? {
+          cluster0: "#115e59",
+          cluster1: "#0f766e",
+          cluster2: "#0d9488",
+          cluster3: "#0284c7",
+          clusterText0: "#f0fdfa",
+          clusterTextRest: "#ffffff",
+        }
+      : {
+          cluster0: "#99f6e4",
+          cluster1: "#2dd4bf",
+          cluster2: "#0d9488",
+          cluster3: "#0f766e",
+          clusterText0: "#0f172a",
+          clusterTextRest: "#ffffff",
+        };
+  }
+
+  function themeColors(dark, datasetId) {
+    const cl = clusterPalette(dark, datasetId);
     return dark
       ? {
           bg: "#070e1c",
@@ -386,12 +445,7 @@ window.WrisExplorer = (function () {
           selLine: "#60a5fa",
           stroke: "#0b1120",
           selRing: "#ffffff",
-          cluster0: "#115e59",
-          cluster1: "#0f766e",
-          cluster2: "#0d9488",
-          cluster3: "#0284c7",
-          clusterText0: "#f0fdfa",
-          clusterTextRest: "#ffffff",
+          ...cl,
         }
       : {
           bg: "#edf4f8",
@@ -402,12 +456,7 @@ window.WrisExplorer = (function () {
           selLine: "#0f4c81",
           stroke: "#ffffff",
           selRing: "#0f172a",
-          cluster0: "#99f6e4",
-          cluster1: "#2dd4bf",
-          cluster2: "#0d9488",
-          cluster3: "#0f766e",
-          clusterText0: "#0f172a",
-          clusterTextRest: "#ffffff",
+          ...cl,
         };
   }
 
@@ -434,7 +483,7 @@ window.WrisExplorer = (function () {
       this.selectedStateId = null;
       this.basinIdByName = new Map();
       this.stateIdByName = new Map();
-      this.filters = { basin: "", state: "", category: "", search: "" };
+      this.filters = { basin: "", state: "", agency: "", category: "", search: "" };
       this.boundaryMode = "states";
       this.viewMode = "clusters";
       this.toolMode = "pointer";
@@ -914,6 +963,7 @@ window.WrisExplorer = (function () {
 
       this.dataset = ds;
       if (ds.id === "groundwater") this.datePreset = "2023";
+      else if (ds.id === "discharge") this.datePreset = "2024-2025";
       else if (ds.id === "reservoir_operations") this.datePreset = "current";
       else this.datePreset = "2020-2025";
 
@@ -923,12 +973,13 @@ window.WrisExplorer = (function () {
       this.activeIdx = -1;
       this.hoveredIdx = -1;
       this._setHoverIdx(-1);
-      this.filters = { basin: "", state: "", category: "", search: "" };
+      this.filters = { basin: "", state: "", agency: "", category: "", search: "" };
       this.spatialQuery = null;
       this.viewMode = "clusters";
       this._clearSpatialGraphics();
       this.setToolMode("pointer");
       this.popup.remove();
+      this._syncClusterColors();
       this._syncBoundarySelectionStates();
       this._applyFilters();
       this._emit("dataset");
@@ -989,7 +1040,7 @@ window.WrisExplorer = (function () {
     }
 
     clearFilters(resetCamera) {
-      this.filters = { basin: "", state: "", category: "", search: "" };
+      this.filters = { basin: "", state: "", agency: "", category: "", search: "" };
       this._applyFilters();
       if (this.spatialQuery) {
         this._recomputeSpatialSelection();
@@ -1060,6 +1111,7 @@ window.WrisExplorer = (function () {
       for (let i = 0; i < n; i++) {
         if (f.basin && store.getBasin(i) !== f.basin) continue;
         if (f.state && store.getState(i) !== f.state) continue;
+        if (f.agency && store.getAgency && store.getAgency(i) !== f.agency) continue;
         if (f.category && catField && String(store.getCategoryValue(i)) !== f.category) continue;
         if (q && !store.searchText[i].includes(q)) continue;
         buf[k++] = i;
@@ -1101,7 +1153,7 @@ window.WrisExplorer = (function () {
       this.map.setLayoutProperty("stations-points", "visibility", showPoints ? "visible" : "none");
 
       if (showPoints) {
-        if (dense) {
+        if (dense && this.filteredIndices.length > 5000) {
           this.map.setPaintProperty("stations-points", "circle-radius", [
             "interpolate",
             ["linear"],
@@ -1125,6 +1177,20 @@ window.WrisExplorer = (function () {
             11,
             1.2,
           ]);
+        } else if (dense) {
+          this.map.setPaintProperty("stations-points", "circle-radius", [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            4,
+            3.4,
+            8,
+            5.2,
+            12,
+            7.2,
+          ]);
+          this.map.setPaintProperty("stations-points", "circle-opacity", 0.88);
+          this.map.setPaintProperty("stations-points", "circle-stroke-width", 0.9);
         } else {
           this.map.setPaintProperty("stations-points", "circle-radius", [
             "interpolate",
@@ -1192,11 +1258,36 @@ window.WrisExplorer = (function () {
       });
     }
 
+    _syncClusterColors() {
+      if (!this.map || !this.map.isStyleLoaded()) return;
+      const cl = clusterPalette(getTheme() === "dark", this.dataset ? this.dataset.id : null);
+      const stepColor = [
+        "step",
+        ["get", "point_count"],
+        cl.cluster0,
+        100,
+        cl.cluster1,
+        500,
+        cl.cluster2,
+        2500,
+        cl.cluster3,
+      ];
+      this.map.setPaintProperty("stations-cluster-halo", "circle-color", stepColor);
+      this.map.setPaintProperty("stations-clusters", "circle-color", stepColor);
+      this.map.setPaintProperty("stations-cluster-count", "text-color", [
+        "step",
+        ["get", "point_count"],
+        cl.clusterText0,
+        100,
+        cl.clusterTextRest,
+      ]);
+    }
+
     setTheme(theme, persist) {
       const next = theme === "dark" ? "dark" : "light";
       applyTheme(next, Boolean(persist));
       if (this.map && this.map.isStyleLoaded()) {
-        const c = themeColors(next === "dark");
+        const c = themeColors(next === "dark", this.dataset ? this.dataset.id : null);
         this.map.setPaintProperty("bg", "background-color", c.bg);
         this.map.setPaintProperty("india-fill", "fill-color", c.land);
         this.map.setPaintProperty("india-border", "line-color", c.outline);
@@ -1954,8 +2045,20 @@ window.WrisExplorer = (function () {
 
     _dateArgs() {
       if (this.datePreset === "2023") return ["start=2023", "end=2023"];
+      if (this.datePreset === "2024-2025") return ["start=2024", "end=2025"];
       if (this.datePreset === "current") return ["start=2026"];
       return ["start=2020", "end=2025"];
+    }
+
+    _appendFilterArgs(args, ds) {
+      if (this.filters.basin) args.push(`basin=${JSON.stringify(this.filters.basin)}`);
+      if (this.filters.state) args.push(`state=${JSON.stringify(this.filters.state)}`);
+      if ((ds.id === "groundwater" || ds.id === "discharge") && this.filters.agency) {
+        args.push(`agency=${JSON.stringify(this.filters.agency)}`);
+      }
+      if ((ds.id === "groundwater" || ds.id === "discharge") && this.filters.category) {
+        args.push(`mode=${JSON.stringify(this.filters.category.toLowerCase())}`);
+      }
     }
 
     _closedPolygonRing() {
@@ -1987,19 +2090,11 @@ window.WrisExplorer = (function () {
       if (this.spatialQuery && this.spatialQuery.type === "bbox") {
         const [a, b, c, d] = this.spatialQuery.bounds;
         args.push(`bbox=(${a.toFixed(3)}, ${b.toFixed(3)}, ${c.toFixed(3)}, ${d.toFixed(3)})`);
-        if (this.filters.basin) args.push(`basin=${JSON.stringify(this.filters.basin)}`);
-        if (this.filters.state) args.push(`state=${JSON.stringify(this.filters.state)}`);
-        if (ds.id === "groundwater" && this.filters.category) {
-          args.push(`mode=${JSON.stringify(this.filters.category.toLowerCase())}`);
-        }
+        this._appendFilterArgs(args, ds);
       } else if (this.spatialQuery && this.spatialQuery.type === "near") {
         const q = this.spatialQuery;
         args.push(`near=(${q.lat.toFixed(4)}, ${q.lon.toFixed(4)}, ${q.radiusKm})`);
-        if (this.filters.basin) args.push(`basin=${JSON.stringify(this.filters.basin)}`);
-        if (this.filters.state) args.push(`state=${JSON.stringify(this.filters.state)}`);
-        if (ds.id === "groundwater" && this.filters.category) {
-          args.push(`mode=${JSON.stringify(this.filters.category.toLowerCase())}`);
-        }
+        this._appendFilterArgs(args, ds);
       } else if (this.spatialQuery && this.spatialQuery.type === "polygon") {
         const ring = this._closedPolygonRing();
         if (ring.length > 20) {
@@ -2015,11 +2110,7 @@ window.WrisExplorer = (function () {
           lines.push("])");
           args.push("geometry=poly");
         }
-        if (this.filters.basin) args.push(`basin=${JSON.stringify(this.filters.basin)}`);
-        if (this.filters.state) args.push(`state=${JSON.stringify(this.filters.state)}`);
-        if (ds.id === "groundwater" && this.filters.category) {
-          args.push(`mode=${JSON.stringify(this.filters.category.toLowerCase())}`);
-        }
+        this._appendFilterArgs(args, ds);
       } else if (selIdx.length > 25) {
         const fname = `wris_${ds.id}_${selIdx.length}.csv`;
         lines.unshift("import pandas as pd");
@@ -2044,11 +2135,7 @@ window.WrisExplorer = (function () {
           args.push(idExpr);
         }
       } else {
-        if (this.filters.basin) args.push(`basin=${JSON.stringify(this.filters.basin)}`);
-        if (this.filters.state) args.push(`state=${JSON.stringify(this.filters.state)}`);
-        if (ds.id === "groundwater" && this.filters.category) {
-          args.push(`mode=${JSON.stringify(this.filters.category.toLowerCase())}`);
-        }
+        this._appendFilterArgs(args, ds);
         if (args.length === 0) {
           args.push(ds.id === "groundwater" ? 'state="Maharashtra"' : 'basin="Krishna"');
         }
@@ -2299,6 +2386,19 @@ window.WrisExplorer = (function () {
       document.getElementById("filter-state").innerHTML =
         '<option value="">All States / UTs</option>' +
         store.states.map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
+      const agencyRow = document.getElementById("row-agency");
+      if (agencyRow) {
+        if (store.agencies && store.agencies.length) {
+          agencyRow.style.display = "flex";
+          document.getElementById("filter-agency").innerHTML =
+            '<option value="">All Agencies</option>' +
+            store.agencies
+              .map((a) => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`)
+              .join("");
+        } else {
+          agencyRow.style.display = "none";
+        }
+      }
       const catRow = document.getElementById("row-category");
       if (ds.categoryField && ds.categories.length) {
         catRow.style.display = "flex";
@@ -2338,10 +2438,17 @@ window.WrisExplorer = (function () {
 
       document.getElementById("filter-basin").value = engine.filters.basin;
       document.getElementById("filter-state").value = engine.filters.state;
+      const agencySel = document.getElementById("filter-agency");
+      if (agencySel) agencySel.value = engine.filters.agency;
       const catSel = document.getElementById("filter-category");
       if (catSel) catSel.value = engine.filters.category;
 
-      const filterCnt = [engine.filters.basin, engine.filters.state, engine.filters.category].filter(Boolean).length;
+      const filterCnt = [
+        engine.filters.basin,
+        engine.filters.state,
+        engine.filters.agency,
+        engine.filters.category,
+      ].filter(Boolean).length;
       const btnFilters = document.getElementById("btn-filters");
       btnFilters.textContent = filterCnt ? `Filters · ${filterCnt}` : "Filters";
       btnFilters.classList.toggle("btn-active", filtersOpen || filterCnt > 0);
@@ -2375,7 +2482,7 @@ window.WrisExplorer = (function () {
         } else if (engine.spatialQuery && engine.spatialQuery.type === "polygon") {
           label = `polygon · ${formatNum(selCount)} selected`;
         }
-        document.getElementById("sel-count").innerHTML = `<span class="dot" style="background:var(--water)"></span>${label}`;
+        document.getElementById("sel-count").innerHTML = `<span class="dot" style="background:${engine.dataset.accent || "var(--water)"}"></span>${label}`;
         const isNear = Boolean(engine.spatialQuery && engine.spatialQuery.type === "near");
         document.getElementById("near-adjust").classList.toggle("show", isNear);
         if (isNear) {
@@ -2440,6 +2547,12 @@ window.WrisExplorer = (function () {
     document.getElementById("filter-state").addEventListener("change", (e) => {
       engine.setFilter("state", e.target.value, Boolean(e.target.value));
     });
+    const agencySelect = document.getElementById("filter-agency");
+    if (agencySelect) {
+      agencySelect.addEventListener("change", (e) => {
+        engine.setFilter("agency", e.target.value, false);
+      });
+    }
     document.getElementById("filter-category").addEventListener("change", (e) => {
       engine.setFilter("category", e.target.value, false);
     });
