@@ -48,7 +48,7 @@ mahanadi_rivers = wris.locations(
 mh_res_districts = wris.locations("reservoir", state="Maharashtra")
 ```
 
-See [`wris.locations()`](../reference/api.md#wrislocations) in the API Reference for all levels and return columns.
+In river discharge queries, `level="river"` lists portal-reported river names from the station catalog (some telemetric gauges have no river name, so use `basin=` or `sub_basin=` for complete spatial coverage). See [`wris.locations()`](../reference/api.md#wrislocations) in the API Reference for all levels and return columns.
 
 ## Agencies
 

@@ -193,9 +193,9 @@ brahmani[cols].head(5)
 
 ### Public Network Coverage
 
-`wris.discharge()` serves openly published natural-river gauging stations—primarily from the National Water Data Portal (NWDP), which is accessible worldwide without a proxy, alongside standard India-WRIS endpoints (which respect `proxy=` or `WRIS_PROXY` when contacted).
+`wris.discharge()` retrieves openly published natural-river gauging data from the National Water Data Portal (NWDP) and India-WRIS.
 
-Peninsular and coastal river basins have full public CWC coverage. In Himalayan and transboundary basins (Ganga, Brahmaputra, Indus, and Barak), `wris.discharge()` covers openly published state-agency and telemetric stations; classified CWC manual gauges in those transboundary basins are not publicly distributed.
+Peninsular and coastal river basins have full public CWC coverage. In Himalayan and transboundary basins (Ganga, Brahmaputra, Indus, and Barak), `wris.discharge()` includes openly published state-agency and telemetric gauges; classified CWC manual stations in those basins are not publicly distributed.
 
 ## Discovery
 
@@ -303,7 +303,7 @@ Preview of `wris.locations("discharge", level="river").sort_values("station_coun
   </div>
 </div>
 
-`wris.stations("discharge", ...)` returns station metadata (`station_code`, `station_name`, `agency`, `state`, `district`, `basin`, `sub_basin`, `river`, `latitude`, `longitude`, `mode`, `source`). See [Discovery](../user-guide/discovery.md) for lookup options, or browse stations in the [Explorer](../explorer.md).
+River names come from portal station metadata and are blank on some telemetric gauges; filter by `basin=` or `sub_basin=` when you need complete spatial coverage. Browse all gauges visually in the [Explorer](../explorer.md), or see [Discovery](../user-guide/discovery.md) for full lookup options.
 
 ## Querying Data
 
@@ -449,7 +449,7 @@ tele_only = wris.discharge(
 )
 ```
 
-Under default `mode="all"`, 15-minute telemetric gauges generate up to ~35,000 rows per station per year compared to 365 daily manual observations. Filter to a single `mode=` or resample to daily means with `wris.to_wide(..., freq="D")` before computing basin averages across mixed networks.
+Because `mode="all"` mixes daily manual and sub-hourly telemetric gauges, filter to one `mode=` or resample with `wris.to_wide(df, freq="D")` before averaging across stations.
 
 ## Working with Results
 
@@ -741,7 +741,7 @@ wris.export(brahmani, "outputs/brahmani_discharge.geojson")
 
 ## Output Columns
 
-`wris.discharge()` returns a 12-column `pandas.DataFrame` sorted by `station_code`, `datetime`, `mode`, and `source`. Queries by `state=` or `district=` insert `state` and `district` after `agency` (14 columns), and queries by `basin=` or `sub_basin=` insert `basin` and `sub_basin` (14 columns, or 16 when both administrative and basin filters are used). Most workflows use eight core columns:
+`wris.discharge()` returns a `pandas.DataFrame` with 12 core columns. Queries by `state=` or `district=` add `state` and `district`; queries by `basin=` or `sub_basin=` add `basin` and `sub_basin`. Most workflows use these columns:
 
 | Column | Type | Unit | Description |
 | --- | --- | --- | --- |
@@ -792,15 +792,13 @@ wris.export(brahmani, "outputs/brahmani_discharge.geojson")
     | `basin` | <code>str &#124; None</code> | Attached on `basin=` or `sub_basin=` queries |
     | `sub_basin` | <code>str &#124; None</code> | Attached on `basin=` or `sub_basin=` queries |
 
-Query metadata (date bounds, sources, and station counts) is stored in `df.attrs`; see [Data Sources](../reference/data-sources.md) and [Configuration](../user-guide/caching-config.md) for portal and caching details.
+Query summary metadata (date bounds, sources, and station counts) is stored in `df.attrs`.
 
 ## Data Handling
 
-`wrislib` applies three mechanical adjustments when loading river discharge observations:
-
-- **Unit conversion:** Readings reported in cubic feet per second (`cusec`, `cfs`, `ft3/s`) are converted to cubic metres per second in `discharge_cumecs` (`1 cusec = 0.028316846592 m³/s`), while `raw_value` and `raw_unit` retain the reported value and unit label.
-- **Missing placeholders:** Portal sentinel values (`-99.9`, `-99.99`, `-999`, `-999.99`, `-999.999`, `-9999`, `-99999.99`, `-100000000`) are replaced with `NaN` in `discharge_cumecs` while `raw_value` retains the reported number.
-- **Duplicate rows and extremes:** Exact duplicate rows (matching station, timestamp, values, unit, mode, and source) are removed; where conflicting readings share a timestamp, all distinct rows are kept, and extreme flood or low-flow values are left untouched.
+- **Unit conversion:** Readings reported in cubic feet per second (`cusec`, `cfs`, `ft3/s`) are converted to cubic metres per second in `discharge_cumecs` (`1 cusec = 0.028316846592 m³/s`), while `raw_value` and `raw_unit` preserve the original figure and unit.
+- **Missing values:** Portal missing-value placeholders (`-99.9`, `-99.99`, `-999`, `-999.99`, `-999.999`, `-9999`, `-99999.99`, `-100000000`) are converted to `NaN` in `discharge_cumecs`, with the original number kept in `raw_value`.
+- **Duplicate timestamps:** Identical repeat rows are removed. When a portal reports two different values for the same station and timestamp, both rows are kept rather than guessing which is right; pass the table to `wris.to_wide(df, freq="D", agg=...)` (mean by default) to collapse to a single value per day.
 
 ## See Also
 
