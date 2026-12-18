@@ -4,6 +4,8 @@ All notable changes to `wrislib` are documented in this file.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-18
+
 ### Added
 - **River Discharge (`wris.discharge()`):** Added daily manual and sub-hourly telemetric river streamflow retrieval from the National Water Data Portal (NWDP, accessible globally without a proxy) and India-WRIS, supporting queries by `station=`, `river=`, `state=`, `district=`, `basin=`, `sub_basin=`, `near=`, `bbox=`, and `geometry=`, plus `agency=` and `mode=` (`"all"`, `"manual"`, `"telemetric"`). Standardizes `cusec` readings to `m³/s` in `discharge_cumecs` (preserving `raw_value` and `raw_unit`), converts portal sentinel values to `NaN`, removes exact duplicates while preserving conflicting readings on the same timestamp, and caches observations per station by calendar year.
 - **Discharge Discovery and Clients:** Added `wris.stations("discharge", ...)` (supporting `river=` and all administrative, basin, and spatial filters), `wris.locations("discharge", level="river" | "state" | "district" | "basin" | "sub_basin")`, `wris.agencies("discharge")`, `DischargeCatalog`, `NwdpClient`, and `wris.configure(discharge_catalog_url=...)` (`WRIS_DISCHARGE_CATALOG_URL`).
