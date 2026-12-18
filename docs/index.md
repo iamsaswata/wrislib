@@ -9,17 +9,17 @@
 <div class="compare-grid" markdown="1">
 
 <div class="dataset-card" markdown="1">
-<div class="dataset-card-fn">wris.groundwater()</div>
-<div class="dataset-card-title" markdown="1">[Groundwater](datasets/groundwater.md)</div>
-<p class="dataset-card-desc">Depth-to-water observations from Central Ground Water Board (CGWB) and state monitoring wells across India.</p>
-<div class="dataset-card-meta">CGWB and state boards · Seasonal and 6&#8209;hourly</div>
-</div>
-
-<div class="dataset-card" markdown="1">
 <div class="dataset-card-fn">wris.discharge()</div>
 <div class="dataset-card-title" markdown="1">[River Discharge](datasets/discharge.md)</div>
 <p class="dataset-card-desc">Daily manual and sub-hourly telemetric streamflow observations at publicly available river gauging stations across India.</p>
 <div class="dataset-card-meta">CWC and state agencies · Daily and sub&#8209;hourly</div>
+</div>
+
+<div class="dataset-card" markdown="1">
+<div class="dataset-card-fn">wris.groundwater()</div>
+<div class="dataset-card-title" markdown="1">[Groundwater](datasets/groundwater.md)</div>
+<p class="dataset-card-desc">Depth-to-water observations from Central Ground Water Board (CGWB) and state monitoring wells across India.</p>
+<div class="dataset-card-meta">CGWB and state boards · Seasonal and 6&#8209;hourly</div>
 </div>
 
 <div class="dataset-card" markdown="1">
@@ -40,19 +40,6 @@
 
 ## Quickstart
 
-=== "Groundwater"
-
-    ```python
-    import wrislib as wris
-
-    nagpur = wris.groundwater(
-        district="Nagpur", start="2024-01-01", end="2024-01-15"
-    )
-    goa_manual = wris.groundwater(
-        state="Goa", start=2023, end=2023, mode="manual"
-    )
-    ```
-
 === "River Discharge"
 
     ```python
@@ -63,6 +50,19 @@
     )
     jenapur = wris.discharge(
         station="023-ERDBWN", start=2023, end=2023
+    )
+    ```
+
+=== "Groundwater"
+
+    ```python
+    import wrislib as wris
+
+    nagpur = wris.groundwater(
+        district="Nagpur", start="2024-01-01", end="2024-01-15"
+    )
+    goa_manual = wris.groundwater(
+        state="Goa", start=2023, end=2023, mode="manual"
     )
     ```
 

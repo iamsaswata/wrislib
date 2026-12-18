@@ -24,8 +24,8 @@ conda install -c conda-forge wrislib
 
 | Dataset | Function | Frequency | Coverage |
 | --- | --- | --- | --- |
-| **Groundwater** | `wris.groundwater()` | Seasonal and 6-hourly | Pan-India (Central Ground Water Board and state boards) |
 | **River Discharge** | `wris.discharge()` | Daily and sub-hourly | Public river gauges (Central Water Commission (CWC) and state agencies) |
+| **Groundwater** | `wris.groundwater()` | Seasonal and 6-hourly | Pan-India (Central Ground Water Board and state boards) |
 | **Reservoir Storage** | `wris.reservoir()` | Weekly and historical daily | Pan-India (CWC and state agencies), 1991–present |
 | **Reservoir Operations** | `wris.reservoir_operations()` | Hourly and sub-daily | Pan-India (CWC Flood Forecast System), ~2014–present |
 
@@ -34,14 +34,14 @@ conda install -c conda-forge wrislib
 ```python
 import wrislib as wris
 
+brahmani = wris.discharge(
+    river="Brahmani", start="2023-07-01", end="2023-07-31"
+)
+
 nagpur = wris.groundwater(
     district="Nagpur", start="2024-01-01", end="2024-01-15"
 )
 goa = wris.groundwater(state="Goa", start=2023, end=2023, mode="manual")
-
-brahmani = wris.discharge(
-    river="Brahmani", start="2023-07-01", end="2023-07-31"
-)
 
 tehri = wris.reservoir("Tehri", start=2020, end=2025)
 krishna = wris.reservoir(basin="Krishna")

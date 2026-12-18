@@ -7,17 +7,17 @@ Hydrological time series and station catalogs from India's official water-resour
 <div class="compare-grid" markdown="1">
 
 <div class="dataset-card" markdown="1">
-<div class="dataset-card-fn">wris.groundwater()</div>
-<div class="dataset-card-title" markdown="1">[Groundwater](groundwater.md)</div>
-<p class="dataset-card-desc">Depth-to-water observations from manual monitoring wells and automated telemetric recorders across India.</p>
-<div class="dataset-card-meta">CGWB and state boards · Seasonal and 6&#8209;hourly</div>
-</div>
-
-<div class="dataset-card" markdown="1">
 <div class="dataset-card-fn">wris.discharge()</div>
 <div class="dataset-card-title" markdown="1">[River Discharge](discharge.md)</div>
 <p class="dataset-card-desc">Daily manual and sub-hourly telemetric streamflow observations at publicly available river gauging stations across India.</p>
 <div class="dataset-card-meta">CWC and state agencies · Daily and sub&#8209;hourly</div>
+</div>
+
+<div class="dataset-card" markdown="1">
+<div class="dataset-card-fn">wris.groundwater()</div>
+<div class="dataset-card-title" markdown="1">[Groundwater](groundwater.md)</div>
+<p class="dataset-card-desc">Depth-to-water observations from manual monitoring wells and automated telemetric recorders across India.</p>
+<div class="dataset-card-meta">CGWB and state boards · Seasonal and 6&#8209;hourly</div>
 </div>
 
 <div class="dataset-card" markdown="1">
@@ -40,12 +40,12 @@ Hydrological time series and station catalogs from India's official water-resour
 
 | Dataset | Entry Point | Frequency | Coverage | Primary Units |
 | --- | --- | --- | --- | --- |
-| [**Groundwater**](groundwater.md) | `wris.groundwater()` | Seasonal and 6&#8209;hourly | Pan-India (Central Ground Water Board and state boards) | <span class="unit-pill">m bgl</span> |
 | [**River Discharge**](discharge.md) | `wris.discharge()` | Daily and sub&#8209;hourly | Public river gauges (CWC and state agencies) | <span class="unit-pill">m³/s</span> |
+| [**Groundwater**](groundwater.md) | `wris.groundwater()` | Seasonal and 6&#8209;hourly | Pan-India (Central Ground Water Board and state boards) | <span class="unit-pill">m bgl</span> |
 | [**Reservoir Storage**](reservoir-storage.md) | `wris.reservoir()` | Weekly and historical daily | Pan-India (CWC and state agencies), 1991–present | <span class="unit-pill">BCM</span> <span class="unit-pill">m MSL</span> |
 | [**Reservoir Operations**](reservoir-operations.md) | `wris.reservoir_operations()` | Hourly and sub&#8209;daily | Pan-India (CWC Flood Forecast System), ~2014–present | <span class="unit-pill">m³/s</span> <span class="unit-pill">m MSL</span> <span class="unit-pill">MCM</span> <span class="unit-pill">mm</span> |
 
-To inspect monitoring wells, river gauges, and reservoir locations visually before querying, open the [Explorer](../explorer.md) map.
+To inspect river gauges, monitoring wells, and reservoir locations visually before querying, open the [Explorer](../explorer.md) map.
 
 ## Choosing a Reservoir Dataset
 

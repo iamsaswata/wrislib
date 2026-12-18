@@ -586,12 +586,12 @@ def test_build_explorer_data_discharge_catalog_and_preserves_existing(tmp_path: 
 
     manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
     assert [d["id"] for d in manifest["datasets"]] == [
+        "discharge",
+        "groundwater",
         "reservoir",
         "reservoir_operations",
-        "groundwater",
-        "discharge",
     ]
-    ds = manifest["datasets"][3]
+    ds = manifest["datasets"][0]
     assert ds["label"] == "River Discharge"
     assert ds["unit_singular"] == "gauge"
     assert ds["unit_plural"] == "gauges"

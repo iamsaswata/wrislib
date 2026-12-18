@@ -13,7 +13,20 @@ Reshape observation tables into time-series matrices, summarize by Indian hydrol
 
 ## Wide Matrix
 
-`wris.to_wide()` pivots an observation table into a timestamp-by-station (or reservoir) matrix. Time (`datetime` or `date`), identifier (`station_code`, `ffs_station_code`, `reservoir_id`, or `reservoir_name`), and primary value (`depth_m`, `discharge_cumecs`, `storage_bcm`, or `inflow_cumecs`) columns are detected automatically—pass `value_col=` to choose a different variable and `freq=` to resample onto a regular time step.
+`wris.to_wide()` pivots an observation table into a timestamp-by-station (or reservoir) matrix. Time (`datetime` or `date`), identifier (`station_code`, `ffs_station_code`, `reservoir_id`, or `reservoir_name`), and primary value (`discharge_cumecs`, `depth_m`, `storage_bcm`, or `inflow_cumecs`) columns are detected automatically—pass `value_col=` to choose a different variable and `freq=` to resample onto a regular time step.
+
+=== "River Discharge"
+
+    ```python
+    import wrislib as wris
+
+    karna = wris.discharge(
+        station="017-HGDDDN",
+        start="2023-09-05",
+        end="2023-09-30",
+    )
+    daily = wris.to_wide(karna, freq="D")
+    ```
 
 === "Groundwater"
 
@@ -27,19 +40,6 @@ Reshape observation tables into time-series matrices, summarize by Indian hydrol
         mode="telemetric",
     )
     daily = wris.to_wide(gw, freq="D")
-    ```
-
-=== "River Discharge"
-
-    ```python
-    import wrislib as wris
-
-    karna = wris.discharge(
-        station="017-HGDDDN",
-        start="2023-09-05",
-        end="2023-09-30",
-    )
-    daily = wris.to_wide(karna, freq="D")
     ```
 
 === "Reservoir Storage"
@@ -81,7 +81,16 @@ Omit `freq=` to keep original observation timestamps, and pass `agg=` *(default 
 | `monsoon` | June–September |
 | `post_monsoon` | October–December |
 
-The primary value column (`depth_m`, `discharge_cumecs`, `storage_bcm`, or `inflow_cumecs`) and time column (`datetime` or `date`) are detected automatically—override with `value_col=` when summarizing another variable. Station or reservoir metadata—including `mode` when present, so manual and telemetric series remain separate—is preserved. By default (`agg="mean"`, `pivot=False`), each row reports `year`, `season`, `value`, and `count`; pass `pivot=True` to pivot `value` into chronologically ordered `<year>_<season>` columns.
+The primary value column (`discharge_cumecs`, `depth_m`, `storage_bcm`, or `inflow_cumecs`) and time column (`datetime` or `date`) are detected automatically—override with `value_col=` when summarizing another variable. Station or reservoir metadata—including `mode` when present, so manual and telemetric series remain separate—is preserved. By default (`agg="mean"`, `pivot=False`), each row reports `year`, `season`, `value`, and `count`; pass `pivot=True` to pivot `value` into chronologically ordered `<year>_<season>` columns.
+
+=== "River Discharge"
+
+    ```python
+    import wrislib as wris
+
+    brahmani = wris.discharge(river="Brahmani", start=2023, end=2023)
+    seasonal = wris.seasonal_summary(brahmani, pivot=True)
+    ```
 
 === "Groundwater"
 
@@ -91,15 +100,6 @@ The primary value column (`depth_m`, `discharge_cumecs`, `storage_bcm`, or `infl
     gw = wris.groundwater(state="Goa", start=2021, end=2023)
     tidy = wris.seasonal_summary(gw)
     wide = wris.seasonal_summary(gw, agg="median", pivot=True)
-    ```
-
-=== "River Discharge"
-
-    ```python
-    import wrislib as wris
-
-    brahmani = wris.discharge(river="Brahmani", start=2023, end=2023)
-    seasonal = wris.seasonal_summary(brahmani, pivot=True)
     ```
 
 === "Reservoir Storage"
@@ -156,7 +156,7 @@ wris.export(wide, "outputs/cauvery_storage_wide.csv")
 
 ### Export During Fetch
 
-Pass `out=` to `wris.groundwater()`, `wris.discharge()`, `wris.reservoir()`, or `wris.reservoir_operations()` to write results directly to disk while returning the DataFrame:
+Pass `out=` to `wris.discharge()`, `wris.groundwater()`, `wris.reservoir()`, or `wris.reservoir_operations()` to write results directly to disk while returning the DataFrame:
 
 ```python
 import wrislib as wris

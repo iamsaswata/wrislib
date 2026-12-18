@@ -5,6 +5,139 @@
   "states_file": "data/states.geojson",
   "datasets": [
     {
+      "id": "discharge",
+      "label": "River Discharge",
+      "short_label": "River Discharge",
+      "unit_singular": "gauge",
+      "unit_plural": "gauges",
+      "data_file": "data/discharge.json",
+      "count": 1042,
+      "accent": "#2563eb",
+      "id_field": "id",
+      "python_fn": "wris.discharge",
+      "id_kwarg": "station",
+      "default_start": 2024,
+      "default_end": 2025,
+      "categoryField": "mode",
+      "categoryLabel": "Mode",
+      "marker_radius": 4.6,
+      "categories": [
+        {
+          "value": "Manual",
+          "label": "Manual",
+          "color": "#2563eb"
+        },
+        {
+          "value": "Telemetric",
+          "label": "Telemetric",
+          "color": "#ea580c"
+        }
+      ],
+      "detail_fields": [
+        {
+          "key": "state",
+          "label": "State"
+        },
+        {
+          "key": "district",
+          "label": "District"
+        },
+        {
+          "key": "basin",
+          "label": "Basin"
+        },
+        {
+          "key": "sub_basin",
+          "label": "Sub-basin"
+        },
+        {
+          "key": "river",
+          "label": "River"
+        },
+        {
+          "key": "agency",
+          "label": "Agency"
+        },
+        {
+          "key": "mode",
+          "label": "Mode"
+        },
+        {
+          "key": "source",
+          "label": "Source"
+        }
+      ]
+    },
+    {
+      "id": "groundwater",
+      "label": "Groundwater",
+      "short_label": "Groundwater",
+      "unit_singular": "well",
+      "unit_plural": "wells",
+      "data_file": "data/groundwater.json",
+      "count": 89333,
+      "accent": "#0d9488",
+      "id_field": "id",
+      "python_fn": "wris.groundwater",
+      "id_kwarg": "station",
+      "default_start": 2023,
+      "default_end": 2023,
+      "categoryField": "mode",
+      "categoryLabel": "Mode",
+      "marker_radius": 4.0,
+      "categories": [
+        {
+          "value": "Manual",
+          "label": "Manual",
+          "color": "#0d9488"
+        },
+        {
+          "value": "Telemetric",
+          "label": "Telemetric",
+          "color": "#ea580c"
+        }
+      ],
+      "detail_fields": [
+        {
+          "key": "state",
+          "label": "State"
+        },
+        {
+          "key": "district",
+          "label": "District"
+        },
+        {
+          "key": "basin",
+          "label": "Basin"
+        },
+        {
+          "key": "sub_basin",
+          "label": "Sub-basin"
+        },
+        {
+          "key": "agency",
+          "label": "Agency"
+        },
+        {
+          "key": "mode",
+          "label": "Mode"
+        },
+        {
+          "key": "well_type",
+          "label": "Well Type"
+        },
+        {
+          "key": "well_depth_m",
+          "label": "Well Depth",
+          "suffix": " m"
+        },
+        {
+          "key": "aquifer_type",
+          "label": "Aquifer"
+        }
+      ]
+    },
+    {
       "id": "reservoir",
       "label": "Reservoir Storage",
       "short_label": "Reservoir Storage",
@@ -114,139 +247,6 @@
           "key": "mwl_m",
           "label": "MWL",
           "suffix": " m"
-        }
-      ]
-    },
-    {
-      "id": "groundwater",
-      "label": "Groundwater",
-      "short_label": "Groundwater",
-      "unit_singular": "well",
-      "unit_plural": "wells",
-      "data_file": "data/groundwater.json",
-      "count": 89333,
-      "accent": "#0d9488",
-      "id_field": "id",
-      "python_fn": "wris.groundwater",
-      "id_kwarg": "station",
-      "default_start": 2023,
-      "default_end": 2023,
-      "categoryField": "mode",
-      "categoryLabel": "Mode",
-      "marker_radius": 4.0,
-      "categories": [
-        {
-          "value": "Manual",
-          "label": "Manual",
-          "color": "#0d9488"
-        },
-        {
-          "value": "Telemetric",
-          "label": "Telemetric",
-          "color": "#ea580c"
-        }
-      ],
-      "detail_fields": [
-        {
-          "key": "state",
-          "label": "State"
-        },
-        {
-          "key": "district",
-          "label": "District"
-        },
-        {
-          "key": "basin",
-          "label": "Basin"
-        },
-        {
-          "key": "sub_basin",
-          "label": "Sub-basin"
-        },
-        {
-          "key": "agency",
-          "label": "Agency"
-        },
-        {
-          "key": "mode",
-          "label": "Mode"
-        },
-        {
-          "key": "well_type",
-          "label": "Well Type"
-        },
-        {
-          "key": "well_depth_m",
-          "label": "Well Depth",
-          "suffix": " m"
-        },
-        {
-          "key": "aquifer_type",
-          "label": "Aquifer"
-        }
-      ]
-    },
-    {
-      "id": "discharge",
-      "label": "River Discharge",
-      "short_label": "River Discharge",
-      "unit_singular": "gauge",
-      "unit_plural": "gauges",
-      "data_file": "data/discharge.json",
-      "count": 1042,
-      "accent": "#2563eb",
-      "id_field": "id",
-      "python_fn": "wris.discharge",
-      "id_kwarg": "station",
-      "default_start": 2024,
-      "default_end": 2025,
-      "categoryField": "mode",
-      "categoryLabel": "Mode",
-      "marker_radius": 4.6,
-      "categories": [
-        {
-          "value": "Manual",
-          "label": "Manual",
-          "color": "#2563eb"
-        },
-        {
-          "value": "Telemetric",
-          "label": "Telemetric",
-          "color": "#ea580c"
-        }
-      ],
-      "detail_fields": [
-        {
-          "key": "state",
-          "label": "State"
-        },
-        {
-          "key": "district",
-          "label": "District"
-        },
-        {
-          "key": "basin",
-          "label": "Basin"
-        },
-        {
-          "key": "sub_basin",
-          "label": "Sub-basin"
-        },
-        {
-          "key": "river",
-          "label": "River"
-        },
-        {
-          "key": "agency",
-          "label": "Agency"
-        },
-        {
-          "key": "mode",
-          "label": "Mode"
-        },
-        {
-          "key": "source",
-          "label": "Source"
         }
       ]
     }

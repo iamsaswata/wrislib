@@ -484,7 +484,8 @@ window.WrisExplorer = (function () {
       this.basinIdByName = new Map();
       this.stateIdByName = new Map();
       this.filters = { basin: "", state: "", agency: "", category: "", search: "" };
-      this.boundaryMode = "states";
+      this.boundaryMode = "basins";
+      this.boundaryUserOverride = false;
       this.viewMode = "clusters";
       this.toolMode = "pointer";
       this.datePreset = "2020-2025";
@@ -593,7 +594,7 @@ window.WrisExplorer = (function () {
             id: "basins-fill",
             type: "fill",
             source: "basins",
-            layout: { visibility: "none" },
+            layout: { visibility: this.boundaryMode === "basins" ? "visible" : "none" },
             paint: {
               "fill-color": [
                 "case",
@@ -613,7 +614,7 @@ window.WrisExplorer = (function () {
             id: "basins-line",
             type: "line",
             source: "basins",
-            layout: { visibility: "none" },
+            layout: { visibility: this.boundaryMode === "basins" ? "visible" : "none" },
             paint: {
               "line-color": [
                 "case",
@@ -633,7 +634,7 @@ window.WrisExplorer = (function () {
             id: "states-fill",
             type: "fill",
             source: "states",
-            layout: { visibility: "visible" },
+            layout: { visibility: this.boundaryMode === "states" ? "visible" : "none" },
             paint: {
               "fill-color": [
                 "case",
@@ -653,7 +654,7 @@ window.WrisExplorer = (function () {
             id: "states-line",
             type: "line",
             source: "states",
-            layout: { visibility: "visible" },
+            layout: { visibility: this.boundaryMode === "states" ? "visible" : "none" },
             paint: {
               "line-color": [
                 "case",
@@ -921,6 +922,9 @@ window.WrisExplorer = (function () {
     }
 
     isDense() {
+      if (this.dataset && (this.dataset.cluster === false || this.dataset.id === "discharge")) {
+        return false;
+      }
       return Boolean(this.filteredIndices && this.filteredIndices.length > CLUSTER_THRESHOLD);
     }
 
@@ -980,12 +984,27 @@ window.WrisExplorer = (function () {
       this.setToolMode("pointer");
       this.popup.remove();
       this._syncClusterColors();
+      if (!this.boundaryUserOverride) {
+        this.boundaryMode = ds.id === "discharge" ? "basins" : "states";
+        this._applyBoundaryVisibility();
+      }
       this._syncBoundarySelectionStates();
       this._applyFilters();
       this._emit("dataset");
     }
 
-    async setBoundaryMode(mode) {
+    _applyBoundaryVisibility() {
+      this._clearBoundaryHover();
+      const bVis = this.boundaryMode === "basins" ? "visible" : "none";
+      const sVis = this.boundaryMode === "states" ? "visible" : "none";
+      this.map.setLayoutProperty("basins-fill", "visibility", bVis);
+      this.map.setLayoutProperty("basins-line", "visibility", bVis);
+      this.map.setLayoutProperty("states-fill", "visibility", sVis);
+      this.map.setLayoutProperty("states-line", "visibility", sVis);
+    }
+
+    async setBoundaryMode(mode, isUser = true) {
+      if (isUser) this.boundaryUserOverride = true;
       this.boundaryMode = mode;
       if (mode === "states" && !this.statesGeo) {
         this.onLoading(true, "Loading official state boundaries…");
@@ -1002,13 +1021,7 @@ window.WrisExplorer = (function () {
           this.onLoading(false, "");
         }
       }
-      this._clearBoundaryHover();
-      const bVis = mode === "basins" ? "visible" : "none";
-      const sVis = mode === "states" ? "visible" : "none";
-      this.map.setLayoutProperty("basins-fill", "visibility", bVis);
-      this.map.setLayoutProperty("basins-line", "visibility", bVis);
-      this.map.setLayoutProperty("states-fill", "visibility", sVis);
-      this.map.setLayoutProperty("states-line", "visibility", sVis);
+      this._applyBoundaryVisibility();
       this._syncBoundarySelectionStates();
       this._emit("boundary");
     }
@@ -1153,7 +1166,7 @@ window.WrisExplorer = (function () {
       this.map.setLayoutProperty("stations-points", "visibility", showPoints ? "visible" : "none");
 
       if (showPoints) {
-        if (dense && this.filteredIndices.length > 5000) {
+        if (this.filteredIndices.length > 5000) {
           this.map.setPaintProperty("stations-points", "circle-radius", [
             "interpolate",
             ["linear"],
@@ -1177,7 +1190,7 @@ window.WrisExplorer = (function () {
             11,
             1.2,
           ]);
-        } else if (dense) {
+        } else if (this.filteredIndices.length > CLUSTER_THRESHOLD) {
           this.map.setPaintProperty("stations-points", "circle-radius", [
             "interpolate",
             ["linear"],
