@@ -1,0 +1,363 @@
+name: Manage Reservoir
+
+on:
+  schedule:
+    - cron: "0 7 1 * *"
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Reservoir management action"
+        required: true
+        default: "check_ffs"
+        type: choice
+        options:
+          - add_alias
+          - add_reservoir
+          - sync_ffs
+          - check_ffs
+      alias:
+        description: "add_alias: unmatched PDF spelling (e.g. PANCHAT)"
+        required: false
+        default: ""
+        type: string
+      target:
+        description: "add_alias: existing dam name or ID in reservoirs_cwc.json"
+        required: false
+        default: ""
+        type: string
+      name:
+        description: "add_reservoir: canonical dam name"
+        required: false
+        default: ""
+        type: string
+      state:
+        description: "add_reservoir: state name"
+        required: false
+        default: ""
+        type: string
+      district:
+        description: "add_reservoir: district name (optional)"
+        required: false
+        default: ""
+        type: string
+      basin:
+        description: "add_reservoir: river basin name"
+        required: false
+        default: ""
+        type: string
+      sub_basin:
+        description: "add_reservoir: sub-basin name (optional)"
+        required: false
+        default: ""
+        type: string
+      reservoir_id:
+        description: "add_reservoir: official NRLD reservoir_id (e.g. D00390)"
+        required: false
+        default: ""
+        type: string
+      frl_m:
+        description: "add_reservoir: Full Reservoir Level in metres (optional)"
+        required: false
+        default: ""
+        type: string
+      live_cap_bcm:
+        description: "add_reservoir: live capacity at FRL in BCM (optional)"
+        required: false
+        default: ""
+        type: string
+      lat:
+        description: "add_reservoir: latitude in WGS84 decimal degrees (optional)"
+        required: false
+        default: ""
+        type: string
+      lon:
+        description: "add_reservoir: longitude in WGS84 decimal degrees (optional)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: manage-reservoir
+  cancel-in-progress: false
+
+jobs:
+  manage-reservoir:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Resolve effective action
+        id: cfg
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_ACTION: ${{ inputs.action }}
+        run: |
+          if [ "$EVENT_NAME" = "schedule" ]; then
+            ACTION="check_ffs"
+          else
+            ACTION="$INPUT_ACTION"
+          fi
+          if [ "$ACTION" = "check_ffs" ]; then
+            IS_MUTATING="false"
+          else
+            IS_MUTATING="true"
+          fi
+          echo "action=$ACTION" >> "$GITHUB_OUTPUT"
+          echo "is_mutating=$IS_MUTATING" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies for check_ffs
+        if: steps.cfg.outputs.action == 'check_ffs'
+        run: pip install requests
+
+      - name: Install full package, test, and docs dependencies
+        if: steps.cfg.outputs.is_mutating == 'true'
+        run: pip install -e ".[dev,docs]"
+
+      - name: Validate CWC relay configuration
+        if: steps.cfg.outputs.action == 'check_ffs' || steps.cfg.outputs.action == 'sync_ffs'
+        env:
+          CWC_RELAY_URL: ${{ secrets.CWC_RELAY_URL }}
+          CWC_RELAY_TOKEN: ${{ secrets.CWC_RELAY_TOKEN }}
+        run: |
+          if [ -z "$CWC_RELAY_URL" ]; then
+            echo "ERROR: CWC_RELAY_URL secret is not set." >&2
+            exit 1
+          fi
+          if [ -z "$CWC_RELAY_TOKEN" ]; then
+            echo "ERROR: CWC_RELAY_TOKEN secret is not set." >&2
+            exit 1
+          fi
+
+      - name: Run manage_reservoir.py
+        id: manage
+        env:
+          ACTION: ${{ steps.cfg.outputs.action }}
+          INPUT_ALIAS: ${{ inputs.alias }}
+          INPUT_TARGET: ${{ inputs.target }}
+          INPUT_NAME: ${{ inputs.name }}
+          INPUT_STATE: ${{ inputs.state }}
+          INPUT_DISTRICT: ${{ inputs.district }}
+          INPUT_BASIN: ${{ inputs.basin }}
+          INPUT_SUB_BASIN: ${{ inputs.sub_basin }}
+          INPUT_RESERVOIR_ID: ${{ inputs.reservoir_id }}
+          INPUT_FRL_M: ${{ inputs.frl_m }}
+          INPUT_LIVE_CAP_BCM: ${{ inputs.live_cap_bcm }}
+          INPUT_LAT: ${{ inputs.lat }}
+          INPUT_LON: ${{ inputs.lon }}
+          CWC_RELAY_URL: ${{ secrets.CWC_RELAY_URL }}
+          CWC_RELAY_TOKEN: ${{ secrets.CWC_RELAY_TOKEN }}
+        run: |
+          ARGS=(scripts/manage_reservoir.py --action "$ACTION")
+          if [ "$ACTION" = "add_alias" ]; then
+            ARGS+=(--alias "$INPUT_ALIAS" --target "$INPUT_TARGET")
+          elif [ "$ACTION" = "add_reservoir" ]; then
+            ARGS+=(--name "$INPUT_NAME" --state "$INPUT_STATE" --basin "$INPUT_BASIN" --reservoir-id "$INPUT_RESERVOIR_ID")
+            [ -n "$INPUT_DISTRICT" ] && ARGS+=(--district "$INPUT_DISTRICT")
+            [ -n "$INPUT_SUB_BASIN" ] && ARGS+=(--sub-basin "$INPUT_SUB_BASIN")
+            [ -n "$INPUT_FRL_M" ] && ARGS+=(--frl-m "$INPUT_FRL_M")
+            [ -n "$INPUT_LIVE_CAP_BCM" ] && ARGS+=(--live-cap-bcm "$INPUT_LIVE_CAP_BCM")
+            [ -n "$INPUT_LAT" ] && ARGS+=(--lat "$INPUT_LAT")
+            [ -n "$INPUT_LON" ] && ARGS+=(--lon "$INPUT_LON")
+          elif [ "$ACTION" = "check_ffs" ] || [ "$ACTION" = "sync_ffs" ]; then
+            ARGS+=(--relay-url "$CWC_RELAY_URL" --relay-token "$CWC_RELAY_TOKEN")
+          fi
+          python "${ARGS[@]}" | tee "$RUNNER_TEMP/manage_summary.json"
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "manage_summary.json"), encoding="utf-8") as fh:
+              summary = json.load(fh)
+          print(f"changed={'true' if summary.get('changed') else 'false'}")
+          print(f"new_count={int(summary.get('new_count') or 0)}")
+          PY
+
+      - name: Notify on new FFS flood-forecast reservoirs
+        if: steps.cfg.outputs.action == 'check_ffs' && steps.manage.outputs.new_count != '0'
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import subprocess
+
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "manage_summary.json"), encoding="utf-8") as fh:
+              summary = json.load(fh)
+
+          new_stations = summary.get("new_stations") or []
+          if not new_stations:
+              raise SystemExit(0)
+
+          repo = os.environ["REPO"]
+          run_url = os.environ["RUN_URL"]
+          title = "[Action Needed] New CWC FFS flood-forecast reservoir(s) detected"
+
+          lines = [
+              "Monthly CWC FFS station check detected new flood-forecast inflow reservoir station(s) not yet in `wrislib/data/reservoirs_ffs.json`.",
+              "",
+              f"- **Workflow run:** {run_url}",
+              f"- **Existing FFS reservoir count:** {summary.get('existing_count')}",
+              f"- **New station(s) detected:** {len(new_stations)}",
+              "",
+              "| Station Code | Name | State | Basin | River |",
+              "| --- | --- | --- | --- | --- |",
+          ]
+          for st in new_stations:
+              code = str(st.get("station_code") or "").replace("|", "\\|")
+              name = str(st.get("name") or "").replace("|", "\\|")
+              state = str(st.get("state") or "").replace("|", "\\|")
+              basin = str(st.get("basin") or "").replace("|", "\\|")
+              river = str(st.get("river") or "").replace("|", "\\|")
+              lines.append(f"| `{code}` | {name} | {state} | {basin} | {river} |")
+
+          lines.extend([
+              "",
+              "To sync these stations automatically, click **Actions → Manage Reservoir → Run workflow → action: `sync_ffs`** to append them to `reservoirs_ffs.json`, rebuild `agencies.json` and Explorer data, run tests, and open a Pull Request.",
+          ])
+          body = "\n".join(lines)
+
+          out = subprocess.check_output(
+              ["gh", "issue", "list", "--repo", repo, "--state", "open", "--json", "number,title"],
+              text=True,
+          )
+          for issue in json.loads(out):
+              if issue["title"] == title:
+                  subprocess.check_call(
+                      ["gh", "issue", "comment", str(issue["number"]), "--repo", repo, "--body", body]
+                  )
+                  raise SystemExit(0)
+          subprocess.check_call(
+              ["gh", "issue", "create", "--repo", repo, "--title", title, "--body", body]
+          )
+          PY
+
+      - name: Run test suite and docs build
+        if: steps.cfg.outputs.is_mutating == 'true' && steps.manage.outputs.changed == 'true'
+        run: |
+          pytest -q
+          pytest tests/scripts -q
+          zensical build --clean
+          rm -rf site
+
+      - name: Commit changes and open Pull Request
+        if: steps.cfg.outputs.is_mutating == 'true' && steps.manage.outputs.changed == 'true'
+        env:
+          ACTION: ${{ steps.cfg.outputs.action }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          BRANCH="auto/manage-reservoir-${RUN_ID}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add scripts/build_cwc_weekly_parquet.py wrislib/data/reservoirs_cwc.json wrislib/data/reservoirs_ffs.json wrislib/data/agencies.json docs/explorer/data/
+          python - <<'PY'
+          import json
+          import os
+          import subprocess
+
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "manage_summary.json"), encoding="utf-8") as fh:
+              summary = json.load(fh)
+
+          action = os.environ["ACTION"]
+          run_url = os.environ["RUN_URL"]
+          branch = f"auto/manage-reservoir-{os.environ['RUN_ID']}"
+          repo = os.environ["REPO"]
+
+          if action == "add_alias":
+              alias = summary["alias"]
+              target = summary["target"]
+              entry_line = summary.get("entry_line") or f'"{alias}": "{target}",'
+              commit_msg = f"data: add CWC reservoir alias {alias} -> {target}"
+              pr_title = f"Add CWC reservoir alias: {alias} -> {target}"
+              body_lines = [
+                  f"Automated reservoir alias update via **Manage Reservoir** (`add_alias`).",
+                  "",
+                  f"- **Workflow run:** {run_url}",
+                  f"- **Alias key:** `{alias}`",
+                  f"- **Target `rsms_name`:** `{target}` ({summary.get('reservoir_name', '')})",
+                  "",
+                  "### Relay Sync Reminder",
+                  "Please add this exact 1-line entry to `NAME_ALIAS_MAP` in `wrislib-cwc-relay/api/parser.py` so the Mumbai Vercel relay matches the same alias:",
+                  "",
+                  "```python",
+                  f"    {entry_line}",
+                  "```",
+                  "",
+                  "After merging, backfill affected weekly bulletins via **Actions → Update CWC Weekly Bulletins → Run workflow** with `refetch_since`.",
+              ]
+          elif action == "add_reservoir":
+              rid = summary["reservoir_id"]
+              name = summary["name"]
+              state = summary["state"]
+              basin = summary["basin"]
+              count = summary["reservoir_count"]
+              commit_msg = f"data: add CWC reservoir {name} ({rid})"
+              pr_title = f"Add CWC reservoir: {name} ({rid})"
+              body_lines = [
+                  f"Automated CWC reservoir registration via **Manage Reservoir** (`add_reservoir`).",
+                  "",
+                  f"- **Workflow run:** {run_url}",
+                  f"- **Reservoir:** `{name}` (`{rid}`)",
+                  f"- **State / Basin:** {state} / {basin}",
+                  f"- **Total CWC reservoirs:** {count}",
+                  "- Rebuilt `wrislib/data/agencies.json` (`--skip-network`) and `docs/explorer/data/`.",
+              ]
+          else:
+              new_stations = summary.get("new_stations") or []
+              count = summary["station_count"]
+              commit_msg = f"data: sync {len(new_stations)} new CWC FFS reservoir(s)"
+              pr_title = f"Sync {len(new_stations)} new CWC FFS flood-forecast reservoir(s)"
+              body_lines = [
+                  f"Automated CWC FFS reservoir sync via **Manage Reservoir** (`sync_ffs`).",
+                  "",
+                  f"- **Workflow run:** {run_url}",
+                  f"- **New station(s) added:** {len(new_stations)}",
+                  f"- **Total FFS reservoirs:** {count}",
+                  "- Preserved all existing entries in `wrislib/data/reservoirs_ffs.json` untouched.",
+                  "- Rebuilt `wrislib/data/agencies.json` (`--skip-network`) and `docs/explorer/data/`.",
+                  "",
+                  "| Station Code | Name | State | Basin |",
+                  "| --- | --- | --- | --- |",
+              ]
+              for st in new_stations:
+                  code = str(st.get("station_code") or "").replace("|", "\\|")
+                  st_name = str(st.get("name") or "").replace("|", "\\|")
+                  st_state = str(st.get("state") or "").replace("|", "\\|")
+                  st_basin = str(st.get("basin") or "").replace("|", "\\|")
+                  body_lines.append(f"| `{code}` | {st_name} | {st_state} | {st_basin} |")
+
+          body_path = os.path.join(os.environ["RUNNER_TEMP"], "pr_body.md")
+          with open(body_path, "w", encoding="utf-8") as fh:
+              fh.write("\n".join(body_lines) + "\n")
+
+          subprocess.check_call(["git", "commit", "-m", commit_msg])
+          subprocess.check_call(["git", "push", "-u", "origin", branch])
+          subprocess.check_call([
+              "gh", "pr", "create",
+              "--repo", repo,
+              "--base", "main",
+              "--head", branch,
+              "--title", pr_title,
+              "--body-file", body_path,
+          ])
+          PY
+
+      - name: Clean up temporary files
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/manage_summary.json" "$RUNNER_TEMP/pr_body.md"

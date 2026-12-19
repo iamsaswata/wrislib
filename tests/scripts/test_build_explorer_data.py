@@ -195,12 +195,18 @@ def test_build_explorer_data_full_offline(tmp_path: Path) -> None:
         states_geojson=states_path,
     )
 
+    data_dir = Path(__file__).resolve().parents[2] / "wrislib" / "data"
+    expected_res = len(json.loads((data_dir / "reservoirs_cwc.json").read_text(encoding="utf-8"))["reservoirs"])
+    expected_ops = len(json.loads((data_dir / "reservoirs_ffs.json").read_text(encoding="utf-8"))["stations"])
+    assert expected_res >= 178
+    assert expected_ops >= 145
+
     counts = summary["counts"]
     assert counts["outline"] == 1
     assert counts["basins"] == 2
     assert counts["states"] == 2
-    assert counts["reservoir"] == 178
-    assert counts["reservoir_operations"] == 145
+    assert counts["reservoir"] == expected_res
+    assert counts["reservoir_operations"] == expected_ops
     assert counts["groundwater"] == 2
 
     basins_fc = json.loads((out_dir / "basins.geojson").read_text(encoding="utf-8"))
@@ -231,8 +237,8 @@ def test_build_explorer_data_full_offline(tmp_path: Path) -> None:
     manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["version"] == 1
     by_id = {d["id"]: d for d in manifest["datasets"]}
-    assert by_id["reservoir"]["count"] == 178
-    assert by_id["reservoir_operations"]["count"] == 145
+    assert by_id["reservoir"]["count"] == expected_res
+    assert by_id["reservoir_operations"]["count"] == expected_ops
     assert by_id["groundwater"]["count"] == 2
     assert "fallback_file" not in by_id["groundwater"]
 
@@ -276,10 +282,14 @@ def test_build_explorer_data_skips_groundwater_when_catalog_omitted(tmp_path: Pa
     out_dir = tmp_path / "fresh"
     summary = build_explorer_data.build_explorer_data(out_dir=out_dir)
 
+    data_dir = Path(__file__).resolve().parents[2] / "wrislib" / "data"
+    expected_res = len(json.loads((data_dir / "reservoirs_cwc.json").read_text(encoding="utf-8"))["reservoirs"])
+    expected_ops = len(json.loads((data_dir / "reservoirs_ffs.json").read_text(encoding="utf-8"))["stations"])
+
     assert not (out_dir / "groundwater.json").exists()
     assert summary["counts"]["groundwater"] == 0
-    assert summary["counts"]["reservoir"] == 178
-    assert summary["counts"]["reservoir_operations"] == 145
+    assert summary["counts"]["reservoir"] == expected_res
+    assert summary["counts"]["reservoir_operations"] == expected_ops
     manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
     gw_ds = next(d for d in manifest["datasets"] if d["id"] == "groundwater")
     assert gw_ds["count"] == 0

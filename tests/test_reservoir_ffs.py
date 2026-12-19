@@ -129,9 +129,12 @@ def _time_filtered_handler(
 
 
 def test_ffs_registry_loads_145_stations_trailing_whitespace_and_enriched_frl() -> None:
+    ffs_json = Path(__file__).resolve().parents[1] / "wrislib" / "data" / "reservoirs_ffs.json"
+    expected_ffs_count = len(json.loads(ffs_json.read_text(encoding="utf-8"))["stations"])
+    assert expected_ffs_count >= 145
     registry = FfsReservoirRegistry()
     records = registry.list_stations()
-    assert len(records) == 145
+    assert len(records) == expected_ffs_count
 
     codes = {rec.station_code for rec in records}
     raw_codes = {rec.station_code_raw for rec in records}
@@ -209,7 +212,7 @@ def test_ffs_registry_resolution_and_stations_frame_filters() -> None:
     assert maithon_raw == maithon_stripped
 
     full_df = registry.stations_frame()
-    assert len(full_df) == 145
+    assert len(full_df) == len(registry.list_stations())
     assert FFS_CATALOG_COLUMNS == [
         "ffs_station_code",
         "reservoir_id",

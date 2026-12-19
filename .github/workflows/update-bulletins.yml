@@ -146,7 +146,11 @@ jobs:
                   for dt, names in sorted(unmatched_by_date.items()):
                       lines.append(f"  - `{dt}`: {', '.join(names)}")
               lines.append("")
-              lines.append("Follow `playbooks/new_cwc_reservoir.md` to register new reservoir(s) and backfill with `--refetch-since`.")
+              lines.append(
+                  "Click **Actions → Manage Reservoir → Run workflow → `add_alias` or `add_reservoir`** "
+                  "to resolve this in one click (or follow `playbooks/new_cwc_reservoir.md`), "
+                  "then backfill with `--refetch-since`."
+              )
               open_or_comment(
                   "[Action Needed] New unmatched CWC reservoir(s) detected",
                   "\n".join(lines),

@@ -158,9 +158,12 @@ def _date_filtered_wris_handler(rows: list[dict[str, Any]]) -> Any:
 
 
 def test_registry_loads_178_dams_bisalpur_and_curve_step_dams() -> None:
+    cwc_json = Path(__file__).resolve().parents[1] / "wrislib" / "data" / "reservoirs_cwc.json"
+    expected_count = len(json.loads(cwc_json.read_text(encoding="utf-8"))["reservoirs"])
+    assert expected_count >= 178
     registry = get_reservoir_registry()
     records = registry.list_reservoirs()
-    assert len(records) == 178
+    assert len(records) == expected_count
 
     bisalpur = registry.resolve_reservoir("Bisalpur")
     assert bisalpur.reservoir_id == "D00087"
@@ -178,7 +181,7 @@ def test_registry_loads_178_dams_bisalpur_and_curve_step_dams() -> None:
     assert all(rec.name for rec in step_records)
 
     catalog = wrislib.reservoirs()
-    assert len(catalog) == 178
+    assert len(catalog) == expected_count
     assert list(catalog.columns) == RESERVOIR_CATALOG_COLUMNS
     bisalpur_row = catalog.loc[catalog["reservoir_id"] == "D00087"]
     assert len(bisalpur_row) == 1
@@ -260,7 +263,7 @@ def test_reservoirs_and_stations_spatial_filtering_offline() -> None:
     assert "Krishnaraja Sagara" in set(bbox_df["reservoir_name"])
 
     stations_all = wrislib.stations("reservoir")
-    assert len(stations_all) == 178
+    assert len(stations_all) == len(get_reservoir_registry().list_reservoirs())
 
     stations_near = wrislib.stations("reservoir", near=(12.42, 76.57, 150))
     assert list(stations_near["reservoir_id"]) == list(near_df["reservoir_id"])

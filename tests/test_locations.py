@@ -242,17 +242,22 @@ def test_locations_dataframe_api_and_search() -> None:
 
 
 def test_locations_reservoir_and_operations_directories() -> None:
+    expected_res = len(wrislib.stations("reservoir"))
+    expected_ops = len(wrislib.stations("reservoir_operations"))
+    assert expected_res >= 178
+    assert expected_ops >= 145
+
     res_states = wrislib.locations("reservoir")
     assert list(res_states.columns) == ["state", "reservoir_count"]
-    assert len(res_states) == 24
-    assert int(res_states["reservoir_count"].sum()) == 178
+    assert len(res_states) >= 24
+    assert int(res_states["reservoir_count"].sum()) == expected_res
     assert res_states["state"].is_monotonic_increasing
     assert str(res_states["reservoir_count"].dtype) == "int64"
 
     res_basins = wrislib.locations("reservoir", "basin")
     assert list(res_basins.columns) == ["basin", "reservoir_count"]
-    assert len(res_basins) == 20
-    assert int(res_basins["reservoir_count"].sum()) == 178
+    assert len(res_basins) >= 20
+    assert int(res_basins["reservoir_count"].sum()) == expected_res
     assert res_basins["basin"].is_monotonic_increasing
 
     res_mh_districts = wrislib.locations("reservoir", "district", state="Maharashtra")
@@ -275,20 +280,20 @@ def test_locations_reservoir_and_operations_directories() -> None:
 
     ops_states = wrislib.locations("reservoir_operations")
     assert list(ops_states.columns) == ["state", "station_count"]
-    assert len(ops_states) == 22
-    assert int(ops_states["station_count"].sum()) == 145
+    assert len(ops_states) >= 22
+    assert int(ops_states["station_count"].sum()) == expected_ops
     assert ops_states["state"].is_monotonic_increasing
     assert str(ops_states["station_count"].dtype) == "int64"
 
     ops_basins = wrislib.locations("reservoir operations", "basin")
     assert list(ops_basins.columns) == ["basin", "station_count"]
-    assert len(ops_basins) == 19
-    assert int(ops_basins["station_count"].sum()) == 145
+    assert len(ops_basins) >= 19
+    assert int(ops_basins["station_count"].sum()) == expected_ops
     assert ops_basins["basin"].is_monotonic_increasing
 
     ops_rivers = wrislib.locations("operations", "river")
     assert list(ops_rivers.columns) == ["river", "station_count"]
-    assert len(ops_rivers) == 95
+    assert len(ops_rivers) >= 95
     assert "Bhagirathi" in set(ops_rivers["river"])
     assert ops_rivers["river"].is_monotonic_increasing
 
