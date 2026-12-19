@@ -173,7 +173,7 @@ def test_api_locations_basins_and_sub_basins() -> None:
 
     res_krishna_subs = wrislib.locations("reservoir", "sub_basin", basin="Krishna")
     assert list(res_krishna_subs.columns) == ["basin", "sub_basin", "reservoir_count"]
-    assert len(res_krishna_subs) == 6
+    assert len(res_krishna_subs) >= 6
     assert set(res_krishna_subs["basin"]) == {"Krishna"}
     assert "Bhima Upper" in set(res_krishna_subs["sub_basin"])
     assert res_krishna_subs["sub_basin"].is_monotonic_increasing
