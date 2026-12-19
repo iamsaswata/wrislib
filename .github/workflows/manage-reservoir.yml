@@ -75,6 +75,11 @@ on:
         required: false
         default: ""
         type: string
+      dry_run:
+        description: "Run action, tests, and docs build without committing or opening a PR"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -253,7 +258,7 @@ jobs:
           rm -rf site
 
       - name: Commit changes and open Pull Request
-        if: steps.cfg.outputs.is_mutating == 'true' && steps.manage.outputs.changed == 'true'
+        if: steps.cfg.outputs.is_mutating == 'true' && steps.manage.outputs.changed == 'true' && inputs.dry_run != true
         env:
           ACTION: ${{ steps.cfg.outputs.action }}
           RUN_ID: ${{ github.run_id }}
