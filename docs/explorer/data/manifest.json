@@ -11,7 +11,7 @@
       "unit_singular": "gauge",
       "unit_plural": "gauges",
       "data_file": "data/discharge.json",
-      "count": 1042,
+      "count": 1045,
       "accent": "#2563eb",
       "id_field": "id",
       "python_fn": "wris.discharge",
