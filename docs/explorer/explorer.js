@@ -210,7 +210,178 @@ window.WrisExplorer = (function () {
     return await res.json();
   }
 
+  function buildSwqDatasetStore(raw) {
+    const c = raw.cols;
+    const d = raw.dict;
+    const n = c.code.length;
+    const lat = new Float32Array(n);
+    const lon = new Float32Array(n);
+    const searchText = new Array(n);
+    const basinCounts = {};
+    const stateCounts = {};
+    const paramEntries = Array.isArray(raw.param_index) ? raw.param_index : [];
+    const paramIndexByName = new Map();
+    for (let p = 0; p < paramEntries.length; p++) {
+      const entry = paramEntries[p];
+      if (entry && entry.id) {
+        paramIndexByName.set(entry.id, p);
+      }
+    }
+    const paramSets = new Array(n);
+
+    for (let i = 0; i < n; i++) {
+      lat[i] = c.lat[i];
+      lon[i] = c.lon[i];
+      const st = c.s[i] >= 0 ? d.state[c.s[i]] : "";
+      const dist = c.d[i] >= 0 ? d.district[c.d[i]] : "";
+      const bas = c.b[i] >= 0 ? d.basin[c.b[i]] : "";
+      const sub = c.sb[i] >= 0 ? d.sub_basin[c.sb[i]] : "";
+      const ag = c.a[i] >= 0 ? d.agency[c.a[i]] : "";
+      const pIndices = Array.isArray(c.p[i]) ? c.p[i] : [];
+      paramSets[i] = new Set(pIndices);
+      if (bas) basinCounts[bas] = (basinCounts[bas] || 0) + 1;
+      if (st) stateCounts[st] = (stateCounts[st] || 0) + 1;
+      searchText[i] = (
+        c.code[i] +
+        " " +
+        (c.name[i] || "") +
+        " " +
+        st +
+        " " +
+        dist +
+        " " +
+        bas +
+        " " +
+        sub +
+        " " +
+        ag
+      ).toLowerCase();
+    }
+
+    const parameterOptions = paramEntries.map((entry) => {
+      const id = entry.id;
+      const label = entry.label && entry.label !== id ? `${id} — ${entry.label}` : id;
+      return {
+        value: id,
+        label,
+        unit: entry.unit || null,
+        n_stations: typeof entry.n_stations === "number" ? entry.n_stations : null,
+      };
+    });
+
+    return {
+      columnar: true,
+      count: n,
+      meta: raw.meta || null,
+      param_index: paramEntries,
+      dict: d,
+      cols: c,
+      lat,
+      lon,
+      searchText,
+      basinCounts,
+      stateCounts,
+      basins: d.basin.slice().sort(),
+      states: d.state.slice().sort(),
+      agencies: d.agency.slice().sort(),
+      parameters: parameterOptions,
+      hasParameter(idx, paramName) {
+        const pIdx = paramIndexByName.get(paramName);
+        if (pIdx === undefined) return false;
+        return paramSets[idx].has(pIdx);
+      },
+      getMeasuredParameters(idx) {
+        const pIndices = Array.isArray(c.p[idx]) ? c.p[idx] : [];
+        return pIndices
+          .map((pIdx) => (paramEntries[pIdx] ? paramEntries[pIdx].id : null))
+          .filter(Boolean);
+      },
+      getRecord(idx) {
+        const measured = this.getMeasuredParameters(idx);
+        const d0 = c.d0 ? c.d0[idx] : null;
+        const d1 = c.d1 ? c.d1[idx] : null;
+        const dateRange = d0 && d1 ? (d0 === d1 ? d0 : `${d0} to ${d1}`) : d0 || d1 || null;
+        return {
+          id: c.code[idx],
+          name: c.name[idx] || c.code[idx],
+          lat: c.lat[idx],
+          lon: c.lon[idx],
+          state: c.s[idx] >= 0 ? d.state[c.s[idx]] : null,
+          district: c.d[idx] >= 0 ? d.district[c.d[idx]] : null,
+          basin: c.b[idx] >= 0 ? d.basin[c.b[idx]] : null,
+          sub_basin: c.sb[idx] >= 0 ? d.sub_basin[c.sb[idx]] : null,
+          agency: c.a[idx] >= 0 ? d.agency[c.a[idx]] : null,
+          n_samples: c.n ? c.n[idx] : null,
+          date_range: dateRange,
+          parameters_count: measured.length,
+          parameters: measured,
+        };
+      },
+      getCode(idx) {
+        return c.code[idx];
+      },
+      getBasin(idx) {
+        return c.b[idx] >= 0 ? d.basin[c.b[idx]] : null;
+      },
+      getState(idx) {
+        return c.s[idx] >= 0 ? d.state[c.s[idx]] : null;
+      },
+      getAgency(idx) {
+        return c.a[idx] >= 0 ? d.agency[c.a[idx]] : null;
+      },
+      getCategoryValue() {
+        return null;
+      },
+      getHoverSummary(idx) {
+        const name = c.name[idx] || c.code[idx];
+        const dist = c.d[idx] >= 0 ? d.district[c.d[idx]] : c.s[idx] >= 0 ? d.state[c.s[idx]] : "";
+        const pCount = Array.isArray(c.p[idx]) ? c.p[idx].length : 0;
+        return [name, dist, `${pCount} params`].filter(Boolean).join(" · ");
+      },
+    };
+  }
+
+  function renderSwqMeasuredParamsHtml(params, escapeHtmlFn) {
+    if (!Array.isArray(params) || params.length === 0) return "";
+    const pills = params
+      .map((p) => `<span class="id-pill" style="font-size:10px;padding:1px 5px">${escapeHtmlFn(p)}</span>`)
+      .join(" ");
+    return `
+      <div style="margin-top:8px">
+        <div class="meta-label" style="margin-bottom:4px">Measured Parameters (${params.length})</div>
+        <div style="display:flex;flex-wrap:wrap;gap:4px;max-height:96px;overflow-y:auto">${pills}</div>
+      </div>
+    `;
+  }
+
+  function appendSwqParametersArg(args, filters, store, selIdx) {
+    if (filters && filters.parameter) {
+      args.push(`parameters=${JSON.stringify(filters.parameter)}`);
+      return;
+    }
+    const defaults = ["_do", "bod3_27", "ph_gen"];
+    if (
+      Array.isArray(selIdx) &&
+      selIdx.length === 1 &&
+      store &&
+      typeof store.getMeasuredParameters === "function"
+    ) {
+      const measured = store.getMeasuredParameters(selIdx[0]);
+      if (Array.isArray(measured) && measured.length > 0) {
+        const measuredSet = new Set(measured);
+        const overlap = defaults.filter((p) => measuredSet.has(p));
+        const chosen = overlap.length > 0 ? overlap : measured.slice(0, 3);
+        args.push(`parameters=[${chosen.map((p) => JSON.stringify(p)).join(", ")}]`);
+        return;
+      }
+    }
+    args.push('parameters=["_do", "bod3_27", "ph_gen"]');
+  }
+
   function buildDatasetStore(ds, raw) {
+    if (raw && raw.format === "dict_columnar_swq_v1") {
+      return buildSwqDatasetStore(raw);
+    }
     if (raw && raw.format === "dict_columnar_v1" && raw.cols && raw.dict) {
       const c = raw.cols;
       const d = raw.dict;
@@ -483,7 +654,7 @@ window.WrisExplorer = (function () {
       this.selectedStateId = null;
       this.basinIdByName = new Map();
       this.stateIdByName = new Map();
-      this.filters = { basin: "", state: "", agency: "", category: "", search: "" };
+      this.filters = { basin: "", state: "", agency: "", parameter: "", category: "", search: "" };
       this.boundaryMode = "basins";
       this.boundaryUserOverride = false;
       this.viewMode = "clusters";
@@ -977,7 +1148,7 @@ window.WrisExplorer = (function () {
       this.activeIdx = -1;
       this.hoveredIdx = -1;
       this._setHoverIdx(-1);
-      this.filters = { basin: "", state: "", agency: "", category: "", search: "" };
+      this.filters = { basin: "", state: "", agency: "", parameter: "", category: "", search: "" };
       this.spatialQuery = null;
       this.viewMode = "clusters";
       this._clearSpatialGraphics();
@@ -985,7 +1156,7 @@ window.WrisExplorer = (function () {
       this.popup.remove();
       this._syncClusterColors();
       if (!this.boundaryUserOverride) {
-        this.boundaryMode = ds.id === "discharge" ? "basins" : "states";
+        this.boundaryMode = (ds.id === "discharge" || ds.id === "swq") ? "basins" : "states";
         this._applyBoundaryVisibility();
       }
       this._syncBoundarySelectionStates();
@@ -1053,7 +1224,7 @@ window.WrisExplorer = (function () {
     }
 
     clearFilters(resetCamera) {
-      this.filters = { basin: "", state: "", agency: "", category: "", search: "" };
+      this.filters = { basin: "", state: "", agency: "", parameter: "", category: "", search: "" };
       this._applyFilters();
       if (this.spatialQuery) {
         this._recomputeSpatialSelection();
@@ -1125,6 +1296,7 @@ window.WrisExplorer = (function () {
         if (f.basin && store.getBasin(i) !== f.basin) continue;
         if (f.state && store.getState(i) !== f.state) continue;
         if (f.agency && store.getAgency && store.getAgency(i) !== f.agency) continue;
+        if (f.parameter && store.hasParameter && !store.hasParameter(i, f.parameter)) continue;
         if (f.category && catField && String(store.getCategoryValue(i)) !== f.category) continue;
         if (q && !store.searchText[i].includes(q)) continue;
         buf[k++] = i;
@@ -2066,7 +2238,7 @@ window.WrisExplorer = (function () {
     _appendFilterArgs(args, ds) {
       if (this.filters.basin) args.push(`basin=${JSON.stringify(this.filters.basin)}`);
       if (this.filters.state) args.push(`state=${JSON.stringify(this.filters.state)}`);
-      if ((ds.id === "groundwater" || ds.id === "discharge") && this.filters.agency) {
+      if ((ds.id === "groundwater" || ds.id === "discharge" || ds.id === "swq") && this.filters.agency) {
         args.push(`agency=${JSON.stringify(this.filters.agency)}`);
       }
       if ((ds.id === "groundwater" || ds.id === "discharge") && this.filters.category) {
@@ -2155,6 +2327,9 @@ window.WrisExplorer = (function () {
       }
 
       if (lines.length === 1) lines.push("");
+      if (ds.id === "swq") {
+        appendSwqParametersArg(args, this.filters, this.store, selIdx);
+      }
       dateArgs.forEach((a) => args.push(a));
 
       const single = `df = ${fn}(${args.join(", ")})`;
@@ -2278,6 +2453,8 @@ window.WrisExplorer = (function () {
       items.push(
         `<div class="meta-item"><div class="meta-label">Coordinates</div><div class="meta-value mono">${Number(rec.lat).toFixed(3)}, ${Number(rec.lon).toFixed(3)}</div></div>`
       );
+      const paramsHtml =
+        ds.id === "swq" ? renderSwqMeasuredParamsHtml(rec.parameters, escapeHtml) : "";
       return `
         <div class="popup-card">
           <div class="popup-title">${escapeHtml(rec.name)}</div>
@@ -2286,6 +2463,7 @@ window.WrisExplorer = (function () {
             ${badgeHtml}
           </div>
           <div class="meta-grid">${items.join("")}</div>
+          ${paramsHtml}
           <div class="popup-actions">
             <button class="btn btn-sm" data-act="copy-id" data-id="${escapeHtml(rec.id)}">Copy ID</button>
             <button class="btn btn-sm ${isSelected ? "btn-primary" : "btn-soft"}" data-act="toggle-sel" data-idx="${idx}">${isSelected ? "Selected ✓" : "+ Select"}</button>
@@ -2412,6 +2590,19 @@ window.WrisExplorer = (function () {
           agencyRow.style.display = "none";
         }
       }
+      const paramRow = document.getElementById("row-parameter");
+      if (paramRow) {
+        if (ds.has_parameter_filter && store.parameters && store.parameters.length) {
+          paramRow.style.display = "flex";
+          document.getElementById("filter-parameter").innerHTML =
+            '<option value="">All Parameters</option>' +
+            store.parameters
+              .map((p) => `<option value="${escapeHtml(p.value)}">${escapeHtml(p.label)}</option>`)
+              .join("");
+        } else {
+          paramRow.style.display = "none";
+        }
+      }
       const catRow = document.getElementById("row-category");
       if (ds.categoryField && ds.categories.length) {
         catRow.style.display = "flex";
@@ -2453,6 +2644,8 @@ window.WrisExplorer = (function () {
       document.getElementById("filter-state").value = engine.filters.state;
       const agencySel = document.getElementById("filter-agency");
       if (agencySel) agencySel.value = engine.filters.agency;
+      const paramSel = document.getElementById("filter-parameter");
+      if (paramSel) paramSel.value = engine.filters.parameter;
       const catSel = document.getElementById("filter-category");
       if (catSel) catSel.value = engine.filters.category;
 
@@ -2460,6 +2653,7 @@ window.WrisExplorer = (function () {
         engine.filters.basin,
         engine.filters.state,
         engine.filters.agency,
+        engine.filters.parameter,
         engine.filters.category,
       ].filter(Boolean).length;
       const btnFilters = document.getElementById("btn-filters");
@@ -2564,6 +2758,12 @@ window.WrisExplorer = (function () {
     if (agencySelect) {
       agencySelect.addEventListener("change", (e) => {
         engine.setFilter("agency", e.target.value, false);
+      });
+    }
+    const paramSelect = document.getElementById("filter-parameter");
+    if (paramSelect) {
+      paramSelect.addEventListener("change", (e) => {
+        engine.setFilter("parameter", e.target.value, false);
       });
     }
     document.getElementById("filter-category").addEventListener("change", (e) => {

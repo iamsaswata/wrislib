@@ -159,6 +159,28 @@ def extract_discharge_from_catalog(
     return pairs
 
 
+def extract_swq_from_catalog(
+    catalog_path: Path,
+    registry: LocationRegistry,
+) -> set[tuple[str, str]]:
+    df = pd.read_parquet(catalog_path)
+    missing = [col for col in ("state", "agency") if col not in df.columns]
+    if missing:
+        raise ValueError(
+            f"SWQ catalog {catalog_path} is missing required column(s): {missing}."
+        )
+    pairs: set[tuple[str, str]] = set()
+    if df.empty:
+        return pairs
+    subset = df[["state", "agency"]].dropna().drop_duplicates()
+    for raw_state, raw_agency in subset.itertuples(index=False, name=None):
+        state = _canonicalize_state(str(raw_state), registry)
+        agency = str(raw_agency).strip()
+        if state and agency:
+            pairs.add((state, agency))
+    return pairs
+
+
 def extract_cwc_reservoir_pairs(registry: LocationRegistry) -> set[tuple[str, str]]:
     pairs: set[tuple[str, str]] = set()
     for rec in get_reservoir_registry().list_reservoirs():
@@ -181,6 +203,7 @@ def build_agencies_payload(
     *,
     catalog: Path | None = None,
     discharge_catalog: Path | None = None,
+    swq_catalog: Path | None = None,
     boundaries_stations: Path | None = None,
     checkpoints: Path | None = None,
     existing_out: Path | None = None,
@@ -214,6 +237,15 @@ def build_agencies_payload(
             canon = _canonicalize_state(state, registry)
             if canon:
                 discharge_pairs.add((canon, agency))
+
+    swq_pairs: set[tuple[str, str]] = set()
+    if swq_catalog is not None:
+        swq_pairs.update(extract_swq_from_catalog(swq_catalog, registry))
+    else:
+        for state, agency in existing.get("swq", set()):
+            canon = _canonicalize_state(state, registry)
+            if canon:
+                swq_pairs.add((canon, agency))
 
     reservoir_pairs = extract_cwc_reservoir_pairs(registry)
     ops_pairs = extract_ffs_reservoir_pairs(registry)
@@ -254,6 +286,7 @@ def build_agencies_payload(
         "reservoir": _dedupe_and_sort(reservoir_pairs),
         "reservoir_operations": _dedupe_and_sort(ops_pairs),
         "river_discharge": _dedupe_and_sort(discharge_pairs),
+        "swq": _dedupe_and_sort(swq_pairs),
     }
     return {"version": 1, "datasets": datasets}
 
@@ -275,6 +308,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         type=Path,
         default=None,
         help="Optional path to discharge_catalog.parquet for river_discharge agencies.",
+    )
+    parser.add_argument(
+        "--swq-catalog",
+        type=Path,
+        default=None,
+        help="Optional path to swq_catalog.parquet for swq agencies.",
     )
     parser.add_argument(
         "--boundaries-stations",
@@ -307,6 +346,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     payload = build_agencies_payload(
         catalog=args.catalog,
         discharge_catalog=args.discharge_catalog,
+        swq_catalog=args.swq_catalog,
         boundaries_stations=args.boundaries_stations,
         checkpoints=args.checkpoints,
         existing_out=args.out,
@@ -333,6 +373,7 @@ __all__ = [
     "extract_discharge_from_catalog",
     "extract_ffs_reservoir_pairs",
     "extract_groundwater_from_catalog",
+    "extract_swq_from_catalog",
     "load_existing_entries",
     "main",
     "parse_args",

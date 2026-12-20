@@ -42,6 +42,14 @@ _MANAGED_BULLETIN_FILES: tuple[str, ...] = (
     "cwc_weekly_bulletins.parquet",
     "manifest.json",
 )
+_MANAGED_SWQ_FILES: tuple[str, ...] = (
+    "swq_data.parquet",
+    "swq_data.meta.json",
+    "swq_catalog.parquet",
+    "swq_catalog.meta.json",
+    "swq_parameters.parquet",
+    "swq_parameters.meta.json",
+)
 _CACHE_LOCKS_GUARD = threading.Lock()
 _CACHE_LOCKS: dict[Path, threading.RLock] = {}
 
@@ -1096,6 +1104,12 @@ class ChunkCache:
             if bul_dir.is_dir():
                 for fname in _MANAGED_BULLETIN_FILES:
                     _add_if_file("bulletins", bul_dir / fname)
+
+        if target_slug is None or target_slug == "swq":
+            swq_dir = self.cache_dir / "swq"
+            if swq_dir.is_dir():
+                for fname in _MANAGED_SWQ_FILES:
+                    _add_if_file("swq", swq_dir / fname)
 
         if target_slug is None or target_slug == "boundaries":
             bdy_root = self.cache_dir / "boundaries"

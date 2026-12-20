@@ -598,6 +598,7 @@ def test_build_explorer_data_discharge_catalog_and_preserves_existing(tmp_path: 
     assert [d["id"] for d in manifest["datasets"]] == [
         "discharge",
         "groundwater",
+        "swq",
         "reservoir",
         "reservoir_operations",
     ]
@@ -639,3 +640,100 @@ def test_build_discharge_json_direct_and_omitted_default(tmp_path: Path) -> None
     assert count == 2
     records = json.loads(out_path.read_text(encoding="utf-8"))
     assert records[1]["basin"] == "Subarnarekha"
+
+
+def test_build_swq_json_cli_preservation_and_validation(tmp_path: Path) -> None:
+    fresh_dir = tmp_path / "fresh_swq"
+    summary = build_explorer_data.build_explorer_data(out_dir=fresh_dir)
+    assert not (fresh_dir / "swq.json").exists()
+    assert summary["counts"]["swq"] == 0
+    fresh_manifest = json.loads((fresh_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert next(d for d in fresh_manifest["datasets"] if d["id"] == "swq")["count"] == 0
+
+    cat_path = tmp_path / "swq_catalog.parquet"
+    data_path = tmp_path / "swq_data.parquet"
+    params_path = tmp_path / "swq_parameters.parquet"
+
+    pd.DataFrame(
+        [
+            {
+                "station_code": "SWQ_1",
+                "station_name": "Ghatshila",
+                "state": "Jharkhand",
+                "district": "East Singhbhum",
+                "basin": "Subernarekha",
+                "sub_basin": "Subernarekha",
+                "agency": "CWC",
+                "latitude": 22.58,
+                "longitude": 86.48,
+                "n_samples": 12,
+                "date_min": "2022-01-01",
+                "date_max": "2024-12-01",
+            },
+            {
+                "station_code": "SWQ_2",
+                "station_name": "Agra",
+                "state": "Uttar Pradesh",
+                "district": "Agra",
+                "basin": "Yamuna Basin",
+                "sub_basin": "Yamuna Lower",
+                "agency": "CPCB",
+                "latitude": 27.18,
+                "longitude": 78.02,
+                "n_samples": 5,
+                "date_min": "2023-05-01",
+                "date_max": "2023-05-01",
+            },
+        ]
+    ).to_parquet(cat_path, index=False)
+
+    pd.DataFrame(
+        [
+            {"station_code": "SWQ_1", "_do": 7.2, "ph_gen": 7.5},
+            {"station_code": "SWQ_2", "_do": 6.1, "ph_gen": None},
+        ]
+    ).to_parquet(data_path, index=False)
+
+    pd.DataFrame(
+        [
+            {"parameter": "_do", "wris_label": "Dissolved Oxygen (mg/L)", "reported_unit": "mg/L", "n_stations": 2},
+            {"parameter": "ph_gen", "wris_label": "pH", "reported_unit": None, "n_stations": 1},
+            {"parameter": "uranium", "wris_label": "Uranium", "reported_unit": None, "n_stations": 0},
+        ]
+    ).to_parquet(params_path, index=False)
+
+    out_dir = tmp_path / "swq_out"
+    with pytest.raises(ValueError, match="provided together"):
+        build_explorer_data.build_explorer_data(out_dir=out_dir, swq_catalog=cat_path)
+
+    rc = build_explorer_data.main(
+        [
+            "--out-dir",
+            str(out_dir),
+            "--swq-catalog",
+            str(cat_path),
+            "--swq-data",
+            str(data_path),
+            "--swq-parameters",
+            str(params_path),
+        ]
+    )
+    assert rc == 0
+    swq_payload = json.loads((out_dir / "swq.json").read_text(encoding="utf-8"))
+    assert swq_payload["format"] == "dict_columnar_swq_v1"
+    assert swq_payload["count"] == 2
+    assert set(swq_payload["dict"]["basin"]) == {"Subarnarekha", "Ganga"}
+    assert [p["id"] for p in swq_payload["param_index"]] == ["_do", "ph_gen"]
+
+    manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["datasets"][2]["id"] == "swq"
+    assert manifest["datasets"][2]["count"] == 2
+    assert manifest["datasets"][2]["accent"] == "#059669"
+    assert manifest["datasets"][2]["cluster"] is False
+
+    swq_before = (out_dir / "swq.json").read_text(encoding="utf-8")
+    rc2 = build_explorer_data.main(["--out-dir", str(out_dir)])
+    assert rc2 == 0
+    assert (out_dir / "swq.json").read_text(encoding="utf-8") == swq_before
+    manifest2 = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest2["datasets"][2]["count"] == 2

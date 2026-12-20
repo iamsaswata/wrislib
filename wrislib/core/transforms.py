@@ -168,6 +168,11 @@ def to_wide(
     freq: str | None = None,
     agg: str = "mean",
 ) -> pd.DataFrame:
+    from ..swq._transforms import validate_swq_value_col
+
+    value_col = validate_swq_value_col(
+        df, value_col, fn_name="to_wide", standard_value_cols=_VALUE_COL_CANDIDATES
+    )
     resolved_value_col = _resolve_value_col(df, value_col)
     resolved_index_col = _resolve_time_col(df, index_col)
     resolved_columns_col = _resolve_columns_col(df, columns_col)
@@ -362,6 +367,11 @@ def seasonal_summary(
     agg: str = "mean",
     pivot: bool = False,
 ) -> pd.DataFrame:
+    from ..swq._transforms import validate_swq_value_col
+
+    value_col = validate_swq_value_col(
+        df, value_col, fn_name="seasonal_summary", standard_value_cols=_VALUE_COL_CANDIDATES
+    )
     resolved_value_col = _resolve_value_col(df, value_col)
     resolved_datetime_col = _resolve_time_col(df, datetime_col)
     missing = [

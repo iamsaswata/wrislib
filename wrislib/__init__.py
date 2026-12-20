@@ -7,10 +7,12 @@ from .api import (
     filter_spatial,
     groundwater,
     locations,
+    parameters,
     reservoir,
     reservoir_operations,
     reservoirs,
     stations,
+    swq,
 )
 from .config import get_config, reset_config
 from .core import cache
@@ -36,6 +38,7 @@ from .exceptions import (
 )
 from .groundwater import GroundwaterCatalog
 from .reservoir.operations import FfsClient
+from .swq import SwqCatalog
 from .version import __version__
 
 __all__ = [
@@ -45,10 +48,12 @@ __all__ = [
     "reset_config",
     "agencies",
     "locations",
+    "parameters",
     "stations",
     "stations_from_dataframe",
     "discharge",
     "groundwater",
+    "swq",
     "reservoir",
     "reservoir_operations",
     "reservoirs",
@@ -62,6 +67,7 @@ __all__ = [
     "BoundaryPlugin",
     "DischargeCatalog",
     "GroundwaterCatalog",
+    "SwqCatalog",
     "NwdpClient",
     "WrisClient",
     "FfsClient",

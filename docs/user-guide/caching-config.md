@@ -6,7 +6,7 @@ Manage the local cache, work offline, adjust session defaults, and configure pro
 
 ## Local Cache
 
-Caching is enabled by default (`cache=True`), storing downloaded observations locally as Parquet files so repeated queries return without re-downloading. River discharge and groundwater observations are cached per station by calendar year, so overlapping river, district, basin, polygon, and station queries reuse already-downloaded stations automatically.
+Caching is enabled by default (`cache=True`), storing downloaded observations locally as Parquet files so repeated queries return without re-downloading. River discharge and groundwater observations are cached per station by calendar year, so overlapping river, district, basin, polygon, and station queries reuse already-downloaded stations automatically. Surface water quality (`wris.swq()`, `wris.parameters("swq")`, and `wris.stations("swq")`) caches curated snapshot Parquet files locally under `swq/` for 7 days and uses column projection so repeated parameter queries read straight from disk.
 
 Completed calendar years or months stay cached locally, while the current period refreshes automatically (daily for river discharge, groundwater, and reservoir storage; hourly for reservoir operations).
 
@@ -19,7 +19,7 @@ Completed calendar years or months stay cached locally, while the current period
 
 Combining `offline=True` with `refresh=True` or `cache=False`, or combining `refresh=True` with `cache=False`, raises `ValueError`.
 
-These flags apply to `wris.discharge()`, `wris.groundwater()`, `wris.reservoir()`, `wris.reservoir_operations()`, and catalog-backed discovery (`wris.stations()`, `wris.locations("discharge", ...)`, `wris.locations("groundwater", ...)`). Once data is cached, subsequent runs can read it offline:
+These flags apply to `wris.discharge()`, `wris.groundwater()`, `wris.swq()`, `wris.reservoir()`, `wris.reservoir_operations()`, and catalog-backed discovery (`wris.parameters()`, `wris.stations()`, `wris.locations("discharge", ...)`, `wris.locations("groundwater", ...)`, `wris.locations("swq", ...)`). Once data is cached, subsequent runs can read it offline:
 
 ```python
 import wrislib as wris
@@ -51,7 +51,7 @@ summary = wris.cache.info()
 deleted = wris.cache.clear("groundwater")
 ```
 
-`wris.cache.info()` returns the cache path, file count, total size in bytes, and cached datasets. Pass a dataset name, alias (such as `"discharge"` or `"gw"`), or support store (`"catalog"`, `"boundaries"`, or `"bulletins"`) to `wris.cache.clear()` to remove only that store, or call it with no arguments to clear all cached data. `wris.cache.clear()` returns the number of deleted files and removes only files managed by `wrislib`, leaving any other files in the directory untouched.
+`wris.cache.info()` returns the cache path, file count, total size in bytes, and cached datasets. Pass a dataset name, alias (such as `"discharge"`, `"gw"`, or `"swq"` / `"surface_water_quality"`), or support store (`"catalog"`, `"boundaries"`, or `"bulletins"`) to `wris.cache.clear()` to remove only that store, or call it with no arguments to clear all cached data. `wris.cache.clear()` returns the number of deleted files and removes only files managed by `wrislib`, leaving any other files in the directory untouched.
 
 Default cache locations:
 
@@ -86,12 +86,15 @@ Common environment variables:
 | --- | --- | --- |
 | `WRIS_CACHE_DIR` | `cache_dir` | Local directory for cached data |
 | `WRIS_PROXY` | `proxy` | Proxy URL for requests from outside India |
+| `WRIS_SWQ_DATA_URL` | `swq_data_url` | Custom URL or local path for `swq_data.parquet` |
+| `WRIS_SWQ_CATALOG_URL` | `swq_catalog_url` | Custom URL or local path for `swq_catalog.parquet` |
+| `WRIS_SWQ_PARAMETERS_URL` | `swq_parameters_url` | Custom URL or local path for `swq_parameters.parquet` |
 
 See [`wris.configure()`](../reference/api.md#wrisconfigure) in the API Reference for all available options, defaults, and custom data-source environment variables.
 
 ## Proxy Access
 
-`indiawris.gov.in` and the Central Water Commission (CWC) Flood Forecast System (FFS) at `ffs.india-water.gov.in` accept direct connections only from Indian IP addresses; `wrislib` raises `GeoBlockError` when a direct request times out from abroad. Discovery (`wris.locations()`, `wris.agencies()`, `wris.stations()`, `wris.reservoirs()`), National Water Data Portal (`nwdp.nwic.gov.in`) river discharge stations, and hosted CWC weekly bulletins (`wris.reservoir()` without dates or with `source="bulletin"`) work globally without a proxy.
+`indiawris.gov.in` and the Central Water Commission (CWC) Flood Forecast System (FFS) at `ffs.india-water.gov.in` accept direct connections only from Indian IP addresses; `wrislib` raises `GeoBlockError` when a direct request times out from abroad. Discovery (`wris.locations()`, `wris.agencies()`, `wris.parameters()`, `wris.stations()`, `wris.reservoirs()`), National Water Data Portal (`nwdp.nwic.gov.in`) river discharge stations, hosted surface water quality snapshots (`wris.swq()`), and hosted CWC weekly bulletins (`wris.reservoir()` without dates or with `source="bulletin"`) work globally without a proxy.
 
 Route requests through an Indian proxy at the session, environment, or per-call level:
 
@@ -129,7 +132,7 @@ Route requests through an Indian proxy at the session, environment, or per-call 
     )
     ```
 
-Per-call `proxy=` is supported on `wris.discharge()`, `wris.groundwater()`, `wris.reservoir()`, `wris.reservoir_operations()`, `wris.stations()`, and `wris.locations()`. Supported URL formats are `socks5h://host:port` (recommended for SOCKS5 because it resolves hostnames through the proxy), `socks5://host:port`, and `http://host:port` (or `http://user:pass@host:port`). SOCKS5 proxies work out of the box with no extra installation.
+Per-call `proxy=` is supported on `wris.discharge()`, `wris.groundwater()`, `wris.swq()`, `wris.reservoir()`, `wris.reservoir_operations()`, `wris.parameters()`, `wris.stations()`, and `wris.locations()`. Supported URL formats are `socks5h://host:port` (recommended for SOCKS5 because it resolves hostnames through the proxy), `socks5://host:port`, and `http://host:port` (or `http://user:pass@host:port`). SOCKS5 proxies work out of the box with no extra installation.
 
 ## TLS Verification
 

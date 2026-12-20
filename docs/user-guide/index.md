@@ -8,11 +8,11 @@ Conventions and workflows shared across all datasets in <code>wrislib</code>, co
 
 ### Output Tables
 
-Every fetch function (`wris.discharge()`, `wris.groundwater()`, `wris.reservoir()`, and `wris.reservoir_operations()`) returns a `pandas.DataFrame` where each row holds the observations for one station or reservoir at one timestamp.
+Every fetch function (`wris.discharge()`, `wris.groundwater()`, `wris.swq()`, `wris.reservoir()`, and `wris.reservoir_operations()`) returns a `pandas.DataFrame` where each row holds the observations for one station or reservoir at one timestamp.
 
-- **Timestamps**: `datetime64[ns]` columns in India Standard Time (IST, without timezone offset) — named `datetime` for river discharge, groundwater, and hourly reservoir operations, and `date` for daily or weekly reservoir storage.
+- **Timestamps**: `datetime64[ns]` columns in India Standard Time (IST, without timezone offset) — named `datetime` for river discharge, groundwater, surface water quality, and hourly reservoir operations, and `date` for daily or weekly reservoir storage.
 - **Coordinates**: decimal degrees (`float64`) in WGS84 (`EPSG:4326`) under `latitude` and `longitude`.
-- **Units**: physical units are encoded directly in column names (for example, `discharge_cumecs`, `depth_m`, `level_m`, `storage_bcm`, `inflow_cumecs`, `rainfall_mm`).
+- **Units**: physical units are encoded directly in column names for discharge, groundwater, and reservoir tables (for example, `discharge_cumecs`, `depth_m`, `level_m`, `storage_bcm`, `inflow_cumecs`, `rainfall_mm`), while surface water quality preserves raw India-WRIS parameter names and reports per-parameter units in `wris.parameters("swq")`.
 
 ### Date Inputs
 
@@ -27,8 +27,8 @@ All `start` and `end` parameters accept integer years, ISO strings, `datetime.da
 | `start="2023-06", end="2023-06"` | `2023-06-01` | `2023-06-30` |
 | `start="2023-01-01", end="2024-06-30"` | `2023-01-01` | `2024-06-30` |
 
-- Omitting both `start` and `end` returns the latest Central Water Commission (CWC) weekly snapshot on `wris.reservoir()` and the trailing 7 calendar days on `wris.reservoir_operations()`. `wris.discharge()` and `wris.groundwater()` require `start=`.
-- Passing `end=` without `start=` raises `ValueError`.
+- Omitting both `start` and `end` returns the full available history on `wris.swq()`, the latest Central Water Commission (CWC) weekly snapshot on `wris.reservoir()`, and the trailing 7 calendar days on `wris.reservoir_operations()`. `wris.discharge()` and `wris.groundwater()` require `start=`.
+- Passing `end=` without `start=` is supported on `wris.swq()` (open-ended lower bound) and raises `ValueError` on `wris.reservoir()` and `wris.reservoir_operations()`.
 
 ### Query Metadata
 

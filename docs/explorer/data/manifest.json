@@ -138,6 +138,61 @@
       ]
     },
     {
+      "id": "swq",
+      "label": "Surface Water Quality",
+      "short_label": "Water Quality",
+      "unit_singular": "station",
+      "unit_plural": "stations",
+      "data_file": "data/swq.json",
+      "count": 4216,
+      "accent": "#059669",
+      "id_field": "id",
+      "python_fn": "wris.swq",
+      "id_kwarg": "station",
+      "default_start": 2020,
+      "default_end": 2025,
+      "cluster": false,
+      "has_parameter_filter": true,
+      "categoryField": null,
+      "categoryLabel": null,
+      "marker_radius": 4.2,
+      "categories": [],
+      "detail_fields": [
+        {
+          "key": "state",
+          "label": "State"
+        },
+        {
+          "key": "district",
+          "label": "District"
+        },
+        {
+          "key": "basin",
+          "label": "Basin"
+        },
+        {
+          "key": "sub_basin",
+          "label": "Sub-basin"
+        },
+        {
+          "key": "agency",
+          "label": "Agency"
+        },
+        {
+          "key": "n_samples",
+          "label": "Samples"
+        },
+        {
+          "key": "date_range",
+          "label": "Record"
+        },
+        {
+          "key": "parameters_count",
+          "label": "Parameters"
+        }
+      ]
+    },
+    {
       "id": "reservoir",
       "label": "Reservoir Storage",
       "short_label": "Reservoir Storage",

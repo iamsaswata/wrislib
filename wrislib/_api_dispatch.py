@@ -15,6 +15,7 @@ from .exceptions import DataNotAvailableError
 from .groundwater.engine import discover_groundwater_stations
 from .reservoir.operations import get_ffs_registry
 from .reservoir.registry import get_reservoir_registry
+from .swq.engine import discover_swq_locations, discover_swq_stations
 
 
 def resolve_location_level(
@@ -101,6 +102,24 @@ def dispatch_locations(
         return get_reservoir_registry().locations_frame(
             level=resolved_level, state=state, basin=basin, search=search
         )
+    if spec.name == "swq":
+        resolved_level = resolve_location_level(
+            level, state=state, basin=basin, basin_child="sub_basin"
+        )
+        return discover_swq_locations(
+            resolved_level,
+            state=state,
+            basin=basin,
+            search=search,
+            boundary=boundary,
+            boundary_url=boundary_url,
+            cache=cache,
+            cache_dir=cache_dir,
+            catalog_url=catalog_url,
+            offline=offline,
+            refresh=refresh,
+            proxy=proxy,
+        )
     raise DataNotAvailableError(
         f"Bundled location directory is not yet available for dataset {spec.name!r}."
     )
@@ -118,6 +137,7 @@ def dispatch_stations(
     river: str | Iterable[str] | None,
     search: str | None,
     agency: str | Iterable[str] | None,
+    parameter: str | Iterable[str] | None,
     mode: str,
     start: str | int | date | datetime | pd.Timestamp | None,
     end: str | int | date | datetime | pd.Timestamp | None,
@@ -140,6 +160,8 @@ def dispatch_stations(
             unsupported.append("station")
         if agency is not None:
             unsupported.append("agency")
+        if parameter is not None:
+            unsupported.append("parameter")
         if not isinstance(mode, str) or mode.strip().lower() != "all":
             unsupported.append("mode")
         if spec.name == "reservoir" and river is not None:
@@ -191,6 +213,8 @@ def dispatch_stations(
     if spec.name == "groundwater":
         if river is not None:
             raise ValueError("Groundwater station searches do not support: river.")
+        if parameter is not None:
+            raise ValueError("Groundwater station searches do not support: parameter.")
         if start is not None or end is not None:
             raise ValueError(
                 "Groundwater station searches do not accept start or end; "
@@ -218,6 +242,8 @@ def dispatch_stations(
             proxy=proxy,
         )
     if spec.name == "river_discharge":
+        if parameter is not None:
+            raise ValueError("Discharge station searches do not support: parameter.")
         if start is not None or end is not None:
             raise ValueError(
                 "Discharge station searches do not accept start or end; "
@@ -232,6 +258,41 @@ def dispatch_stations(
             river=river,
             agency=agency,
             mode=mode,
+            search=search,
+            near=near,
+            bbox=bbox,
+            geometry=geometry,
+            boundary=boundary,
+            boundary_url=boundary_url,
+            cache=cache,
+            cache_dir=cache_dir,
+            catalog_url=catalog_url,
+            offline=offline,
+            refresh=refresh,
+            proxy=proxy,
+        )
+    if spec.name == "swq":
+        unsupported = []
+        if river is not None:
+            unsupported.append("river")
+        if not isinstance(mode, str) or mode.strip().lower() != "all":
+            unsupported.append("mode")
+        if unsupported:
+            names_str = ", ".join(unsupported)
+            raise ValueError(f"SWQ station searches do not support: {names_str}.")
+        if start is not None or end is not None:
+            raise ValueError(
+                "SWQ station searches do not accept start or end; "
+                "use wris.swq() with dates to fetch observations."
+            )
+        return discover_swq_stations(
+            station=station,
+            state=state,
+            district=district,
+            basin=basin,
+            sub_basin=sub_basin,
+            agency=agency,
+            parameter=parameter,
             search=search,
             near=near,
             bbox=bbox,

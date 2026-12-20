@@ -20,8 +20,10 @@ from shapely.validation import make_valid
 
 try:
     from _explorer_discharge import build_discharge_json
+    from _explorer_swq import build_explorer_swq_json
 except ImportError:
     from scripts._explorer_discharge import build_discharge_json
+    from scripts._explorer_swq import build_explorer_swq_json
 
 _REPO_ROOT: Path = Path(__file__).resolve().parent.parent
 _PACKAGE_DATA_DIR: Path = _REPO_ROOT / "wrislib" / "data"
@@ -712,6 +714,37 @@ def build_manifest(
                 ],
             },
             {
+                "id": "swq",
+                "label": "Surface Water Quality",
+                "short_label": "Water Quality",
+                "unit_singular": "station",
+                "unit_plural": "stations",
+                "data_file": "data/swq.json",
+                "count": counts.get("swq", 0),
+                "accent": "#059669",
+                "id_field": "id",
+                "python_fn": "wris.swq",
+                "id_kwarg": "station",
+                "default_start": 2020,
+                "default_end": 2025,
+                "cluster": False,
+                "has_parameter_filter": True,
+                "categoryField": None,
+                "categoryLabel": None,
+                "marker_radius": 4.2,
+                "categories": [],
+                "detail_fields": [
+                    {"key": "state", "label": "State"},
+                    {"key": "district", "label": "District"},
+                    {"key": "basin", "label": "Basin"},
+                    {"key": "sub_basin", "label": "Sub-basin"},
+                    {"key": "agency", "label": "Agency"},
+                    {"key": "n_samples", "label": "Samples"},
+                    {"key": "date_range", "label": "Record"},
+                    {"key": "parameters_count", "label": "Parameters"},
+                ],
+            },
+            {
                 "id": "reservoir",
                 "label": "Reservoir Storage",
                 "short_label": "Reservoir Storage",
@@ -783,6 +816,9 @@ def build_explorer_data(
     out_dir: Path = _DEFAULT_OUT_DIR,
     catalog: Path | None = None,
     discharge_catalog: Path | None = None,
+    swq_catalog: Path | None = None,
+    swq_data: Path | None = None,
+    swq_parameters: Path | None = None,
     boundaries_stations: Path | None = None,
     subbasins_geojson: Path | None = None,
     states_geojson: Path | None = None,
@@ -848,6 +884,33 @@ def build_explorer_data(
                 existing_records = json.load(fh)
             discharge_count = len(existing_records) if isinstance(existing_records, list) else 0
 
+    swq_path: Path | None = None
+    swq_count = 0
+    swq_gz_kb = 0.0
+    swq_inputs = (swq_catalog, swq_data, swq_parameters)
+    if any(p is not None for p in swq_inputs):
+        if not all(p is not None for p in swq_inputs):
+            raise ValueError(
+                "--swq-catalog, --swq-data, and --swq-parameters must be provided together"
+            )
+        assert swq_catalog is not None and swq_data is not None and swq_parameters is not None
+        swq_info = build_explorer_swq_json(
+            pd.read_parquet(Path(swq_catalog)),
+            pd.read_parquet(Path(swq_data)),
+            pd.read_parquet(Path(swq_parameters)),
+            out_dir / "swq.json",
+        )
+        swq_path = Path(swq_info["out_path"])
+        swq_count = int(swq_info["count"])
+        swq_gz_kb = float(swq_info["gzip_kb"])
+    else:
+        existing_swq = out_dir / "swq.json"
+        if existing_swq.exists():
+            swq_path = existing_swq
+            with open(existing_swq, "r", encoding="utf-8") as fh:
+                existing_swq_payload = json.load(fh)
+            swq_count = int(existing_swq_payload.get("count", 0))
+
     manifest_path = build_manifest(
         out_dir,
         {
@@ -855,6 +918,7 @@ def build_explorer_data(
             "reservoir_operations": ops_count,
             "groundwater": gw_total,
             "discharge": discharge_count,
+            "swq": swq_count,
         },
     )
     elapsed = time.perf_counter() - t0
@@ -868,6 +932,7 @@ def build_explorer_data(
             "reservoir_operations.json": ops_path,
             "groundwater.json": gw_path,
             "discharge.json": discharge_path,
+            "swq.json": swq_path,
             "manifest.json": manifest_path,
         },
         "counts": {
@@ -880,8 +945,10 @@ def build_explorer_data(
             "groundwater_states": gw_states,
             "groundwater_agencies": gw_agencies,
             "discharge": discharge_count,
+            "swq": swq_count,
         },
         "groundwater_gzip_kb": gw_gz_kb,
+        "swq_gzip_kb": swq_gz_kb,
         "elapsed_s": elapsed,
     }
 
@@ -910,6 +977,24 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Path to discharge_catalog.parquet for generating discharge.json.",
     )
     parser.add_argument(
+        "--swq-catalog",
+        type=Path,
+        default=None,
+        help="Path to swq_catalog.parquet for generating swq.json.",
+    )
+    parser.add_argument(
+        "--swq-data",
+        type=Path,
+        default=None,
+        help="Path to swq_data.parquet for generating swq.json.",
+    )
+    parser.add_argument(
+        "--swq-parameters",
+        type=Path,
+        default=None,
+        help="Path to swq_parameters.parquet for generating swq.json.",
+    )
+    parser.add_argument(
         "--boundaries-stations",
         type=Path,
         default=None,
@@ -936,6 +1021,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         out_dir=args.out_dir,
         catalog=args.catalog,
         discharge_catalog=args.discharge_catalog,
+        swq_catalog=args.swq_catalog,
+        swq_data=args.swq_data,
+        swq_parameters=args.swq_parameters,
         boundaries_stations=args.boundaries_stations,
         subbasins_geojson=args.subbasins_geojson,
         states_geojson=args.states_geojson,
@@ -952,7 +1040,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"groundwater={counts['groundwater']} "
         f"(states={counts['groundwater_states']}, agencies={counts['groundwater_agencies']}, "
         f"gzip={summary['groundwater_gzip_kb']:.1f} KB), "
-        f"discharge={counts['discharge']} in {summary['elapsed_s']:.2f}s"
+        f"discharge={counts['discharge']}, swq={counts['swq']} in {summary['elapsed_s']:.2f}s"
     )
     return 0
 

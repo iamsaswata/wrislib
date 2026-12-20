@@ -42,6 +42,10 @@ def isolate_offline_environment(
         "WRIS_CACHE_DIR",
         "WRIS_BULLETIN_URL",
         "WRIS_CATALOG_URL",
+        "WRIS_DISCHARGE_CATALOG_URL",
+        "WRIS_SWQ_DATA_URL",
+        "WRIS_SWQ_CATALOG_URL",
+        "WRIS_SWQ_PARAMETERS_URL",
         "WRIS_BOUNDARY_VERSION",
         "WRIS_BOUNDARY_URL",
         "HTTPS_PROXY",
@@ -66,3 +70,10 @@ def samples_dir() -> Path:
 @pytest.fixture(scope="session")
 def sample_loader() -> Any:
     return load_sample
+
+
+@pytest.fixture(scope="session")
+def swq_fixture_paths(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
+    from _swq_fixtures import build_swq_fixtures
+
+    return build_swq_fixtures(tmp_path_factory.mktemp("swq_fixtures"))

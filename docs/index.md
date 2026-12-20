@@ -23,6 +23,13 @@
 </div>
 
 <div class="dataset-card" markdown="1">
+<div class="dataset-card-fn">wris.swq()</div>
+<div class="dataset-card-title" markdown="1">[Surface Water Quality](datasets/swq.md)</div>
+<p class="dataset-card-desc">Laboratory river and lake water quality across 97 India-WRIS physico-chemical, biological, and trace-metal parameters.</p>
+<div class="dataset-card-meta">CWC, CPCB, and state agencies · 1963–present · Wide per sample</div>
+</div>
+
+<div class="dataset-card" markdown="1">
 <div class="dataset-card-fn">wris.reservoir()</div>
 <div class="dataset-card-title" markdown="1">[Reservoir Storage](datasets/reservoir-storage.md)</div>
 <p class="dataset-card-desc">Multi-decade water surface elevation, live storage, and 10-year normals across Central Water Commission (CWC) and state reservoirs.</p>
@@ -63,6 +70,20 @@
     )
     goa_manual = wris.groundwater(
         state="Goa", start=2023, end=2023, mode="manual"
+    )
+    ```
+
+=== "Surface Water Quality"
+
+    ```python
+    import wrislib as wris
+
+    params = wris.parameters("swq", search="oxygen")
+    ganga_wq = wris.swq(
+        basin="Ganga",
+        parameters=["_do", "bod3_27", "ph_gen"],
+        start=2023,
+        end=2024,
     )
     ```
 

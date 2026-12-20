@@ -1273,7 +1273,8 @@ def test_reservoir_dataset_specs_and_aliases() -> None:
     assert ops_spec.basin_path is None
     assert ops_spec.default_agency == "CWC"
     assert ops_spec.supports_station_code is False
-    assert len(wrislib.list_datasets()) == 15
+    assert len(wrislib.list_datasets()) == 16
+    assert "swq" in wrislib.list_datasets()
     assert "reservoir_operations" in wrislib.list_datasets()
     for alias in ("reservoir_operations", "reservoir operations", "operations", "ffs"):
         assert get_dataset(alias).name == "reservoir_operations"

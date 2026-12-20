@@ -290,3 +290,50 @@ def test_build_agencies_discharge_catalog_and_preserve(tmp_path: Path) -> None:
                 "--skip-network",
             ]
         )
+
+
+def test_build_agencies_swq_catalog_and_preserve(tmp_path: Path) -> None:
+    swq_path = tmp_path / "swq_catalog.parquet"
+    pd.DataFrame(
+        [
+            {"station_code": "S1", "state": "Orissa", "agency": "CPCB"},
+            {"station_code": "S2", "state": "Odisha", "agency": "CWC"},
+            {"station_code": "S3", "state": "Maharashtra", "agency": "Maharashtra SW"},
+        ]
+    ).to_parquet(swq_path, index=False)
+
+    out_path = tmp_path / "agencies.json"
+    rc = build_agencies.main(
+        [
+            "--swq-catalog",
+            str(swq_path),
+            "--out",
+            str(out_path),
+            "--skip-network",
+        ]
+    )
+    assert rc == 0
+    payload = json.loads(out_path.read_text(encoding="utf-8"))
+    assert payload["datasets"]["swq"] == [
+        {"agency": "Maharashtra SW", "state": "Maharashtra"},
+        {"agency": "CPCB", "state": "Odisha"},
+        {"agency": "CWC", "state": "Odisha"},
+    ]
+
+    rc_2 = build_agencies.main(["--out", str(out_path), "--skip-network"])
+    assert rc_2 == 0
+    payload_2 = json.loads(out_path.read_text(encoding="utf-8"))
+    assert payload_2["datasets"]["swq"] == payload["datasets"]["swq"]
+
+    bad_path = tmp_path / "bad_swq.parquet"
+    pd.DataFrame([{"station_code": "S1", "state": "Odisha"}]).to_parquet(bad_path, index=False)
+    with pytest.raises(ValueError, match="missing required"):
+        build_agencies.main(
+            [
+                "--swq-catalog",
+                str(bad_path),
+                "--out",
+                str(out_path),
+                "--skip-network",
+            ]
+        )

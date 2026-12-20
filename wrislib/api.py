@@ -12,6 +12,7 @@ from .config import configure
 from .core.agencies import get_agency_registry
 from .core.cache import validate_cache_flags
 from .core.client import WrisClient
+from .core.datasets import get_dataset
 from .core.spatial import filter_spatial
 from .core.transforms import stations_from_dataframe
 from .discharge.engine import fetch_discharge
@@ -24,6 +25,8 @@ from .reservoir.operations import (
     get_ffs_registry,
 )
 from .reservoir.registry import get_reservoir_registry
+from .swq.engine import fetch_swq
+from .swq.parameters import fetch_parameters
 
 
 def agencies(
@@ -128,6 +131,7 @@ def stations(
     river: str | Iterable[str] | None = None,
     search: str | None = None,
     agency: str | Iterable[str] | None = None,
+    parameter: str | Iterable[str] | None = None,
     mode: str = "all",
     start: str | int | date | datetime | pd.Timestamp | None = None,
     end: str | int | date | datetime | pd.Timestamp | None = None,
@@ -157,6 +161,7 @@ def stations(
         river=river,
         search=search,
         agency=agency,
+        parameter=parameter,
         mode=mode,
         start=start,
         end=end,
@@ -395,6 +400,74 @@ def discharge(
     )
 
 
+def parameters(
+    dataset: str = "swq",
+    *,
+    search: str | None = None,
+    category: str | Iterable[str] | None = None,
+    cache: bool = True,
+    cache_dir: str | Path | None = None,
+    parameters_url: str | Path | None = None,
+    offline: bool = False,
+    refresh: bool = False,
+    proxy: str | None = None,
+) -> pd.DataFrame:
+    if not isinstance(dataset, str) or not dataset.strip():
+        raise ValueError("Dataset name must be a non-empty string")
+    try:
+        spec = get_dataset(dataset)
+    except ValueError:
+        spec = None
+    if spec is None or spec.name != "swq":
+        raise ValueError(
+            "parameters() is only supported for surface water quality "
+            f"('swq' / 'surface_water_quality'), got {dataset!r}."
+        )
+    validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
+    return fetch_parameters(
+        search=search, category=category, cache=cache, cache_dir=cache_dir,
+        parameters_url=parameters_url, offline=offline, refresh=refresh, proxy=proxy,
+    )
+
+
+def swq(
+    station: str | Iterable[str] | pd.DataFrame | None = None,
+    *,
+    state: str | Iterable[str] | None = None,
+    district: str | Iterable[str] | None = None,
+    basin: str | Iterable[str] | None = None,
+    sub_basin: str | Iterable[str] | None = None,
+    agency: str | Iterable[str] | None = None,
+    start: str | int | date | datetime | pd.Timestamp | None = None,
+    end: str | int | date | datetime | pd.Timestamp | None = None,
+    bbox: tuple[float, float, float, float] | None = None,
+    geometry: Any = None,
+    near: tuple[float, float] | tuple[float, float, float] | None = None,
+    radius_km: float | None = None,
+    parameters: str | Iterable[str] | None = None,
+    drop_empty: bool = True,
+    boundary: str | None = None,
+    boundary_url: str | Path | None = None,
+    out: str | Path | None = None,
+    format: str | None = None,
+    cache: bool = True,
+    cache_dir: str | Path | None = None,
+    data_url: str | Path | None = None,
+    offline: bool = False,
+    refresh: bool = False,
+    proxy: str | None = None,
+    session: Any | None = None,
+) -> pd.DataFrame:
+    validate_cache_flags(cache=cache, offline=offline, refresh=refresh)
+    return fetch_swq(
+        station=station, state=state, district=district, basin=basin, sub_basin=sub_basin,
+        agency=agency, start=start, end=end, bbox=bbox, geometry=geometry, near=near,
+        radius_km=radius_km, parameters=parameters, drop_empty=drop_empty, boundary=boundary,
+        boundary_url=boundary_url, out=out, format=format, cache=cache, cache_dir=cache_dir,
+        data_url=data_url, offline=offline, refresh=refresh, proxy=proxy, session=session,
+    )
+
+
 __all__ = [
     "agencies",
     "configure",
@@ -402,9 +475,11 @@ __all__ = [
     "filter_spatial",
     "groundwater",
     "locations",
+    "parameters",
     "reservoir",
     "reservoir_operations",
     "reservoirs",
     "stations",
     "stations_from_dataframe",
+    "swq",
 ]

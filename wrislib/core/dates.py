@@ -168,6 +168,8 @@ def _parse_date(
     *,
     is_end: bool = False,
 ) -> pd.Timestamp:
+    if value is pd.NaT or (isinstance(value, (pd.Timestamp, datetime)) and pd.isna(value)):
+        raise ValueError("Date value cannot be NaT")
     if isinstance(value, bool):
         raise TypeError("Date value cannot be a boolean")
     if isinstance(value, int):

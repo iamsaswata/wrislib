@@ -37,6 +37,9 @@ class WrisConfig:
     bulletin_url: str | None = None
     catalog_url: str | None = None
     discharge_catalog_url: str | None = None
+    swq_data_url: str | None = None
+    swq_catalog_url: str | None = None
+    swq_parameters_url: str | None = None
     boundary_version: str = DEFAULT_BOUNDARY_VERSION
     boundary_url: str | None = None
     timeout: float = 45.0
@@ -175,6 +178,9 @@ def configure(
     bulletin_url: Any = _UNSET,
     catalog_url: Any = _UNSET,
     discharge_catalog_url: Any = _UNSET,
+    swq_data_url: Any = _UNSET,
+    swq_catalog_url: Any = _UNSET,
+    swq_parameters_url: Any = _UNSET,
     boundary_version: Any = _UNSET,
     boundary_url: Any = _UNSET,
     timeout: Any = _UNSET,
@@ -193,6 +199,15 @@ def configure(
     new_discharge_catalog_url = (
         _clean_optional_str(discharge_catalog_url)
         if discharge_catalog_url is not _UNSET
+        else _UNSET
+    )
+    new_swq_data_url = _clean_optional_str(swq_data_url) if swq_data_url is not _UNSET else _UNSET
+    new_swq_catalog_url = (
+        _clean_optional_str(swq_catalog_url) if swq_catalog_url is not _UNSET else _UNSET
+    )
+    new_swq_parameters_url = (
+        _clean_optional_str(swq_parameters_url)
+        if swq_parameters_url is not _UNSET
         else _UNSET
     )
     if boundary_version is _UNSET:
@@ -236,6 +251,12 @@ def configure(
         _CONFIG.catalog_url = new_catalog_url
     if new_discharge_catalog_url is not _UNSET:
         _CONFIG.discharge_catalog_url = new_discharge_catalog_url
+    if new_swq_data_url is not _UNSET:
+        _CONFIG.swq_data_url = new_swq_data_url
+    if new_swq_catalog_url is not _UNSET:
+        _CONFIG.swq_catalog_url = new_swq_catalog_url
+    if new_swq_parameters_url is not _UNSET:
+        _CONFIG.swq_parameters_url = new_swq_parameters_url
     if new_boundary_version is not _UNSET:
         _CONFIG.boundary_version = new_boundary_version
         _BOUNDARY_VERSION_CONFIGURED = new_boundary_configured
@@ -293,6 +314,30 @@ def resolve_discharge_catalog_url(override: str | Path | None = None) -> str | N
         override,
         _CONFIG.discharge_catalog_url,
         "WRIS_DISCHARGE_CATALOG_URL",
+    )
+
+
+def resolve_swq_data_url(override: str | Path | None = None) -> str | None:
+    return _resolve_optional_str(
+        override,
+        _CONFIG.swq_data_url,
+        "WRIS_SWQ_DATA_URL",
+    )
+
+
+def resolve_swq_catalog_url(override: str | Path | None = None) -> str | None:
+    return _resolve_optional_str(
+        override,
+        _CONFIG.swq_catalog_url,
+        "WRIS_SWQ_CATALOG_URL",
+    )
+
+
+def resolve_swq_parameters_url(override: str | Path | None = None) -> str | None:
+    return _resolve_optional_str(
+        override,
+        _CONFIG.swq_parameters_url,
+        "WRIS_SWQ_PARAMETERS_URL",
     )
 
 
