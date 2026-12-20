@@ -4,6 +4,8 @@ All notable changes to `wrislib` are documented in this file.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-20
+
 ### Added
 - **Surface Water Quality (`wris.swq()`):** Added nationwide field and laboratory surface water quality observations from India-WRIS (CWC, CPCB, and state agencies, 1963–present) across 97 water-quality parameters, with `parameters=` selection, `drop_empty=True` default, verbatim station codes, and administrative, basin, and spatial filters.
 - **Parameter and SWQ Discovery:** Added `wris.parameters("swq")` (returning `wris_label`, `reported_unit`, `category`, observation counts, date spans, and reporting notes), `wris.stations("swq", parameter=...)`, `wris.locations("swq")`, `wris.agencies("swq")`, `SwqCatalog`, `wris.cache.clear("swq")`, and `wris.configure(swq_data_url=..., swq_catalog_url=..., swq_parameters_url=...)`.
