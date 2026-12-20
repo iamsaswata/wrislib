@@ -26,7 +26,7 @@ conda install -c conda-forge wrislib
 | --- | --- | --- | --- |
 | **River Discharge** | `wris.discharge()` | Daily and sub-hourly | Public river gauges (Central Water Commission (CWC) and state agencies) |
 | **Groundwater** | `wris.groundwater()` | Seasonal and 6-hourly | Pan-India (Central Ground Water Board and state boards) |
-| **Surface Water Quality** | `wris.swq()` | Grab samples | Pan-India (CWC, CPCB, and state agencies, 97 laboratory parameters), 1963–present |
+| **Surface Water Quality** | `wris.swq()` | Grab samples | Pan-India (CWC, CPCB, and state agencies, 97 field and laboratory parameters), 1963–present |
 | **Reservoir Storage** | `wris.reservoir()` | Weekly and historical daily | Pan-India (CWC and state agencies), 1991–present |
 | **Reservoir Operations** | `wris.reservoir_operations()` | Hourly and sub-daily | Pan-India (CWC Flood Forecast System), ~2014–present |
 

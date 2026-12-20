@@ -1,7 +1,7 @@
 # wrislib
 
 <p class="page-lead">
-<code>wrislib</code> provides programmatic access to Indian hydrological and water-resources observations from official national portals, delivered as analysis-ready tables with consistent units, coordinates, and timestamps.
+<code>wrislib</code> provides programmatic access to Indian hydrological and water-resources observations from official national portals, delivered as analysis-ready tables with consistent schemas, coordinates, and timestamps.
 </p>
 
 ## Datasets
@@ -25,8 +25,8 @@
 <div class="dataset-card" markdown="1">
 <div class="dataset-card-fn">wris.swq()</div>
 <div class="dataset-card-title" markdown="1">[Surface Water Quality](datasets/swq.md)</div>
-<p class="dataset-card-desc">Laboratory river and lake water quality across 97 India-WRIS physico-chemical, biological, and trace-metal parameters.</p>
-<div class="dataset-card-meta">CWC, CPCB, and state agencies · 1963–present · Wide per sample</div>
+<p class="dataset-card-desc">Field and laboratory river, lake, and reservoir water quality across 97 India-WRIS physico-chemical, biological, and trace-metal parameters.</p>
+<div class="dataset-card-meta">CWC, CPCB, and state agencies · 1963–present · Grab samples</div>
 </div>
 
 <div class="dataset-card" markdown="1">

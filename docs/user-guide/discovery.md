@@ -11,7 +11,7 @@ Browse valid states, districts, river basins, reporting agencies, reservoirs, an
 | --- | --- | --- |
 | `wris.locations()` | List valid states, districts, basins, sub-basins, and rivers | Discharge, groundwater, SWQ, reservoir, operations |
 | `wris.agencies()` | List reporting agencies nationwide or by state | Discharge, groundwater, SWQ, reservoir, operations |
-| `wris.parameters()` | Browse raw WRIS parameter names, units, categories, and coverage | Surface Water Quality (`"swq"`) |
+| `wris.parameters()` | Browse India-WRIS parameter names, units, categories, and coverage | Surface Water Quality (`"swq"`) |
 | `wris.stations()` | Browse river gauge, monitoring well, SWQ station, and reservoir metadata | Discharge, groundwater, SWQ, reservoir, operations |
 | `wris.reservoirs()` | Browse storage and operational reservoirs with dam attributes | Reservoir, operations |
 | `wris.stations.from_dataframe()` | Collapse an observation table to one row per station | Any fetched DataFrame |
@@ -33,7 +33,7 @@ Use `wris.locations(dataset, ...)` to list valid geographic names for `"discharg
 
 ### Name Resolution and Search
 
-Pass `search=` for case-insensitive substring matching. Across location filters, common alternate or historical spellings—such as `"Orissa"` (`"Odisha"`), `"Kaveri"` (`"Cauvery"`), `"Poona"` (`"Pune"`), and `"Allahabad"` (`"Prayagraj"`)—resolve to current names. In river discharge, groundwater, and surface water quality queries (`wris.stations()`, `wris.discharge()`, `wris.groundwater()`, and `wris.swq()`), ambiguous or split district names such as `"Aurangabad"`, `"Bilaspur"`, and `"Bengaluru"` raise `AmbiguousLocationError` and prompt for `state=` or the full district name (for example, `"Bengaluru Urban"`).
+Pass `search=` for case-insensitive substring matching. Across location filters, common alternate or historical spellings (such as `"Orissa"` for `"Odisha"`, `"Kaveri"` for `"Cauvery"`, `"Poona"` for `"Pune"`, and `"Allahabad"` for `"Prayagraj"`) resolve to current names. In river discharge, groundwater, and surface water quality queries (`wris.stations()`, `wris.discharge()`, `wris.groundwater()`, and `wris.swq()`), ambiguous or split district names such as `"Aurangabad"`, `"Bilaspur"`, and `"Bengaluru"` raise `AmbiguousLocationError` and prompt for `state=` or the full district name (for example, `"Bengaluru Urban"`).
 
 ```python
 import wrislib as wris
@@ -53,7 +53,7 @@ In river discharge queries, `level="river"` lists portal-reported river names fr
 
 ## Agencies
 
-Use `wris.agencies(dataset, ...)` to inspect reporting agencies—such as the Central Water Commission (`"CWC"`) or Central Pollution Control Board (`"CPCB"`)—for `"discharge"`, `"groundwater"`, `"swq"` (`"surface_water_quality"`), `"reservoir"`, or `"reservoir_operations"` before passing `agency=` to `wris.discharge()`, `wris.groundwater()`, `wris.swq()`, or `wris.reservoir()`. Filter by `state=` (a single name or list, with alternate spellings supported) or `search=`:
+Use `wris.agencies(dataset, ...)` to inspect reporting agencies (such as the Central Water Commission, `"CWC"`, or Central Pollution Control Board, `"CPCB"`) for `"discharge"`, `"groundwater"`, `"swq"` (`"surface_water_quality"`), `"reservoir"`, or `"reservoir_operations"` before passing `agency=` to `wris.discharge()`, `wris.groundwater()`, `wris.swq()`, or `wris.reservoir()`. Filter by `state=` (a single name or list, with alternate spellings supported) or `search=`:
 
 ```python
 import wrislib as wris
@@ -68,7 +68,7 @@ See [`wris.agencies()`](../reference/api.md#wrisagencies) in the API Reference f
 
 ## Parameters
 
-For surface water quality (`"swq"` / `"surface_water_quality"`), use `wris.parameters("swq")` to inspect all 97 exact case-sensitive raw India-WRIS parameter column names, reported units, categories, station counts, and empirical data notes before calling `wris.swq()`:
+For surface water quality (`"swq"` or `"surface_water_quality"`), use `wris.parameters("swq")` to inspect all 97 India-WRIS parameter column names, reported units, categories, station counts, and reporting notes before calling `wris.swq()`:
 
 ```python
 import wrislib as wris
@@ -84,7 +84,7 @@ See [`wris.parameters()`](../reference/api.md#wrisparameters) in the API Referen
 
 Use `wris.stations()` to browse monitoring stations across `"discharge"`, `"groundwater"` (default), `"swq"` (`"surface_water_quality"`), `"reservoir"`, and `"reservoir_operations"`. For river discharge, groundwater, and surface water quality, filter by `state=`, `district=`, `basin=`, `sub_basin=`, `station=`, `agency=`, `search=`, or spatial arguments (see [Spatial Filtering](#spatial-filtering)); `"discharge"` and `"groundwater"` also support `mode=`, `"discharge"` supports `river=`, and `"swq"` supports `parameter=` to find stations that measured a specific parameter. Location and station filters accept a single value, a list, or a pandas `Series`. Pass station codes to `station=` as strings (for example, `"023-ERDBWN"`, `"204045079094501"`, or `"015-lgd3BEH"`) so leading zeros, casing, and exact characters are preserved.
 
-Discharge queries return 12 station columns including `state`, `district`, `basin`, `sub_basin`, `river`, `mode`, and `source`. Groundwater queries return well metadata (`station_code`, `station_name`, `agency`, `latitude`, `longitude`, `mode`, `well_type`, `well_depth_m`, and `aquifer_type`), adding `state` and `district` on administrative queries and `basin` and `sub_basin` on basin queries. Surface water quality queries return curated station metadata (`station_code`, `station_name`, `state`, `district`, `basin`, `sub_basin`, `agency`, `latitude`, `longitude`, `n_samples`, `date_min`, `date_max`, `n_parameters`, and `parameters`). You can pass a filtered `wris.stations()` DataFrame directly into `wris.discharge(station=...)`, `wris.groundwater(station=...)`, or `wris.swq(station=...)` to fetch observations for those stations.
+Discharge queries return 12 station columns including `state`, `district`, `basin`, `sub_basin`, `river`, `mode`, and `source`. Groundwater queries return well metadata (`station_code`, `station_name`, `agency`, `latitude`, `longitude`, `mode`, `well_type`, `well_depth_m`, and `aquifer_type`), adding `state` and `district` on administrative queries and `basin` and `sub_basin` on basin queries. Surface water quality queries return station metadata (`station_code`, `station_name`, `state`, `district`, `basin`, `sub_basin`, `agency`, `latitude`, `longitude`, `n_samples`, `date_min`, `date_max`, `n_parameters`, and `parameters`). You can pass a filtered `wris.stations()` DataFrame directly into `wris.discharge(station=...)`, `wris.groundwater(station=...)`, or `wris.swq(station=...)` to fetch observations for those stations.
 
 === "By Area or Attributes"
 

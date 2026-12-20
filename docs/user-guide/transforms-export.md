@@ -13,7 +13,7 @@ Reshape observation tables into time-series matrices, summarize by Indian hydrol
 
 ## Wide Matrix
 
-`wris.to_wide()` pivots an observation table into a timestamp-by-station (or reservoir) matrix. Time (`datetime` or `date`), identifier (`station_code`, `ffs_station_code`, `reservoir_id`, or `reservoir_name`), and primary value (`discharge_cumecs`, `depth_m`, `storage_bcm`, or `inflow_cumecs`) columns are detected automatically—pass `value_col=` to choose a different variable and `freq=` to resample onto a regular time step. For surface water quality (`wris.swq()`) wide DataFrames, `value_col=` is required explicitly (omitting it or passing a metadata column raises `ValueError`).
+`wris.to_wide()` pivots an observation table into a timestamp-by-station (or reservoir) matrix. Time (`datetime` or `date`), identifier (`station_code`, `ffs_station_code`, `reservoir_id`, or `reservoir_name`), and primary value (`discharge_cumecs`, `depth_m`, `storage_bcm`, or `inflow_cumecs`) columns are detected automatically; pass `value_col=` to choose a different variable and `freq=` to resample onto a regular time step. For surface water quality tables from `wris.swq()`, pass `value_col=` to choose which parameter column to pivot.
 
 === "River Discharge"
 
@@ -53,7 +53,7 @@ Reshape observation tables into time-series matrices, summarize by Indian hydrol
         start=2022,
         end=2024,
     )
-    monthly_do = wris.to_wide(wq, value_col="_do", freq="ME")
+    monthly_do = wris.to_wide(wq, value_col="_do", freq="MS")
     ```
 
 === "Reservoir Storage"
@@ -95,7 +95,7 @@ Omit `freq=` to keep original observation timestamps, and pass `agg=` *(default 
 | `monsoon` | June–September |
 | `post_monsoon` | October–December |
 
-The primary value column (`discharge_cumecs`, `depth_m`, `storage_bcm`, or `inflow_cumecs`) and time column (`datetime` or `date`) are detected automatically—override with `value_col=` when summarizing another variable (required explicitly for surface water quality DataFrames from `wris.swq()`). Station or reservoir metadata—including `mode` when present, so manual and telemetric series remain separate—is preserved. By default (`agg="mean"`, `pivot=False`), each row reports `year`, `season`, `value`, and `count`; pass `pivot=True` to pivot `value` into chronologically ordered `<year>_<season>` columns.
+The primary value column (`discharge_cumecs`, `depth_m`, `storage_bcm`, or `inflow_cumecs`) and time column (`datetime` or `date`) are detected automatically; pass `value_col=` to summarize another variable (required for surface water quality tables from `wris.swq()`). Station or reservoir metadata (including `mode` when present, so manual and telemetric series remain separate) is preserved. By default (`agg="mean"`, `pivot=False`), each row reports `year`, `season`, `value`, and `count`; pass `pivot=True` to pivot `value` into chronologically ordered `<year>_<season>` columns.
 
 === "River Discharge"
 

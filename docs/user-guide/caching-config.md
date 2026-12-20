@@ -6,7 +6,7 @@ Manage the local cache, work offline, adjust session defaults, and configure pro
 
 ## Local Cache
 
-Caching is enabled by default (`cache=True`), storing downloaded observations locally as Parquet files so repeated queries return without re-downloading. River discharge and groundwater observations are cached per station by calendar year, so overlapping river, district, basin, polygon, and station queries reuse already-downloaded stations automatically. Surface water quality (`wris.swq()`, `wris.parameters("swq")`, and `wris.stations("swq")`) caches curated snapshot Parquet files locally under `swq/` for 7 days and uses column projection so repeated parameter queries read straight from disk.
+Caching is enabled by default (`cache=True`), storing downloaded observations locally as Parquet files so repeated queries return without re-downloading. River discharge and groundwater observations are cached per station by calendar year, so overlapping river, district, basin, polygon, and station queries reuse already-downloaded stations automatically. Surface water quality (`wris.swq()`, `wris.parameters("swq")`, and `wris.stations("swq")`) caches downloaded files locally under `swq/` for 7 days so repeated parameter queries read straight from disk.
 
 Completed calendar years or months stay cached locally, while the current period refreshes automatically (daily for river discharge, groundwater, and reservoir storage; hourly for reservoir operations).
 
@@ -86,15 +86,12 @@ Common environment variables:
 | --- | --- | --- |
 | `WRIS_CACHE_DIR` | `cache_dir` | Local directory for cached data |
 | `WRIS_PROXY` | `proxy` | Proxy URL for requests from outside India |
-| `WRIS_SWQ_DATA_URL` | `swq_data_url` | Custom URL or local path for `swq_data.parquet` |
-| `WRIS_SWQ_CATALOG_URL` | `swq_catalog_url` | Custom URL or local path for `swq_catalog.parquet` |
-| `WRIS_SWQ_PARAMETERS_URL` | `swq_parameters_url` | Custom URL or local path for `swq_parameters.parquet` |
 
 See [`wris.configure()`](../reference/api.md#wrisconfigure) in the API Reference for all available options, defaults, and custom data-source environment variables.
 
 ## Proxy Access
 
-`indiawris.gov.in` and the Central Water Commission (CWC) Flood Forecast System (FFS) at `ffs.india-water.gov.in` accept direct connections only from Indian IP addresses; `wrislib` raises `GeoBlockError` when a direct request times out from abroad. Discovery (`wris.locations()`, `wris.agencies()`, `wris.parameters()`, `wris.stations()`, `wris.reservoirs()`), National Water Data Portal (`nwdp.nwic.gov.in`) river discharge stations, hosted surface water quality snapshots (`wris.swq()`), and hosted CWC weekly bulletins (`wris.reservoir()` without dates or with `source="bulletin"`) work globally without a proxy.
+`indiawris.gov.in` and the Central Water Commission (CWC) Flood Forecast System (FFS) at `ffs.india-water.gov.in` accept direct connections only from Indian IP addresses; `wrislib` raises `GeoBlockError` when a direct request times out from abroad. Discovery (`wris.locations()`, `wris.agencies()`, `wris.parameters()`, `wris.stations()`, `wris.reservoirs()`), National Water Data Portal (`nwdp.nwic.gov.in`) river discharge stations, and hosted CWC weekly bulletins (`wris.reservoir()` without dates or with `source="bulletin"`) work globally without a proxy.
 
 Route requests through an Indian proxy at the session, environment, or per-call level:
 

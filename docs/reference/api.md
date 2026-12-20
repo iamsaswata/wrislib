@@ -16,7 +16,7 @@ For dataset guides and applied workflows, see [River Discharge](../datasets/disc
 | --- | --- |
 | [`wris.discharge()`](#wrisdischarge) | Standardized daily and sub-hourly river discharge (`m³/s`) from NWDP and India-WRIS |
 | [`wris.groundwater()`](#wrisgroundwater) | Standardized groundwater depth below ground from India-WRIS |
-| [`wris.swq()`](#wrisswq) | Laboratory surface water quality observations across 97 India-WRIS parameters |
+| [`wris.swq()`](#wrisswq) | Field and laboratory surface water quality observations across 97 India-WRIS parameters |
 | [`wris.reservoir()`](#wrisreservoir) | Multi-decade weekly and historical daily reservoir live storage |
 | [`wris.reservoir_operations()`](#wrisreservoir_operations) | Hourly and sub-daily level, inflows, outflows, rainfall, and operational storage |
 
@@ -26,7 +26,7 @@ For dataset guides and applied workflows, see [River Discharge](../datasets/disc
 | --- | --- |
 | [`wris.locations()`](#wrislocations) | Browse states, districts, basins, sub-basins, and rivers by dataset |
 | [`wris.agencies()`](#wrisagencies) | Offline lookup of reporting agencies by dataset and state |
-| [`wris.parameters()`](#wrisparameters) | Browse exact raw India-WRIS surface water quality parameter names, units, and coverage |
+| [`wris.parameters()`](#wrisparameters) | Browse India-WRIS surface water quality parameter names, units, and coverage |
 | [`wris.reservoirs()`](#wrisreservoirs) | Offline search across CWC storage and CWC FFS operational reservoir catalogs |
 | [`wris.stations()`](#wrisstations) | Discover monitoring stations for river discharge, groundwater, surface water quality, or reservoirs |
 | [`wris.stations.from_dataframe()`](#wrisstationsfrom_dataframe) | Extract unique stations or reservoirs from a fetched DataFrame (alias `wris.stations_from_dataframe()`) |
@@ -229,7 +229,7 @@ See [Groundwater — Data Handling](../datasets/groundwater.md#data-handling) fo
 
 ### `wris.swq`
 
-Fetch laboratory surface water quality observations from the curated hosted India-WRIS Parquet snapshot using column projection (works globally with no Indian proxy required). Returns 12 metadata columns plus the exact requested raw WRIS parameter column(s) unchanged. Iterable filter parameters (`station`, `state`, `district`, `basin`, `sub_basin`, `agency`, `parameters`) accept a single string or an iterable of strings; `station` also accepts a `pd.DataFrame` containing an exact string `station_code` column.
+Fetch field and laboratory surface water quality observations from India-WRIS (CWC, CPCB, and state agencies). Returns 12 station and sample metadata columns followed by each requested India-WRIS parameter column as published. Iterable filter parameters (`station`, `state`, `district`, `basin`, `sub_basin`, `agency`, `parameters`) accept a single string or an iterable of strings; `station` also accepts a `pd.DataFrame` containing a string `station_code` column.
 
 ```python
 wris.swq(
@@ -264,19 +264,19 @@ wris.swq(
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `station` | <code>str &#124; Iterable[str] &#124; pd.DataFrame &#124; None</code> | `None` | Exact opaque case-sensitive WRIS station code(s) or a `DataFrame` with a string `station_code` column. Preserves leading zeros, case, and trailing whitespace verbatim. |
-| `state`, `district`, `basin`, `sub_basin` | <code>str &#124; Iterable[str] &#124; None</code> | `None` | Canonical 2026 administrative or watershed filter(s) resolved via [`BoundaryPlugin`](#boundaryplugin). |
+| `station` | <code>str &#124; Iterable[str] &#124; pd.DataFrame &#124; None</code> | `None` | India-WRIS station code(s) or a `DataFrame` with a string `station_code` column. Preserves leading zeros, casing, and exact characters verbatim. |
+| `state`, `district`, `basin`, `sub_basin` | <code>str &#124; Iterable[str] &#124; None</code> | `None` | Administrative or river-basin filter(s) resolved via [`BoundaryPlugin`](#boundaryplugin). |
 | `agency` | <code>str &#124; Iterable[str] &#124; None</code> | `None` | Reporting agency name(s) (e.g. `"CWC"`, `"CPCB"`). `None` and `"all"` include all agencies. |
 | `start`, `end` | <code>str &#124; int &#124; date &#124; datetime &#124; pd.Timestamp &#124; None</code> | `None` | Optional lower and upper sample-date bounds. Date-only `end=` values are full-day inclusive; timestamp `end=` values apply an exact `<=` cutoff. Passing `pd.NaT` raises `ValueError`. |
 | `near`, `radius_km` | spatial filter | `None` | Radius filter as `near=(lat, lon, radius_km)` or `near=(lat, lon)` with `radius_km=`. |
 | `bbox`, `geometry` | spatial filters | `None` | Inclusive WGS84 bounding box `(min_lon, min_lat, max_lon, max_lat)` or polygon/`GeoDataFrame`/vector file path. |
-| `parameters` | <code>str &#124; Iterable[str]</code> | *(required)* | Exact case-sensitive raw WRIS parameter name (e.g. `"_do"`), sequence of names, or `"all"` for all 97 parameters. Call [`wris.parameters("swq")`](#wrisparameters) to list valid names. |
+| `parameters` | <code>str &#124; Iterable[str]</code> | *(required)* | India-WRIS parameter name (case-sensitive, e.g. `"_do"`), sequence of names, or `"all"` for all 97 parameters. Call [`wris.parameters("swq")`](#wrisparameters) to list valid names. |
 | `drop_empty` | `bool` | `True` | When `True` and `parameters != "all"`, drops rows where all selected parameter columns are `NaN`. Ignored when `parameters="all"`. |
 | `boundary`, `boundary_url` | <code>str &#124; Path &#124; None</code> | `None` | Boundary version and base URL/directory override for name resolution. |
 | `out`, `format` | <code>str &#124; Path &#124; None</code> | `None` | Optional export destination and explicit format override (`"csv"`, `"parquet"`, `"json"`, `"geojson"`). |
-| `cache`, `cache_dir`, `data_url`, `offline`, `refresh`, `proxy`, `session` | cache and network controls | `True` / `None` / `False` | Snapshot Parquet caching (7-day TTL under `swq/`), URL override (`wris.configure(swq_data_url=...)` / `WRIS_SWQ_DATA_URL`), offline replay, proxy, and optional HTTP session. |
+| `cache`, `cache_dir`, `data_url`, `offline`, `refresh`, `proxy`, `session` | cache and network controls | `True` / `None` / `False` | Local caching (7-day TTL under `swq/`), URL override (`wris.configure(swq_data_url=...)` / `WRIS_SWQ_DATA_URL`), offline replay, proxy, and optional HTTP session. |
 
-**Returns:** `pd.DataFrame` sorted by `["station_code", "datetime", "objectid"]` with 12 leading metadata columns (`station_code`, `station_name`, `state`, `district`, `basin`, `sub_basin`, `agency`, `latitude`, `longitude`, `datetime`, `sample_collection_id`, `objectid`) followed by the requested parameter column(s). Valid filters with zero matching rows return a schema-preserving empty DataFrame.
+**Returns:** `pd.DataFrame` sorted by `["station_code", "datetime", "objectid"]` with 12 leading metadata columns (`station_code`, `station_name`, `state`, `district`, `basin`, `sub_basin`, `agency`, `latitude`, `longitude`, `datetime`, `sample_collection_id`, `objectid`) followed by the requested parameter column(s). Valid filters with zero matching rows return an empty DataFrame with the same columns.
 
 **`df.attrs`:** `dataset` (`"swq"`), `parameters`, `is_all_parameters`, `drop_empty`, `n_rows`, `n_stations`.
 
@@ -417,7 +417,7 @@ See [Reservoir Operations — Data Handling](../datasets/reservoir-operations.md
 
 ### `wris.locations`
 
-Browse and search geographic hierarchies for a specific dataset. For `"reservoir"` and `"reservoir_operations"`, reads bundled registries with zero network calls. For `"discharge"` (`"river_discharge"`) and `"groundwater"`, reads the cached boundary index via [`BoundaryPlugin`](#boundaryplugin) (and [`DischargeCatalog`](#dischargecatalog) for `level="river"`), with no Indian IP required.
+Browse and search geographic hierarchies for a specific dataset. For `"reservoir"` and `"reservoir_operations"`, reads bundled registries with zero network calls. For `"discharge"` (`"river_discharge"`), `"groundwater"`, and `"swq"` (`"surface_water_quality"`), reads the cached boundary index via [`BoundaryPlugin`](#boundaryplugin) (along with [`DischargeCatalog`](#dischargecatalog) for `level="river"` and [`SwqCatalog`](#swqcatalog) for `"swq"`).
 
 ```python
 wris.locations(
@@ -445,13 +445,13 @@ wris.locations(
 | `state` | <code>str &#124; None</code> | `None` | Restrict results to a single state (aliases supported). Infers `level="district"` when `level` is `None`. |
 | `basin` | <code>str &#124; None</code> | `None` | Restrict results to a single river basin (aliases supported). Infers `level="sub_basin"` (or `"river"` for `"reservoir_operations"`) when `level` is `None`. |
 | `search` | <code>str &#124; None</code> | `None` | Case-insensitive substring and alias filter. |
-| `boundary` | <code>str &#124; None</code> | `None` | Boundary version tag for `"groundwater"` and `"discharge"` (e.g. `"2026"`, `"2011"`). |
-| `boundary_url` | <code>str &#124; Path &#124; None</code> | `None` | Override the boundary plugin base URL or local directory for `"groundwater"` and `"discharge"`. |
-| `cache` | `bool` | `True` | Read and write the locally cached boundary index or discharge catalog. |
+| `boundary` | <code>str &#124; None</code> | `None` | Boundary version tag for `"groundwater"`, `"discharge"`, and `"swq"` (e.g. `"2026"`, `"2011"`). |
+| `boundary_url` | <code>str &#124; Path &#124; None</code> | `None` | Override the boundary plugin base URL or local directory for `"groundwater"`, `"discharge"`, and `"swq"`. |
+| `cache` | `bool` | `True` | Read and write the locally cached boundary index or station catalog (`"discharge"` and `"swq"`). |
 | `cache_dir` | <code>str &#124; Path &#124; None</code> | `None` | Override the local cache directory for boundary or catalog files. |
-| `catalog_url` | <code>str &#124; Path &#124; None</code> | `None` | Override the discharge catalog Parquet URL or local file path for `"discharge"` with `level="river"`. |
+| `catalog_url` | <code>str &#124; Path &#124; None</code> | `None` | Override the station catalog URL or local file path for `"discharge"` (`level="river"`) or `"swq"`. |
 | `offline` | `bool` | `False` | Serve boundary and catalog locations strictly from local cache without network calls. |
-| `refresh` | `bool` | `False` | Download a fresh boundary index or discharge catalog and update the local cache. Cannot be combined with `offline=True` or `cache=False`. |
+| `refresh` | `bool` | `False` | Download a fresh boundary index or station catalog (`"discharge"` and `"swq"`) and update the local cache. Cannot be combined with `offline=True` or `cache=False`. |
 | `proxy` | <code>str &#124; None</code> | `None` | Per-call proxy URL applied when downloading boundary or catalog files. |
 
 **Supported Datasets, Levels, and Returned Columns (`pd.DataFrame`):**
@@ -507,7 +507,7 @@ wris.agencies(
 
 ### `wris.parameters`
 
-List exact case-sensitive raw India-WRIS surface water quality parameter names, display labels, reported units, categories, observation/station counts, date spans, and empirical notes from `swq_parameters.parquet`.
+List India-WRIS surface water quality parameter names, display labels, reported units, categories, observation and station counts, date spans, and reporting notes.
 
 ```python
 wris.parameters(
@@ -577,7 +577,7 @@ wris.reservoirs(
 
 ### `wris.stations`
 
-Discover monitoring stations for `"discharge"` (`"river_discharge"`), `"groundwater"` (default), `"swq"` (`"surface_water_quality"`), `"reservoir"`, or `"reservoir_operations"`. For `"reservoir"` and `"reservoir_operations"`, delegates offline to [`wris.reservoirs()`](#wrisreservoirs). For `"discharge"`, `"groundwater"`, and `"swq"`, queries [`DischargeCatalog`](#dischargecatalog), [`GroundwaterCatalog`](#groundwatercatalog), or [`SwqCatalog`](#swqcatalog) (and [`BoundaryPlugin`](#boundaryplugin) when administrative or watershed filters are supplied) without requiring an Indian IP.
+Discover monitoring stations for `"discharge"` (`"river_discharge"`), `"groundwater"` (default), `"swq"` (`"surface_water_quality"`), `"reservoir"`, or `"reservoir_operations"`. For `"reservoir"` and `"reservoir_operations"`, delegates offline to [`wris.reservoirs()`](#wrisreservoirs). For `"discharge"`, `"groundwater"`, and `"swq"`, queries [`DischargeCatalog`](#dischargecatalog), [`GroundwaterCatalog`](#groundwatercatalog), or [`SwqCatalog`](#swqcatalog) (and [`BoundaryPlugin`](#boundaryplugin) when administrative or watershed filters are supplied).
 
 ```python
 wris.stations(
@@ -619,7 +619,7 @@ wris.stations(
 | `river` | <code>str &#124; Iterable[str] &#124; None</code> | `None` | River name filter(s) (`"discharge"` and `"reservoir_operations"` only; raises `ValueError` for `"groundwater"`, `"swq"`, and `"reservoir"`). |
 | `search` | <code>str &#124; None</code> | `None` | Case-insensitive substring filter across station names and codes (plus river names for `"discharge"`, and location/alias fields on reservoir catalogs). |
 | `agency` | <code>str &#124; Iterable[str] &#124; None</code> | `None` | Agency filter (`"groundwater"`, `"discharge"`, and `"swq"` only; `None` and `"all"` return all agencies; raises `ValueError` for reservoir datasets). |
-| `parameter` | <code>str &#124; Iterable[str] &#124; None</code> | `None` | Exact case-sensitive raw WRIS SWQ parameter filter (`"swq"` only; keeps stations measuring any listed parameter; raises `ValueError` on non-SWQ datasets or unknown parameter names). |
+| `parameter` | <code>str &#124; Iterable[str] &#124; None</code> | `None` | India-WRIS SWQ parameter filter (case-sensitive; `"swq"` only; keeps stations measuring any listed parameter; raises `ValueError` on non-SWQ datasets or unknown parameter names). |
 | `mode` | `str` | `"all"` | `"all"`, `"manual"`, or `"telemetric"` (`"groundwater"` and `"discharge"` only; values other than `"all"` raise `ValueError` for `"swq"` and reservoir datasets). |
 | `start`, `end` | <code>date-like &#124; None</code> | `None` | Not accepted for `"groundwater"`, `"discharge"`, or `"swq"` (raises `ValueError`). For `"reservoir"` and `"reservoir_operations"`, ignored with a `UserWarning`. |
 | `near`, `bbox`, `geometry` | spatial filters | `None` | Radius `(lat, lon, radius_km)`, bounding box `(min_lon, min_lat, max_lon, max_lat)`, or polygon/`GeoDataFrame`/vector file filter. |
@@ -630,15 +630,15 @@ wris.stations(
 
 - `dataset="river_discharge"` (`"discharge"`): 12 columns (`station_code`, `station_name`, `agency`, `state`, `district`, `basin`, `sub_basin`, `river`, `latitude`, `longitude`, `mode`, `source`). Filtering by `near=` sorts matching stations nearest-first without adding a `distance_km` column.
 - `dataset="groundwater"`: 9 base columns (`station_code`, `station_name`, `agency`, `latitude`, `longitude`, `mode`, `well_type`, `well_depth_m`, `aquifer_type`). Passing `state`/`district` inserts `state`, `district` immediately after `agency`; passing `basin`/`sub_basin` inserts `basin`, `sub_basin` immediately after `agency` (or after `district`). Filtering by `near=` sorts matching stations nearest-first without adding a `distance_km` column.
-- `dataset="swq"` (`"surface_water_quality"`): curated station catalog columns (`station_code`, `station_name`, `state`, `district`, `basin`, `sub_basin`, `agency`, `latitude`, `longitude`, `n_samples`, `date_min`, `date_max`, `n_parameters`, `parameters`). Filtering by `near=` sorts matching stations nearest-first without adding a `distance_km` column.
+- `dataset="swq"` (`"surface_water_quality"`): station catalog columns (`station_code`, `station_name`, `state`, `district`, `basin`, `sub_basin`, `agency`, `latitude`, `longitude`, `n_samples`, `date_min`, `date_max`, `n_parameters`, `parameters`). Filtering by `near=` sorts matching stations nearest-first without adding a `distance_km` column.
 - `dataset="reservoir"`: same 13 columns as [`wris.reservoirs()`](#wrisreservoirs) (plus `distance_km` when `near` is specified).
 - `dataset="reservoir_operations"`: same 11 columns as [`wris.reservoirs(operations=True)`](#wrisreservoirs) (plus `distance_km` when `near` is specified).
 
-**Warnings and Raises:** Emits `UserWarning` when `start` or `end` is supplied for `"reservoir"` or `"reservoir_operations"`. Raises `ValueError` (including `start`/`end` on `"groundwater"` or `"discharge"`, or unsupported filters on dataset types), `TypeError`, `KeyError` (`DataFrame` passed to `station=` without `"station_code"`), `FileNotFoundError` (missing `geometry` file), [`LocationNotFoundError`](#exceptions), [`AmbiguousLocationError`](#exceptions), [`DataNotAvailableError`](#exceptions).
+**Warnings and Raises:** Emits `UserWarning` when `start` or `end` is supplied for `"reservoir"` or `"reservoir_operations"`. Raises `ValueError` (including `start`/`end` on `"groundwater"`, `"discharge"`, or `"swq"`, or unsupported filters on dataset types), `TypeError`, `KeyError` (`DataFrame` passed to `station=` without `"station_code"`), `FileNotFoundError` (missing `geometry` file), [`LocationNotFoundError`](#exceptions), [`AmbiguousLocationError`](#exceptions), [`DataNotAvailableError`](#exceptions).
 
 #### `wris.stations.from_dataframe`
 
-Extract a deduplicated station or reservoir metadata table from an already-fetched observation `DataFrame` (zero network calls). Also exported directly at the top level as `wris.stations_from_dataframe()`. Automatically detects the identifier column across groundwater (`station_code`), reservoir operations (`ffs_station_code`), and reservoir storage (`reservoir_id`, falling back to `reservoir_name` when `reservoir_id` is absent or entirely null).
+Extract a deduplicated station or reservoir metadata table from an already-fetched observation `DataFrame` (zero network calls). Also exported directly at the top level as `wris.stations_from_dataframe()`. Automatically detects the identifier column across river discharge, groundwater, and surface water quality (`station_code`), reservoir operations (`ffs_station_code`), and reservoir storage (`reservoir_id`, falling back to `reservoir_name` when `reservoir_id` is absent or entirely null).
 
 ```python
 wris.stations.from_dataframe(
@@ -725,7 +725,7 @@ wris.to_wide(
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
 | `df` | `pd.DataFrame` | *(required)* | Input observation table. |
-| `value_col` | <code>str &#124; None</code> | `None` | Numeric value column to pivot. When `None`, auto-detects in order: `"depth_m"` → `"discharge_cumecs"` → `"storage_bcm"` → `"inflow_cumecs"`. Required explicitly on surface water quality DataFrames from `wris.swq()` (omitting it or passing an SWQ metadata column raises `ValueError`). |
+| `value_col` | <code>str &#124; None</code> | `None` | Numeric value column to pivot. When `None`, auto-detects in order: `"depth_m"` → `"discharge_cumecs"` → `"storage_bcm"` → `"inflow_cumecs"`. Required on surface water quality tables from `wris.swq()` (omitting it or passing a metadata column raises `ValueError`). |
 | `index_col` | <code>str &#124; None</code> | `None` | Timestamp or date column. When `None`, auto-detects in order: `"datetime"` → `"date"`. |
 | `columns_col` | <code>str &#124; None</code> | `None` | Identifier column becoming output columns. When `None`, auto-detects in order: `"station_code"` → `"ffs_station_code"` → `"reservoir_id"` → `"reservoir_name"`, automatically falling back from `"reservoir_id"` to `"reservoir_name"` (with `UserWarning`) when `"reservoir_id"` contains missing values. |
 | `freq` | <code>str &#124; None</code> | `None` | Optional pandas resample rule (e.g. `"D"`, `"W"`, `"ME"`, `"QE"`). |
@@ -733,7 +733,7 @@ wris.to_wide(
 
 **Returns:** `pd.DataFrame` with a sorted `DatetimeIndex` named after the resolved `index_col` and columns named after the resolved `columns_col`.
 
-**Warnings and Raises:** Emits `UserWarning` when falling back from nullable `reservoir_id` to `reservoir_name`, when multiple `datatype_code` values collide per station (such as West Bengal `GGD` and `GGS` series), or when duplicate `reservoir_name` values span multiple states. Raises `KeyError` (missing resolved `index_col`, `columns_col`, or `value_col`).
+**Warnings and Raises:** Emits `UserWarning` when falling back from nullable `reservoir_id` to `reservoir_name`, when multiple `datatype_code` values collide per station (such as West Bengal `GGD` and `GGS` series), or when duplicate `reservoir_name` values span multiple states. Raises `KeyError` (missing resolved `index_col`, `columns_col`, or `value_col`) and `ValueError` (omitting `value_col` or passing a metadata column on surface water quality tables).
 
 ### `wris.seasonal_summary`
 
@@ -753,7 +753,7 @@ wris.seasonal_summary(
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
 | `df` | `pd.DataFrame` | *(required)* | Input observation table. |
-| `value_col` | <code>str &#124; None</code> | `None` | Numeric value column to aggregate. When `None`, auto-detects in order: `"depth_m"` → `"discharge_cumecs"` → `"storage_bcm"` → `"inflow_cumecs"`. Required explicitly on surface water quality DataFrames from `wris.swq()` (omitting it or passing an SWQ metadata column raises `ValueError`). |
+| `value_col` | <code>str &#124; None</code> | `None` | Numeric value column to aggregate. When `None`, auto-detects in order: `"depth_m"` → `"discharge_cumecs"` → `"storage_bcm"` → `"inflow_cumecs"`. Required on surface water quality tables from `wris.swq()` (omitting it or passing a metadata column raises `ValueError`). |
 | `datetime_col` | <code>str &#124; None</code> | `None` | Timestamp or date column. When `None`, auto-detects in order: `"datetime"` → `"date"`. |
 | `agg` | `str` | `"mean"` | Aggregation applied within each `(station, year, season)` group. |
 | `pivot` | `bool` | `False` | If `False`, returns tidy rows with `year`, `season`, `value`, `count`. If `True`, pivots seasons into chronologically ordered `{year}_{season}` columns. |
@@ -763,7 +763,7 @@ wris.seasonal_summary(
 - `pivot=False`: `[*meta_cols, "year", "season", "value", "count"]`.
 - `pivot=True`: `[*meta_cols, "<year>_<season>", ...]`.
 
-**Raises:** `KeyError` (missing resolved `datetime_col` or `value_col`), `ValueError` (non-null rows in `value_col` mix multiple `unit` values, multiple `raw_unit` values when summarizing `raw_value`, multiple `variable` values, or incompatible `datatype_code` groups—for example, mixing groundwater depth and elevation rows when summarizing `raw_value`, or passing multi-variable output from `wris.reservoir_operations(..., raw=True)`).
+**Raises:** `KeyError` (missing resolved `datetime_col` or `value_col`), `ValueError` (omitting `value_col` or passing a metadata column on surface water quality tables, or when non-null rows in `value_col` mix multiple `unit` values, multiple `raw_unit` values when summarizing `raw_value`, multiple `variable` values, or incompatible `datatype_code` groups: for example, mixing groundwater depth and elevation rows when summarizing `raw_value`, or passing multi-variable output from `wris.reservoir_operations(..., raw=True)`).
 
 ### `wris.to_geodataframe`
 
@@ -859,9 +859,9 @@ wris.configure(
 | `bulletin_url` | `None` *(hosted `data-latest` release)* | `WRIS_BULLETIN_URL` | Custom URL or local path for `cwc_weekly_bulletins.parquet`. |
 | `catalog_url` | `None` *(hosted `data-latest` release)* | `WRIS_CATALOG_URL` | Custom URL or local path for `groundwater_catalog.parquet`. |
 | `discharge_catalog_url` | `None` *(hosted `data-latest` release)* | `WRIS_DISCHARGE_CATALOG_URL` | Custom URL or local path for `discharge_catalog.parquet`. |
-| `swq_data_url` | `None` *(hosted `data-latest` release)* | `WRIS_SWQ_DATA_URL` | Custom URL or local path for `swq_data.parquet`. |
-| `swq_catalog_url` | `None` *(hosted `data-latest` release)* | `WRIS_SWQ_CATALOG_URL` | Custom URL or local path for `swq_catalog.parquet`. |
-| `swq_parameters_url` | `None` *(hosted `data-latest` release)* | `WRIS_SWQ_PARAMETERS_URL` | Custom URL or local path for `swq_parameters.parquet`. |
+| `swq_data_url` | `None` | `WRIS_SWQ_DATA_URL` | Custom URL or local path for surface water quality observations. |
+| `swq_catalog_url` | `None` | `WRIS_SWQ_CATALOG_URL` | Custom URL or local path for the surface water quality station catalog. |
+| `swq_parameters_url` | `None` | `WRIS_SWQ_PARAMETERS_URL` | Custom URL or local path for the surface water quality parameter directory. |
 | `boundary_version` | `"2026"` | `WRIS_BOUNDARY_VERSION` | Default boundary plugin version tag (e.g. `"2026"`, `"2011"`, `"2001"`, `"1991"`). Passing `None` resets to `"2026"` (or `WRIS_BOUNDARY_VERSION`). |
 | `boundary_url` | `None` *(hosted `data-latest` release)* | `WRIS_BOUNDARY_URL` | Custom base URL or local directory for versioned boundary plugin files. |
 | `timeout` | `45.0` | — | HTTP request timeout in seconds (finite, `> 0`). |
@@ -948,7 +948,7 @@ wris.GroundwaterCatalog(
 
 ### `SwqCatalog`
 
-Cached loader and query engine for the surface water quality station catalog (`swq_catalog.parquet`), used internally by [`wris.stations("swq", ...)`](#wrisstations) and [`wris.locations("swq", ...)`](#wrislocations).
+Cached loader and query engine for the surface water quality station catalog, used internally by [`wris.stations("swq", ...)`](#wrisstations) and [`wris.locations("swq", ...)`](#wrislocations).
 
 ```python
 wris.SwqCatalog(
@@ -963,14 +963,14 @@ wris.SwqCatalog(
 
 | Method | Description |
 | --- | --- |
-| `load` | `load(*, cache=True, offline=False, refresh=False, proxies=None, session=None) -> pd.DataFrame`<br>Loads and returns a normalized copy of the curated SWQ station catalog. |
+| `load` | `load(*, cache=True, offline=False, refresh=False, proxies=None, session=None) -> pd.DataFrame`<br>Loads and returns a normalized copy of the SWQ station catalog. |
 | `query` | `query(df=None, *, station=None, state=None, district=None, basin=None, sub_basin=None, agency=None, parameter=None, search=None, near=None, bbox=None, geometry=None, boundary=None, boundary_url=None, cache=True, cache_dir=None, offline=False, refresh=False, proxy=None, session=None) -> pd.DataFrame`<br>Filters the SWQ catalog by station code, geography, agency, measured parameter, text search, and spatial filters. |
 | `locations_frame` | `locations_frame(level="state", *, state=None, basin=None, search=None, boundary=None, boundary_url=None, cache=True, cache_dir=None, offline=False, refresh=False, proxy=None, session=None) -> pd.DataFrame`<br>Lists states, districts, basins, or sub-basins with SWQ station counts. |
 | `empty_frame` | `empty_frame(columns=None) -> pd.DataFrame`<br>Static method returning an empty typed DataFrame with SWQ catalog columns. |
 
 ### `BoundaryPlugin`
 
-Versioned administrative (`state`, `district`) and watershed (`basin`, `sub_basin`) boundary index and station-mapping loader, used internally by [`wris.locations("groundwater")`](#wrislocations), [`wris.stations("groundwater")`](#wrisstations), and [`wris.groundwater()`](#wrisgroundwater).
+Versioned administrative (`state`, `district`) and watershed (`basin`, `sub_basin`) boundary index and station-mapping loader, used internally by [`wris.locations()`](#wrislocations) and [`wris.stations()`](#wrisstations) (for `"discharge"`, `"groundwater"`, and `"swq"`), as well as [`wris.discharge()`](#wrisdischarge), [`wris.groundwater()`](#wrisgroundwater), and [`wris.swq()`](#wrisswq).
 
 ```python
 wris.BoundaryPlugin(

@@ -10,9 +10,9 @@ Conventions and workflows shared across all datasets in <code>wrislib</code>, co
 
 Every fetch function (`wris.discharge()`, `wris.groundwater()`, `wris.swq()`, `wris.reservoir()`, and `wris.reservoir_operations()`) returns a `pandas.DataFrame` where each row holds the observations for one station or reservoir at one timestamp.
 
-- **Timestamps**: `datetime64[ns]` columns in India Standard Time (IST, without timezone offset) — named `datetime` for river discharge, groundwater, surface water quality, and hourly reservoir operations, and `date` for daily or weekly reservoir storage.
+- **Timestamps**: `datetime64[ns]` columns in India Standard Time (IST, without timezone offset): `datetime` for river discharge, groundwater, surface water quality, and hourly reservoir operations, and `date` for daily or weekly reservoir storage.
 - **Coordinates**: decimal degrees (`float64`) in WGS84 (`EPSG:4326`) under `latitude` and `longitude`.
-- **Units**: physical units are encoded directly in column names for discharge, groundwater, and reservoir tables (for example, `discharge_cumecs`, `depth_m`, `level_m`, `storage_bcm`, `inflow_cumecs`, `rainfall_mm`), while surface water quality preserves raw India-WRIS parameter names and reports per-parameter units in `wris.parameters("swq")`.
+- **Units**: physical units are encoded directly in column names for discharge, groundwater, and reservoir tables (for example, `discharge_cumecs`, `depth_m`, `level_m`, `storage_bcm`, `inflow_cumecs`, `rainfall_mm`), while surface water quality preserves India-WRIS parameter names and reports per-parameter units in `wris.parameters("swq")`.
 
 ### Date Inputs
 

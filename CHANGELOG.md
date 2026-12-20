@@ -5,9 +5,9 @@ All notable changes to `wrislib` are documented in this file.
 ## [Unreleased]
 
 ### Added
-- **Surface Water Quality (`wris.swq()`):** Added nationwide laboratory surface water quality observations across 4,216 curated stations (15 central and state agencies, 1963–present) with 97 raw India-WRIS parameters in wide sample format, explicit required `parameters=` selection with Parquet column projection, `drop_empty=True` default, exact opaque `station_code` preservation, and canonical 2026 SOI/CWC boundaries.
-- **Parameter & SWQ Discovery:** Added `wris.parameters("swq")` (returning `wris_label`, `reported_unit`, `category`, live counts, date ranges, and factual caveats with Unicode micro-folded search), `wris.stations("swq", parameter=...)`, `wris.locations("swq")`, `wris.agencies("swq")`, `SwqCatalog`, `wris.cache.clear("swq")`, and `wris.configure(swq_data_url=..., swq_catalog_url=..., swq_parameters_url=...)`.
-- **SWQ Transforms, Explorer Tab & Documentation:** Extended `wris.to_wide()` and `wris.seasonal_summary()` to require explicit `value_col=` on SWQ wide frames with zero silent unit conversion, added the Surface Water Quality tab with parameter filter dropdown to the Interactive Station Explorer, and added the Surface Water Quality documentation guide.
+- **Surface Water Quality (`wris.swq()`):** Added nationwide field and laboratory surface water quality observations from India-WRIS (CWC, CPCB, and state agencies, 1963–present) across 97 water-quality parameters, with `parameters=` selection, `drop_empty=True` default, verbatim station codes, and administrative, basin, and spatial filters.
+- **Parameter and SWQ Discovery:** Added `wris.parameters("swq")` (returning `wris_label`, `reported_unit`, `category`, observation counts, date spans, and reporting notes), `wris.stations("swq", parameter=...)`, `wris.locations("swq")`, `wris.agencies("swq")`, `SwqCatalog`, `wris.cache.clear("swq")`, and `wris.configure(swq_data_url=..., swq_catalog_url=..., swq_parameters_url=...)`.
+- **SWQ Transforms, Explorer Tab, and Documentation:** Extended `wris.to_wide()` and `wris.seasonal_summary()` to take `value_col=` on SWQ tables, added the Surface Water Quality tab with a parameter filter to the Interactive Station Explorer, and added the Surface Water Quality dataset guide with a light- and dark-theme dissolved oxygen plot.
 
 ## [0.4.0] - 2026-12-18
 
