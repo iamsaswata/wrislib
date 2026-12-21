@@ -6,6 +6,7 @@ from .api import (
     discharge,
     filter_spatial,
     groundwater,
+    gwq,
     locations,
     parameters,
     reservoir,
@@ -37,6 +38,7 @@ from .exceptions import (
     WrisError,
 )
 from .groundwater import GroundwaterCatalog
+from .gwq import GwqCatalog
 from .reservoir.operations import FfsClient
 from .swq import SwqCatalog
 from .version import __version__
@@ -54,6 +56,7 @@ __all__ = [
     "discharge",
     "groundwater",
     "swq",
+    "gwq",
     "reservoir",
     "reservoir_operations",
     "reservoirs",
@@ -68,6 +71,7 @@ __all__ = [
     "DischargeCatalog",
     "GroundwaterCatalog",
     "SwqCatalog",
+    "GwqCatalog",
     "NwdpClient",
     "WrisClient",
     "FfsClient",

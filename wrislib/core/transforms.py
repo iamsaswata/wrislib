@@ -159,6 +159,30 @@ def _resolve_columns_col(df: pd.DataFrame, col: str | None) -> str:
     return present[0]
 
 
+def _validate_wq_value_col(
+    df: pd.DataFrame,
+    value_col: Any,
+    *,
+    fn_name: str,
+) -> str | None:
+    from ..gwq._transforms import is_gwq_frame, validate_gwq_value_col
+    from ..gwq.constants import GWQ_WELL_METADATA_COLUMNS
+    from ..swq._transforms import validate_swq_value_col
+
+    dataset = df.attrs.get("dataset")
+    if dataset == "gwq" or (
+        not (isinstance(dataset, str) and dataset.strip())
+        and bool(set(df.columns) & GWQ_WELL_METADATA_COLUMNS)
+        and is_gwq_frame(df, standard_value_cols=_VALUE_COL_CANDIDATES)
+    ):
+        return validate_gwq_value_col(
+            df, value_col, fn_name=fn_name, standard_value_cols=_VALUE_COL_CANDIDATES
+        )
+    return validate_swq_value_col(
+        df, value_col, fn_name=fn_name, standard_value_cols=_VALUE_COL_CANDIDATES
+    )
+
+
 def to_wide(
     df: pd.DataFrame,
     *,
@@ -168,11 +192,7 @@ def to_wide(
     freq: str | None = None,
     agg: str = "mean",
 ) -> pd.DataFrame:
-    from ..swq._transforms import validate_swq_value_col
-
-    value_col = validate_swq_value_col(
-        df, value_col, fn_name="to_wide", standard_value_cols=_VALUE_COL_CANDIDATES
-    )
+    value_col = _validate_wq_value_col(df, value_col, fn_name="to_wide")
     resolved_value_col = _resolve_value_col(df, value_col)
     resolved_index_col = _resolve_time_col(df, index_col)
     resolved_columns_col = _resolve_columns_col(df, columns_col)
@@ -367,11 +387,7 @@ def seasonal_summary(
     agg: str = "mean",
     pivot: bool = False,
 ) -> pd.DataFrame:
-    from ..swq._transforms import validate_swq_value_col
-
-    value_col = validate_swq_value_col(
-        df, value_col, fn_name="seasonal_summary", standard_value_cols=_VALUE_COL_CANDIDATES
-    )
+    value_col = _validate_wq_value_col(df, value_col, fn_name="seasonal_summary")
     resolved_value_col = _resolve_value_col(df, value_col)
     resolved_datetime_col = _resolve_time_col(df, datetime_col)
     missing = [

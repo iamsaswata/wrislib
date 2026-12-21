@@ -181,6 +181,28 @@ def extract_swq_from_catalog(
     return pairs
 
 
+def extract_gwq_from_catalog(
+    catalog_path: Path,
+    registry: LocationRegistry,
+) -> set[tuple[str, str]]:
+    df = pd.read_parquet(catalog_path)
+    missing = [col for col in ("state", "agency") if col not in df.columns]
+    if missing:
+        raise ValueError(
+            f"GWQ catalog {catalog_path} is missing required column(s): {missing}."
+        )
+    pairs: set[tuple[str, str]] = set()
+    if df.empty:
+        return pairs
+    subset = df[["state", "agency"]].dropna().drop_duplicates()
+    for raw_state, raw_agency in subset.itertuples(index=False, name=None):
+        state = _canonicalize_state(str(raw_state), registry)
+        agency = str(raw_agency).strip()
+        if state and agency:
+            pairs.add((state, agency))
+    return pairs
+
+
 def extract_cwc_reservoir_pairs(registry: LocationRegistry) -> set[tuple[str, str]]:
     pairs: set[tuple[str, str]] = set()
     for rec in get_reservoir_registry().list_reservoirs():
@@ -204,6 +226,7 @@ def build_agencies_payload(
     catalog: Path | None = None,
     discharge_catalog: Path | None = None,
     swq_catalog: Path | None = None,
+    gwq_catalog: Path | None = None,
     boundaries_stations: Path | None = None,
     checkpoints: Path | None = None,
     existing_out: Path | None = None,
@@ -247,6 +270,15 @@ def build_agencies_payload(
             if canon:
                 swq_pairs.add((canon, agency))
 
+    gwq_pairs: set[tuple[str, str]] = set()
+    if gwq_catalog is not None:
+        gwq_pairs.update(extract_gwq_from_catalog(gwq_catalog, registry))
+    else:
+        for state, agency in existing.get("gwq", set()):
+            canon = _canonicalize_state(state, registry)
+            if canon:
+                gwq_pairs.add((canon, agency))
+
     reservoir_pairs = extract_cwc_reservoir_pairs(registry)
     ops_pairs = extract_ffs_reservoir_pairs(registry)
 
@@ -283,6 +315,7 @@ def build_agencies_payload(
 
     datasets: dict[str, list[dict[str, str]]] = {
         "groundwater": _dedupe_and_sort(gw_pairs),
+        "gwq": _dedupe_and_sort(gwq_pairs),
         "reservoir": _dedupe_and_sort(reservoir_pairs),
         "reservoir_operations": _dedupe_and_sort(ops_pairs),
         "river_discharge": _dedupe_and_sort(discharge_pairs),
@@ -316,6 +349,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Optional path to swq_catalog.parquet for swq agencies.",
     )
     parser.add_argument(
+        "--gwq-catalog",
+        type=Path,
+        default=None,
+        help="Optional path to gwq_catalog.parquet for gwq agencies.",
+    )
+    parser.add_argument(
         "--boundaries-stations",
         type=Path,
         default=None,
@@ -347,6 +386,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         catalog=args.catalog,
         discharge_catalog=args.discharge_catalog,
         swq_catalog=args.swq_catalog,
+        gwq_catalog=args.gwq_catalog,
         boundaries_stations=args.boundaries_stations,
         checkpoints=args.checkpoints,
         existing_out=args.out,
@@ -373,6 +413,7 @@ __all__ = [
     "extract_discharge_from_catalog",
     "extract_ffs_reservoir_pairs",
     "extract_groundwater_from_catalog",
+    "extract_gwq_from_catalog",
     "extract_swq_from_catalog",
     "load_existing_entries",
     "main",

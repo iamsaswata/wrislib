@@ -40,6 +40,9 @@ class WrisConfig:
     swq_data_url: str | None = None
     swq_catalog_url: str | None = None
     swq_parameters_url: str | None = None
+    gwq_data_url: str | None = None
+    gwq_catalog_url: str | None = None
+    gwq_parameters_url: str | None = None
     boundary_version: str = DEFAULT_BOUNDARY_VERSION
     boundary_url: str | None = None
     timeout: float = 45.0
@@ -181,6 +184,9 @@ def configure(
     swq_data_url: Any = _UNSET,
     swq_catalog_url: Any = _UNSET,
     swq_parameters_url: Any = _UNSET,
+    gwq_data_url: Any = _UNSET,
+    gwq_catalog_url: Any = _UNSET,
+    gwq_parameters_url: Any = _UNSET,
     boundary_version: Any = _UNSET,
     boundary_url: Any = _UNSET,
     timeout: Any = _UNSET,
@@ -208,6 +214,15 @@ def configure(
     new_swq_parameters_url = (
         _clean_optional_str(swq_parameters_url)
         if swq_parameters_url is not _UNSET
+        else _UNSET
+    )
+    new_gwq_data_url = _clean_optional_str(gwq_data_url) if gwq_data_url is not _UNSET else _UNSET
+    new_gwq_catalog_url = (
+        _clean_optional_str(gwq_catalog_url) if gwq_catalog_url is not _UNSET else _UNSET
+    )
+    new_gwq_parameters_url = (
+        _clean_optional_str(gwq_parameters_url)
+        if gwq_parameters_url is not _UNSET
         else _UNSET
     )
     if boundary_version is _UNSET:
@@ -257,6 +272,12 @@ def configure(
         _CONFIG.swq_catalog_url = new_swq_catalog_url
     if new_swq_parameters_url is not _UNSET:
         _CONFIG.swq_parameters_url = new_swq_parameters_url
+    if new_gwq_data_url is not _UNSET:
+        _CONFIG.gwq_data_url = new_gwq_data_url
+    if new_gwq_catalog_url is not _UNSET:
+        _CONFIG.gwq_catalog_url = new_gwq_catalog_url
+    if new_gwq_parameters_url is not _UNSET:
+        _CONFIG.gwq_parameters_url = new_gwq_parameters_url
     if new_boundary_version is not _UNSET:
         _CONFIG.boundary_version = new_boundary_version
         _BOUNDARY_VERSION_CONFIGURED = new_boundary_configured
@@ -338,6 +359,30 @@ def resolve_swq_parameters_url(override: str | Path | None = None) -> str | None
         override,
         _CONFIG.swq_parameters_url,
         "WRIS_SWQ_PARAMETERS_URL",
+    )
+
+
+def resolve_gwq_data_url(override: str | Path | None = None) -> str | None:
+    return _resolve_optional_str(
+        override,
+        _CONFIG.gwq_data_url,
+        "WRIS_GWQ_DATA_URL",
+    )
+
+
+def resolve_gwq_catalog_url(override: str | Path | None = None) -> str | None:
+    return _resolve_optional_str(
+        override,
+        _CONFIG.gwq_catalog_url,
+        "WRIS_GWQ_CATALOG_URL",
+    )
+
+
+def resolve_gwq_parameters_url(override: str | Path | None = None) -> str | None:
+    return _resolve_optional_str(
+        override,
+        _CONFIG.gwq_parameters_url,
+        "WRIS_GWQ_PARAMETERS_URL",
     )
 
 

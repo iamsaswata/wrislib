@@ -168,7 +168,7 @@ krishna[cols].head(5)
 
 </div>
 
-Use `wris.discharge()` for [River Discharge](datasets/discharge.md), `wris.groundwater()` for [Groundwater](datasets/groundwater.md), `wris.swq()` for [Surface Water Quality](datasets/swq.md), `wris.reservoir()` for [Reservoir Storage](datasets/reservoir-storage.md), and `wris.reservoir_operations()` for [Reservoir Operations](datasets/reservoir-operations.md).
+Use `wris.discharge()` for [River Discharge](datasets/discharge.md), `wris.groundwater()` for [Groundwater](datasets/groundwater.md), `wris.swq()` for [Surface Water Quality](datasets/swq.md), `wris.gwq()` for [Groundwater Quality](datasets/gwq.md), `wris.reservoir()` for [Reservoir Storage](datasets/reservoir-storage.md), and `wris.reservoir_operations()` for [Reservoir Operations](datasets/reservoir-operations.md).
 
 ### 3. Reshape and Export
 
@@ -278,7 +278,7 @@ seasonal[cols].round(2).head(5)
 <div class="compare-eyebrow">Domain Guides</div>
 <div class="compare-title" markdown="1">[Datasets](datasets/index.md)</div>
 
-Explore dataset guides, output columns, and data handling notes for River Discharge, Groundwater, Surface Water Quality, Reservoir Storage, and Reservoir Operations.
+Explore dataset guides, output columns, and data handling notes for River Discharge, Groundwater, Surface Water Quality, Groundwater Quality, Reservoir Storage, and Reservoir Operations.
 </div>
 
 <div class="compare-card" markdown="1">

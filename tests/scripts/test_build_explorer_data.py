@@ -599,6 +599,7 @@ def test_build_explorer_data_discharge_catalog_and_preserves_existing(tmp_path: 
         "discharge",
         "groundwater",
         "swq",
+        "gwq",
         "reservoir",
         "reservoir_operations",
     ]
@@ -737,3 +738,36 @@ def test_build_swq_json_cli_preservation_and_validation(tmp_path: Path) -> None:
     assert (out_dir / "swq.json").read_text(encoding="utf-8") == swq_before
     manifest2 = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
     assert manifest2["datasets"][2]["count"] == 2
+    assert manifest2["datasets"][2]["short_label"] == "Surface WQ"
+
+
+def test_build_gwq_json_cli_and_manifest_slot(tmp_path: Path) -> None:
+    fresh_dir = tmp_path / "fresh_gwq"
+    summary = build_explorer_data.build_explorer_data(out_dir=fresh_dir)
+    assert not (fresh_dir / "gwq.json").exists()
+    assert summary["counts"]["gwq"] == 0
+    fresh_manifest = json.loads((fresh_dir / "manifest.json").read_text(encoding="utf-8"))
+    gwq_ds = fresh_manifest["datasets"][3]
+    assert gwq_ds["id"] == "gwq"
+    assert gwq_ds["short_label"] == "Groundwater WQ"
+    assert gwq_ds["accent"] == "#0d9488"
+    assert gwq_ds["cluster"] is True
+    assert gwq_ds["has_parameter_filter"] is True
+    assert gwq_ds["count"] == 0
+
+    src_gwq = tmp_path / "src_gwq.json"
+    src_payload = {"format": "dict_columnar_gwq_v1", "count": 42, "dict": {}, "cols": {}}
+    src_gwq.write_text(json.dumps(src_payload), encoding="utf-8")
+
+    out_dir = tmp_path / "gwq_out"
+    rc = build_explorer_data.main(["--out-dir", str(out_dir), "--gwq-json", str(src_gwq)])
+    assert rc == 0
+    assert json.loads((out_dir / "gwq.json").read_text(encoding="utf-8"))["count"] == 42
+    manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["datasets"][3]["id"] == "gwq"
+    assert manifest["datasets"][3]["count"] == 42
+
+    rc2 = build_explorer_data.main(["--out-dir", str(out_dir)])
+    assert rc2 == 0
+    manifest2 = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest2["datasets"][3]["count"] == 42

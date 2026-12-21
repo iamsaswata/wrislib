@@ -27,6 +27,7 @@ conda install -c conda-forge wrislib
 | **River Discharge** | `wris.discharge()` | Daily and sub-hourly | Public river gauges (Central Water Commission (CWC) and state agencies) |
 | **Groundwater** | `wris.groundwater()` | Seasonal and 6-hourly | Pan-India (Central Ground Water Board and state boards) |
 | **Surface Water Quality** | `wris.swq()` | Grab samples | Pan-India (CWC, CPCB, and state agencies, 97 field and laboratory parameters), 1963–present |
+| **Groundwater Quality** | `wris.gwq()` | Grab samples | Pan-India monitoring wells (CGWB, CPCB, and state agencies, 52 measured parameters), 1972 to present |
 | **Reservoir Storage** | `wris.reservoir()` | Weekly and historical daily | Pan-India (CWC and state agencies), 1991–present |
 | **Reservoir Operations** | `wris.reservoir_operations()` | Hourly and sub-daily | Pan-India (CWC Flood Forecast System), ~2014–present |
 
@@ -46,6 +47,10 @@ goa = wris.groundwater(state="Goa", start=2023, end=2023, mode="manual")
 
 ganga_wq = wris.swq(
     basin="Ganga", parameters=["_do", "bod3_27", "ph_gen"], start=2022, end=2024
+)
+
+rj_gwq = wris.gwq(
+    state="Rajasthan", parameters=["ec_gen", "f", "no3"], start=2020, end=2023
 )
 
 tehri = wris.reservoir("Tehri", start=2020, end=2025)

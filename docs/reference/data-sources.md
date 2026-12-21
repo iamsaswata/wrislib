@@ -6,8 +6,8 @@ Official Government of India water-data portals integrated by <code>wrislib</cod
 
 | Portal | Datasets | Scope | Span | Function |
 | --- | --- | --- | --- | --- |
-| [**NWDP**](https://nwdp.nwic.gov.in) | River Discharge | Public natural-river gauges (CWC and state agencies) | Varies by gauge<br>(daily and sub-hourly) | [`wris.discharge()`](api.md#wrisdischarge) |
-| [**India-WRIS**](https://indiawris.gov.in) | River Discharge, Groundwater, Surface Water Quality, Historical Reservoir | River gauges; pan-India wells; inland river, lake, and reservoir water quality stations; Central Water Commission (CWC) and state dams | Discharge and groundwater: varies<br>SWQ: 1963–present<br>CWC dams: 1991–2025 | [`wris.discharge()`](api.md#wrisdischarge)<br>[`wris.groundwater()`](api.md#wrisgroundwater)<br>[`wris.swq()`](api.md#wrisswq)<br>[`wris.reservoir()`](api.md#wrisreservoir) |
+| [**NWDP**](https://nwdp.nwic.gov.in) | River Discharge, Groundwater Quality | Public natural-river gauges (CWC and state agencies) and state groundwater quality observations | Discharge: varies by gauge (daily and sub-hourly)<br>GWQ: 1972 to present | [`wris.discharge()`](api.md#wrisdischarge)<br>[`wris.gwq()`](api.md#wrisgwq) |
+| [**India-WRIS**](https://indiawris.gov.in) | River Discharge, Groundwater, Surface Water Quality, Groundwater Quality, Historical Reservoir | River gauges; pan-India wells; inland river, lake, and reservoir water quality stations; pan-India groundwater quality monitoring wells; Central Water Commission (CWC) and state dams | Discharge and groundwater: varies<br>SWQ: 1963 to present<br>GWQ: 1972 to present<br>CWC dams: 1991 to 2025 | [`wris.discharge()`](api.md#wrisdischarge)<br>[`wris.groundwater()`](api.md#wrisgroundwater)<br>[`wris.swq()`](api.md#wrisswq)<br>[`wris.gwq()`](api.md#wrisgwq)<br>[`wris.reservoir()`](api.md#wrisreservoir) |
 | [**CWC RSMS**](https://rsms.cwc.gov.in) | Reservoir Storage | Pan-India CWC dams | 2024-05–present<br>(weekly) | [`wris.reservoir()`](api.md#wrisreservoir) |
 | [**CWC FFS**](https://ffs.india-water.gov.in) | Reservoir Operations | CWC flood-forecast dams | ~2014–present<br>(hourly) | [`wris.reservoir_operations()`](api.md#wrisreservoir_operations) |
 
@@ -44,6 +44,13 @@ Operated by the National Water Informatics Centre (NWIC) under the Ministry of J
 - **Parameters and Units:** Preserves all 97 India-WRIS parameter column names and reported numeric values as published; inspect `wris.parameters("swq")` for reported units, observation counts, date spans, and agency unit notes.
 - **Documentation:** See [Surface Water Quality](../datasets/swq.md) and [Data Handling](../datasets/swq.md#data-handling).
 
+### Groundwater Quality
+
+- **Source and Agencies:** Field and laboratory groundwater quality observations compiled from India-WRIS and the National Water Data Portal (NWDP) across the Central Ground Water Board (CGWB), Central Pollution Control Board (CPCB), and state groundwater agencies.
+- **Coverage:** Pan-India monitoring wells across 34 states and Union Territories from 1972 to the present.
+- **Parameters and Units:** Preserves India-WRIS parameter column names and reported numeric values verbatim across 52 populated groundwater quality parameters (aligned with the 97-column India-WRIS water-quality directory); inspect `wris.parameters("gwq")` for reported units, observation counts, date spans, and agency reporting notes.
+- **Documentation:** See [Groundwater Quality](../datasets/gwq.md) and [Data Handling](../datasets/gwq.md#data-handling).
+
 ### Historical Daily Reservoir
 
 - **Endpoint:** Queries `/resdnlddata` for both CWC and state-agency reservoirs, preserving non-reporting days as `NaN` rather than `/Dataset/Reservoir`'s `0.00` zero-fill.
@@ -74,12 +81,13 @@ CWC's operational Flood Forecast System (FFS, `ffs.india-water.gov.in`) provides
 - **Discharge Station Catalog:** A curated river-gauging station catalog (`station_code`, `station_name`, `agency`, `state`, `district`, `basin`, `sub_basin`, `river`, WGS84 coordinates, `mode`, `source`) covering publicly available NWDP and India-WRIS river gauges. Cached locally for 7 days; override via `catalog_url=`, `wris.configure(discharge_catalog_url=...)`, or the `WRIS_DISCHARGE_CATALOG_URL` environment variable.
 - **Groundwater Well Catalog:** A curated pan-India monitoring-well table (`station_code`, `station_name`, `agency`, verified WGS84 coordinates, `mode`, `well_type`, `well_depth_m`, `aquifer_type`) compiled from India-WRIS station records. During catalog curation, verified latitude/longitude swaps are repaired, non-positive `well_depth_m <= 0` entries are cleared to `NaN`, and stations without usable coordinates or outside India are excluded. Cached locally for 7 days; override via `catalog_url=`, `wris.configure(catalog_url=...)`, or the `WRIS_CATALOG_URL` environment variable.
 - **Surface Water Quality Catalog:** Pan-India inland surface-water station catalog and parameter directory compiled from India-WRIS with verified WGS84 coordinates and consistent administrative and basin attributes. Cached locally for 7 days; override URLs or local paths via `wris.configure(swq_catalog_url=..., swq_parameters_url=...)` or the `WRIS_SWQ_CATALOG_URL` and `WRIS_SWQ_PARAMETERS_URL` environment variables.
-- **Administrative and Watershed Boundaries:** Official boundaries used to assign river gauges, groundwater wells, and surface water quality stations to states, districts, basins, and sub-basins and to resolve historical or alternate place names:
+- **Groundwater Quality Catalog:** Pan-India groundwater monitoring-well catalog (with `well_type`, `aquifer_type`, and `well_depth_m` where reported) and parameter directory compiled from India-WRIS and NWDP with verified WGS84 coordinates and consistent administrative and basin attributes. Cached locally for 7 days; override URLs or local paths via `wris.configure(gwq_catalog_url=..., gwq_parameters_url=...)` or the `WRIS_GWQ_CATALOG_URL` and `WRIS_GWQ_PARAMETERS_URL` environment variables.
+- **Administrative and Watershed Boundaries:** Official boundaries used to assign river gauges, groundwater wells, surface water quality stations, and groundwater quality stations to states, districts, basins, and sub-basins and to resolve historical or alternate place names:
     - *States and districts:* Survey of India (SOI) official state and district boundaries (`STATE_BDY`, `DISTRICT_BDY`) aligned with the Local Government Directory (LGD). GeoNames India (CC-BY 4.0) was consulted only to locate parent districts for newly formed districts.
     - *River basins and sub-basins:* CWC and India-WRIS official basin and sub-basin boundaries (`BASIN_CWC`, `CWCSUBBASIN`).
     - *Versioning and caching:* Distributed as versioned boundary files cached locally for 30 days. Override the version or base URL/local directory via `boundary=`, `boundary_url=`, `wris.configure(boundary_version=..., boundary_url=...)`, or the `WRIS_BOUNDARY_VERSION` and `WRIS_BOUNDARY_URL` environment variables.
 
-All hosted reference files (discharge, groundwater, and surface water quality catalogs, official boundaries, and CWC weekly bulletins) validate downloads before updating the disk cache (retaining any prior copy on failure) and respect `proxy`, `verify_ssl`, `cache=False`, `refresh=True`, and `offline=True`.
+All hosted reference files (discharge, groundwater, surface water quality, and groundwater quality catalogs, official boundaries, and CWC weekly bulletins) validate downloads before updating the disk cache (retaining any prior copy on failure) and respect `proxy`, `verify_ssl`, `cache=False`, `refresh=True`, and `offline=True`.
 
 ## Portal Access and Known Quirks
 

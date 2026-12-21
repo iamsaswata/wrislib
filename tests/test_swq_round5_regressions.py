@@ -75,9 +75,10 @@ def test_c1_explorer_js_manifest_and_swq_json_parity() -> None:
         assert stale not in js_text
     for expected in (
         "dict_columnar_swq_v1",
-        "buildSwqDatasetStore",
+        "dict_columnar_gwq_v1",
+        "buildWqDatasetStore",
         "renderSwqMeasuredParamsHtml",
-        "appendSwqParametersArg",
+        "appendWqParametersArg",
         "raw.param_index",
         "c.d0",
         "c.d1",
@@ -87,16 +88,18 @@ def test_c1_explorer_js_manifest_and_swq_json_parity() -> None:
         assert expected in js_text
     assert 'id="row-parameter"' in html_text
     assert 'id="filter-parameter"' in html_text
-    assert "max-width: 1420px" in css_text
+    assert "max-width: 1520px" in css_text
 
     assert [d["id"] for d in manifest["datasets"]] == [
         "discharge",
         "groundwater",
         "swq",
+        "gwq",
         "reservoir",
         "reservoir_operations",
     ]
     swq_ds = manifest["datasets"][2]
+    assert swq_ds["short_label"] == "Surface WQ"
     assert swq_ds["accent"] == "#059669"
     assert swq_ds["cluster"] is False
     assert swq_ds["has_parameter_filter"] is True
@@ -109,6 +112,23 @@ def test_c1_explorer_js_manifest_and_swq_json_parity() -> None:
         swq_payload["cols"].keys()
     )
     assert {"id", "label", "unit", "n_stations"} == set(swq_payload["param_index"][0].keys())
+
+    gwq_payload = json.loads((_EXPLORER_DIR / "data" / "gwq.json").read_text(encoding="utf-8"))
+    gwq_ds = manifest["datasets"][3]
+    assert gwq_ds["short_label"] == "Groundwater WQ"
+    assert gwq_ds["accent"] == "#0d9488"
+    assert gwq_ds["cluster"] is True
+    assert gwq_ds["has_parameter_filter"] is True
+    assert gwq_ds["id_kwarg"] == "station"
+    assert gwq_ds["count"] == gwq_payload["count"]
+    assert gwq_payload["format"] == "dict_columnar_gwq_v1"
+    assert {"format", "count", "param_index", "dict", "cols", "meta"} <= set(gwq_payload.keys())
+    assert {"state", "district", "basin", "sub_basin", "agency", "well_type", "aquifer"} == set(
+        gwq_payload["dict"].keys()
+    )
+    assert {
+        "code", "name", "lat", "lon", "s", "d", "b", "sb", "a", "wt", "aq", "depth", "n", "d0", "d1", "p"
+    } == set(gwq_payload["cols"].keys())
 
 
 def test_c2_fresh_cache_always_uses_boundary_plugin(

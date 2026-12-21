@@ -46,6 +46,9 @@ def isolate_offline_environment(
         "WRIS_SWQ_DATA_URL",
         "WRIS_SWQ_CATALOG_URL",
         "WRIS_SWQ_PARAMETERS_URL",
+        "WRIS_GWQ_DATA_URL",
+        "WRIS_GWQ_CATALOG_URL",
+        "WRIS_GWQ_PARAMETERS_URL",
         "WRIS_BOUNDARY_VERSION",
         "WRIS_BOUNDARY_URL",
         "HTTPS_PROXY",
@@ -77,3 +80,10 @@ def swq_fixture_paths(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Pat
     from _swq_fixtures import build_swq_fixtures
 
     return build_swq_fixtures(tmp_path_factory.mktemp("swq_fixtures"))
+
+
+@pytest.fixture(scope="session")
+def gwq_fixture_paths(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
+    from _gwq_fixtures import build_gwq_fixtures
+
+    return build_gwq_fixtures(tmp_path_factory.mktemp("gwq_fixtures"))

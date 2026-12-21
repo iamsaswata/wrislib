@@ -30,6 +30,13 @@
 </div>
 
 <div class="dataset-card" markdown="1">
+<div class="dataset-card-fn">wris.gwq()</div>
+<div class="dataset-card-title" markdown="1">[Groundwater Quality](datasets/gwq.md)</div>
+<p class="dataset-card-desc">Field and laboratory groundwater quality across 52 measured India-WRIS parameters from CGWB, CPCB, and state groundwater agencies.</p>
+<div class="dataset-card-meta">CGWB, CPCB, and state agencies · 1972 to present · Grab samples</div>
+</div>
+
+<div class="dataset-card" markdown="1">
 <div class="dataset-card-fn">wris.reservoir()</div>
 <div class="dataset-card-title" markdown="1">[Reservoir Storage](datasets/reservoir-storage.md)</div>
 <p class="dataset-card-desc">Multi-decade water surface elevation, live storage, and 10-year normals across Central Water Commission (CWC) and state reservoirs.</p>
@@ -84,6 +91,20 @@
         parameters=["_do", "bod3_27", "ph_gen"],
         start=2023,
         end=2024,
+    )
+    ```
+
+=== "Groundwater Quality"
+
+    ```python
+    import wrislib as wris
+
+    params = wris.parameters("gwq", search="fluoride")
+    rj_wq = wris.gwq(
+        state="Rajasthan",
+        parameters=["ec_gen", "f", "no3"],
+        start=2020,
+        end=2023,
     )
     ```
 

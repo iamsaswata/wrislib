@@ -50,6 +50,14 @@ _MANAGED_SWQ_FILES: tuple[str, ...] = (
     "swq_parameters.parquet",
     "swq_parameters.meta.json",
 )
+_MANAGED_GWQ_FILES: tuple[str, ...] = (
+    "gwq_data.parquet",
+    "gwq_data.meta.json",
+    "gwq_catalog.parquet",
+    "gwq_catalog.meta.json",
+    "gwq_parameters.parquet",
+    "gwq_parameters.meta.json",
+)
 _CACHE_LOCKS_GUARD = threading.Lock()
 _CACHE_LOCKS: dict[Path, threading.RLock] = {}
 
@@ -1110,6 +1118,12 @@ class ChunkCache:
             if swq_dir.is_dir():
                 for fname in _MANAGED_SWQ_FILES:
                     _add_if_file("swq", swq_dir / fname)
+
+        if target_slug is None or target_slug == "gwq":
+            gwq_dir = self.cache_dir / "gwq"
+            if gwq_dir.is_dir():
+                for fname in _MANAGED_GWQ_FILES:
+                    _add_if_file("gwq", gwq_dir / fname)
 
         if target_slug is None or target_slug == "boundaries":
             bdy_root = self.cache_dir / "boundaries"

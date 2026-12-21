@@ -13,7 +13,7 @@ Reshape observation tables into time-series matrices, summarize by Indian hydrol
 
 ## Wide Matrix
 
-`wris.to_wide()` pivots an observation table into a timestamp-by-station (or reservoir) matrix. Time (`datetime` or `date`), identifier (`station_code`, `ffs_station_code`, `reservoir_id`, or `reservoir_name`), and primary value (`discharge_cumecs`, `depth_m`, `storage_bcm`, or `inflow_cumecs`) columns are detected automatically; pass `value_col=` to choose a different variable and `freq=` to resample onto a regular time step. For surface water quality tables from `wris.swq()`, pass `value_col=` to choose which parameter column to pivot.
+`wris.to_wide()` pivots an observation table into a timestamp-by-station (or reservoir) matrix. Time (`datetime` or `date`), identifier (`station_code`, `ffs_station_code`, `reservoir_id`, or `reservoir_name`), and primary value (`discharge_cumecs`, `depth_m`, `storage_bcm`, or `inflow_cumecs`) columns are detected automatically; pass `value_col=` to choose a different variable and `freq=` to resample onto a regular time step. For surface water quality tables from `wris.swq()` and groundwater quality tables from `wris.gwq()`, pass `value_col=` to choose which parameter column to pivot.
 
 === "River Discharge"
 
@@ -56,6 +56,21 @@ Reshape observation tables into time-series matrices, summarize by Indian hydrol
     monthly_do = wris.to_wide(wq, value_col="_do", freq="MS")
     ```
 
+=== "Groundwater Quality"
+
+    ```python
+    import wrislib as wris
+
+    df = wris.gwq(
+        state="Rajasthan",
+        district="Nagaur",
+        parameters=["ec_gen", "f"],
+        start=2020,
+        end=2023,
+    )
+    annual_f = wris.to_wide(df, value_col="f", freq="YE")
+    ```
+
 === "Reservoir Storage"
 
     ```python
@@ -95,7 +110,7 @@ Omit `freq=` to keep original observation timestamps, and pass `agg=` *(default 
 | `monsoon` | June–September |
 | `post_monsoon` | October–December |
 
-The primary value column (`discharge_cumecs`, `depth_m`, `storage_bcm`, or `inflow_cumecs`) and time column (`datetime` or `date`) are detected automatically; pass `value_col=` to summarize another variable (required for surface water quality tables from `wris.swq()`). Station or reservoir metadata (including `mode` when present, so manual and telemetric series remain separate) is preserved. By default (`agg="mean"`, `pivot=False`), each row reports `year`, `season`, `value`, and `count`; pass `pivot=True` to pivot `value` into chronologically ordered `<year>_<season>` columns.
+The primary value column (`discharge_cumecs`, `depth_m`, `storage_bcm`, or `inflow_cumecs`) and time column (`datetime` or `date`) are detected automatically; pass `value_col=` to summarize another variable (required for surface water quality tables from `wris.swq()` and groundwater quality tables from `wris.gwq()`). Station or reservoir metadata (including `mode` when present, so manual and telemetric series remain separate) is preserved. By default (`agg="mean"`, `pivot=False`), each row reports `year`, `season`, `value`, and `count`; pass `pivot=True` to pivot `value` into chronologically ordered `<year>_<season>` columns.
 
 === "River Discharge"
 
@@ -123,6 +138,15 @@ The primary value column (`discharge_cumecs`, `depth_m`, `storage_bcm`, or `infl
 
     wq = wris.swq(basin="Ganga", parameters=["_do", "ph_gen"], start=2022, end=2024)
     seasonal_do = wris.seasonal_summary(wq, value_col="_do", pivot=True)
+    ```
+
+=== "Groundwater Quality"
+
+    ```python
+    import wrislib as wris
+
+    kl_wq = wris.gwq(state="Kerala", parameters=["ec_gen", "no3"], start=2020, end=2023)
+    seasonal_ec = wris.seasonal_summary(kl_wq, value_col="ec_gen", pivot=True)
     ```
 
 === "Reservoir Storage"
@@ -179,7 +203,7 @@ wris.export(wide, "outputs/cauvery_storage_wide.csv")
 
 ### Export During Fetch
 
-Pass `out=` to `wris.discharge()`, `wris.groundwater()`, `wris.swq()`, `wris.reservoir()`, or `wris.reservoir_operations()` to write results directly to disk while returning the DataFrame:
+Pass `out=` to `wris.discharge()`, `wris.groundwater()`, `wris.swq()`, `wris.gwq()`, `wris.reservoir()`, or `wris.reservoir_operations()` to write results directly to disk while returning the DataFrame:
 
 ```python
 import wrislib as wris

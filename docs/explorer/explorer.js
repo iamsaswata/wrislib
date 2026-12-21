@@ -210,7 +210,7 @@ window.WrisExplorer = (function () {
     return await res.json();
   }
 
-  function buildSwqDatasetStore(raw) {
+  function buildWqDatasetStore(raw) {
     const c = raw.cols;
     const d = raw.dict;
     const n = c.code.length;
@@ -237,6 +237,7 @@ window.WrisExplorer = (function () {
       const bas = c.b[i] >= 0 ? d.basin[c.b[i]] : "";
       const sub = c.sb[i] >= 0 ? d.sub_basin[c.sb[i]] : "";
       const ag = c.a[i] >= 0 ? d.agency[c.a[i]] : "";
+      const wt = c.wt && d.well_type && c.wt[i] >= 0 ? d.well_type[c.wt[i]] : "";
       const pIndices = Array.isArray(c.p[i]) ? c.p[i] : [];
       paramSets[i] = new Set(pIndices);
       if (bas) basinCounts[bas] = (basinCounts[bas] || 0) + 1;
@@ -254,7 +255,9 @@ window.WrisExplorer = (function () {
         " " +
         sub +
         " " +
-        ag
+        ag +
+        " " +
+        wt
       ).toLowerCase();
     }
 
@@ -311,6 +314,9 @@ window.WrisExplorer = (function () {
           basin: c.b[idx] >= 0 ? d.basin[c.b[idx]] : null,
           sub_basin: c.sb[idx] >= 0 ? d.sub_basin[c.sb[idx]] : null,
           agency: c.a[idx] >= 0 ? d.agency[c.a[idx]] : null,
+          ...(c.wt && d.well_type ? { well_type: c.wt[idx] >= 0 ? d.well_type[c.wt[idx]] : null } : {}),
+          ...(c.depth ? { well_depth_m: c.depth[idx] } : {}),
+          ...(c.aq && d.aquifer ? { aquifer_type: c.aq[idx] >= 0 ? d.aquifer[c.aq[idx]] : null } : {}),
           n_samples: c.n ? c.n[idx] : null,
           date_range: dateRange,
           parameters_count: measured.length,
@@ -354,12 +360,13 @@ window.WrisExplorer = (function () {
     `;
   }
 
-  function appendSwqParametersArg(args, filters, store, selIdx) {
+  function appendWqParametersArg(args, filters, store, selIdx, datasetId) {
     if (filters && filters.parameter) {
       args.push(`parameters=${JSON.stringify(filters.parameter)}`);
       return;
     }
-    const defaults = ["_do", "bod3_27", "ph_gen"];
+    const defaults =
+      datasetId === "gwq" ? ["ec_gen", "f", "no3"] : ["_do", "bod3_27", "ph_gen"];
     if (
       Array.isArray(selIdx) &&
       selIdx.length === 1 &&
@@ -375,12 +382,15 @@ window.WrisExplorer = (function () {
         return;
       }
     }
-    args.push('parameters=["_do", "bod3_27", "ph_gen"]');
+    args.push(`parameters=[${defaults.map((p) => JSON.stringify(p)).join(", ")}]`);
   }
 
   function buildDatasetStore(ds, raw) {
-    if (raw && raw.format === "dict_columnar_swq_v1") {
-      return buildSwqDatasetStore(raw);
+    if (
+      raw &&
+      (raw.format === "dict_columnar_swq_v1" || raw.format === "dict_columnar_gwq_v1")
+    ) {
+      return buildWqDatasetStore(raw);
     }
     if (raw && raw.format === "dict_columnar_v1" && raw.cols && raw.dict) {
       const c = raw.cols;
@@ -1156,7 +1166,10 @@ window.WrisExplorer = (function () {
       this.popup.remove();
       this._syncClusterColors();
       if (!this.boundaryUserOverride) {
-        this.boundaryMode = (ds.id === "discharge" || ds.id === "swq") ? "basins" : "states";
+        this.boundaryMode =
+          ds.id === "discharge" || ds.id === "swq" || ds.id === "gwq"
+            ? "basins"
+            : "states";
         this._applyBoundaryVisibility();
       }
       this._syncBoundarySelectionStates();
@@ -2238,7 +2251,10 @@ window.WrisExplorer = (function () {
     _appendFilterArgs(args, ds) {
       if (this.filters.basin) args.push(`basin=${JSON.stringify(this.filters.basin)}`);
       if (this.filters.state) args.push(`state=${JSON.stringify(this.filters.state)}`);
-      if ((ds.id === "groundwater" || ds.id === "discharge" || ds.id === "swq") && this.filters.agency) {
+      if (
+        (ds.id === "groundwater" || ds.id === "discharge" || ds.id === "swq" || ds.id === "gwq") &&
+        this.filters.agency
+      ) {
         args.push(`agency=${JSON.stringify(this.filters.agency)}`);
       }
       if ((ds.id === "groundwater" || ds.id === "discharge") && this.filters.category) {
@@ -2322,13 +2338,19 @@ window.WrisExplorer = (function () {
       } else {
         this._appendFilterArgs(args, ds);
         if (args.length === 0) {
-          args.push(ds.id === "groundwater" ? 'state="Maharashtra"' : 'basin="Krishna"');
+          args.push(
+            ds.id === "groundwater"
+              ? 'state="Maharashtra"'
+              : ds.id === "gwq"
+                ? 'state="Rajasthan"'
+                : 'basin="Krishna"'
+          );
         }
       }
 
       if (lines.length === 1) lines.push("");
-      if (ds.id === "swq") {
-        appendSwqParametersArg(args, this.filters, this.store, selIdx);
+      if (ds.id === "swq" || ds.id === "gwq") {
+        appendWqParametersArg(args, this.filters, this.store, selIdx, ds.id);
       }
       dateArgs.forEach((a) => args.push(a));
 
@@ -2454,7 +2476,9 @@ window.WrisExplorer = (function () {
         `<div class="meta-item"><div class="meta-label">Coordinates</div><div class="meta-value mono">${Number(rec.lat).toFixed(3)}, ${Number(rec.lon).toFixed(3)}</div></div>`
       );
       const paramsHtml =
-        ds.id === "swq" ? renderSwqMeasuredParamsHtml(rec.parameters, escapeHtml) : "";
+        ds.id === "swq" || ds.id === "gwq"
+          ? renderSwqMeasuredParamsHtml(rec.parameters, escapeHtml)
+          : "";
       return `
         <div class="popup-card">
           <div class="popup-title">${escapeHtml(rec.name)}</div>

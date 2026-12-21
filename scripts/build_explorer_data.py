@@ -716,7 +716,7 @@ def build_manifest(
             {
                 "id": "swq",
                 "label": "Surface Water Quality",
-                "short_label": "Water Quality",
+                "short_label": "Surface WQ",
                 "unit_singular": "station",
                 "unit_plural": "stations",
                 "data_file": "data/swq.json",
@@ -739,6 +739,40 @@ def build_manifest(
                     {"key": "basin", "label": "Basin"},
                     {"key": "sub_basin", "label": "Sub-basin"},
                     {"key": "agency", "label": "Agency"},
+                    {"key": "n_samples", "label": "Samples"},
+                    {"key": "date_range", "label": "Record"},
+                    {"key": "parameters_count", "label": "Parameters"},
+                ],
+            },
+            {
+                "id": "gwq",
+                "label": "Groundwater Quality",
+                "short_label": "Groundwater WQ",
+                "unit_singular": "well",
+                "unit_plural": "wells",
+                "data_file": "data/gwq.json",
+                "count": counts.get("gwq", 0),
+                "accent": "#0d9488",
+                "id_field": "id",
+                "python_fn": "wris.gwq",
+                "id_kwarg": "station",
+                "default_start": 2020,
+                "default_end": 2025,
+                "cluster": True,
+                "has_parameter_filter": True,
+                "categoryField": None,
+                "categoryLabel": None,
+                "marker_radius": 4.0,
+                "categories": [],
+                "detail_fields": [
+                    {"key": "state", "label": "State"},
+                    {"key": "district", "label": "District"},
+                    {"key": "basin", "label": "Basin"},
+                    {"key": "sub_basin", "label": "Sub-basin"},
+                    {"key": "agency", "label": "Agency"},
+                    {"key": "well_type", "label": "Well Type"},
+                    {"key": "well_depth_m", "label": "Well Depth", "suffix": " m"},
+                    {"key": "aquifer_type", "label": "Aquifer"},
                     {"key": "n_samples", "label": "Samples"},
                     {"key": "date_range", "label": "Record"},
                     {"key": "parameters_count", "label": "Parameters"},
@@ -819,6 +853,7 @@ def build_explorer_data(
     swq_catalog: Path | None = None,
     swq_data: Path | None = None,
     swq_parameters: Path | None = None,
+    gwq_json: Path | None = None,
     boundaries_stations: Path | None = None,
     subbasins_geojson: Path | None = None,
     states_geojson: Path | None = None,
@@ -911,6 +946,19 @@ def build_explorer_data(
                 existing_swq_payload = json.load(fh)
             swq_count = int(existing_swq_payload.get("count", 0))
 
+    gwq_path: Path | None = None
+    gwq_count = 0
+    if gwq_json is not None:
+        gwq_path = out_dir / "gwq.json"
+        gwq_path.write_bytes(Path(gwq_json).read_bytes())
+    else:
+        existing_gwq = out_dir / "gwq.json"
+        if existing_gwq.exists():
+            gwq_path = existing_gwq
+    if gwq_path is not None and gwq_path.exists():
+        with open(gwq_path, "r", encoding="utf-8") as fh:
+            gwq_count = int(json.load(fh).get("count", 0))
+
     manifest_path = build_manifest(
         out_dir,
         {
@@ -919,6 +967,7 @@ def build_explorer_data(
             "groundwater": gw_total,
             "discharge": discharge_count,
             "swq": swq_count,
+            "gwq": gwq_count,
         },
     )
     elapsed = time.perf_counter() - t0
@@ -933,6 +982,7 @@ def build_explorer_data(
             "groundwater.json": gw_path,
             "discharge.json": discharge_path,
             "swq.json": swq_path,
+            "gwq.json": gwq_path,
             "manifest.json": manifest_path,
         },
         "counts": {
@@ -946,6 +996,7 @@ def build_explorer_data(
             "groundwater_agencies": gw_agencies,
             "discharge": discharge_count,
             "swq": swq_count,
+            "gwq": gwq_count,
         },
         "groundwater_gzip_kb": gw_gz_kb,
         "swq_gzip_kb": swq_gz_kb,
@@ -995,6 +1046,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Path to swq_parameters.parquet for generating swq.json.",
     )
     parser.add_argument(
+        "--gwq-json",
+        type=Path,
+        default=None,
+        help="Path to prebuilt gwq.json to include in Explorer assets.",
+    )
+    parser.add_argument(
         "--boundaries-stations",
         type=Path,
         default=None,
@@ -1024,6 +1081,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         swq_catalog=args.swq_catalog,
         swq_data=args.swq_data,
         swq_parameters=args.swq_parameters,
+        gwq_json=args.gwq_json,
         boundaries_stations=args.boundaries_stations,
         subbasins_geojson=args.subbasins_geojson,
         states_geojson=args.states_geojson,
@@ -1040,7 +1098,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"groundwater={counts['groundwater']} "
         f"(states={counts['groundwater_states']}, agencies={counts['groundwater_agencies']}, "
         f"gzip={summary['groundwater_gzip_kb']:.1f} KB), "
-        f"discharge={counts['discharge']}, swq={counts['swq']} in {summary['elapsed_s']:.2f}s"
+        f"discharge={counts['discharge']}, swq={counts['swq']}, "
+        f"gwq={counts['gwq']} in {summary['elapsed_s']:.2f}s"
     )
     return 0
 

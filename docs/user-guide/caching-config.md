@@ -6,7 +6,7 @@ Manage the local cache, work offline, adjust session defaults, and configure pro
 
 ## Local Cache
 
-Caching is enabled by default (`cache=True`), storing downloaded observations locally as Parquet files so repeated queries return without re-downloading. River discharge and groundwater observations are cached per station by calendar year, so overlapping river, district, basin, polygon, and station queries reuse already-downloaded stations automatically. Surface water quality (`wris.swq()`, `wris.parameters("swq")`, and `wris.stations("swq")`) caches downloaded files locally under `swq/` for 7 days so repeated parameter queries read straight from disk.
+Caching is enabled by default (`cache=True`), storing downloaded observations locally as Parquet files so repeated queries return without re-downloading. River discharge and groundwater observations are cached per station by calendar year, so overlapping river, district, basin, polygon, and station queries reuse already-downloaded stations automatically. Surface water quality (`wris.swq()`, `wris.parameters("swq")`, and `wris.stations("swq")`) caches downloaded files locally under `swq/` for 7 days, and groundwater quality (`wris.gwq()`, `wris.parameters("gwq")`, and `wris.stations("gwq")`) caches downloaded files locally under `gwq/` for 7 days so repeated parameter queries read straight from disk.
 
 Completed calendar years or months stay cached locally, while the current period refreshes automatically (daily for river discharge, groundwater, and reservoir storage; hourly for reservoir operations).
 
@@ -19,7 +19,7 @@ Completed calendar years or months stay cached locally, while the current period
 
 Combining `offline=True` with `refresh=True` or `cache=False`, or combining `refresh=True` with `cache=False`, raises `ValueError`.
 
-These flags apply to `wris.discharge()`, `wris.groundwater()`, `wris.swq()`, `wris.reservoir()`, `wris.reservoir_operations()`, and catalog-backed discovery (`wris.parameters()`, `wris.stations()`, `wris.locations("discharge", ...)`, `wris.locations("groundwater", ...)`, `wris.locations("swq", ...)`). Once data is cached, subsequent runs can read it offline:
+These flags apply to `wris.discharge()`, `wris.groundwater()`, `wris.swq()`, `wris.gwq()`, `wris.reservoir()`, `wris.reservoir_operations()`, and catalog-backed discovery (`wris.parameters()`, `wris.stations()`, `wris.locations("discharge", ...)`, `wris.locations("groundwater", ...)`, `wris.locations("swq", ...)`, `wris.locations("gwq", ...)`). Once data is cached, subsequent runs can read it offline:
 
 ```python
 import wrislib as wris
@@ -51,7 +51,7 @@ summary = wris.cache.info()
 deleted = wris.cache.clear("groundwater")
 ```
 
-`wris.cache.info()` returns the cache path, file count, total size in bytes, and cached datasets. Pass a dataset name, alias (such as `"discharge"`, `"gw"`, or `"swq"` / `"surface_water_quality"`), or support store (`"catalog"`, `"boundaries"`, or `"bulletins"`) to `wris.cache.clear()` to remove only that store, or call it with no arguments to clear all cached data. `wris.cache.clear()` returns the number of deleted files and removes only files managed by `wrislib`, leaving any other files in the directory untouched.
+`wris.cache.info()` returns the cache path, file count, total size in bytes, and cached datasets. Pass a dataset name, alias (such as `"discharge"`, `"gw"`, `"swq"` / `"surface_water_quality"`, or `"gwq"` / `"groundwater_quality"`), or support store (`"catalog"`, `"boundaries"`, or `"bulletins"`) to `wris.cache.clear()` to remove only that store, or call it with no arguments to clear all cached data. `wris.cache.clear()` returns the number of deleted files and removes only files managed by `wrislib`, leaving any other files in the directory untouched.
 
 Default cache locations:
 
@@ -129,7 +129,7 @@ Route requests through an Indian proxy at the session, environment, or per-call 
     )
     ```
 
-Per-call `proxy=` is supported on `wris.discharge()`, `wris.groundwater()`, `wris.swq()`, `wris.reservoir()`, `wris.reservoir_operations()`, `wris.parameters()`, `wris.stations()`, and `wris.locations()`. Supported URL formats are `socks5h://host:port` (recommended for SOCKS5 because it resolves hostnames through the proxy), `socks5://host:port`, and `http://host:port` (or `http://user:pass@host:port`). SOCKS5 proxies work out of the box with no extra installation.
+Per-call `proxy=` is supported on `wris.discharge()`, `wris.groundwater()`, `wris.swq()`, `wris.gwq()`, `wris.reservoir()`, `wris.reservoir_operations()`, `wris.parameters()`, `wris.stations()`, and `wris.locations()`. Supported URL formats are `socks5h://host:port` (recommended for SOCKS5 because it resolves hostnames through the proxy), `socks5://host:port`, and `http://host:port` (or `http://user:pass@host:port`). SOCKS5 proxies work out of the box with no extra installation.
 
 ## TLS Verification
 

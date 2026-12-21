@@ -4,6 +4,11 @@ All notable changes to `wrislib` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Groundwater Quality (`wris.gwq()`):** Nationwide field and laboratory groundwater quality observations across 40,866 monitoring wells (CGWB, CPCB, and state groundwater agencies, 1972 to present) and 52 measured India-WRIS parameters, with `parameters=` selection, `drop_empty=True`, and administrative, basin, and spatial filters.
+- **GWQ Discovery and Configuration:** Added `wris.parameters("gwq")`, `wris.stations("gwq", parameter=...)` (with `well_type`, `aquifer_type`, and `well_depth_m`), `wris.locations("gwq")`, `wris.agencies("gwq")`, `GwqCatalog`, `wris.cache.clear("gwq")`, and `wris.configure(gwq_data_url=..., gwq_catalog_url=..., gwq_parameters_url=...)`.
+- **GWQ Transforms, Explorer Tab, and Documentation:** Added `wris.to_wide()` and `wris.seasonal_summary()` support for GWQ tables, the Groundwater Quality tab in the Interactive Station Explorer (clustered default with Dots toggle, parameter filter, and well metadata), and the Groundwater Quality dataset guide with a light- and dark-theme Rajasthan fluoride plot.
+
 ## [0.5.0] - 2026-12-20
 
 ### Added

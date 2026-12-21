@@ -24,6 +24,11 @@ def is_swq_frame(
     cols = set(df.columns)
     if cols & set(standard_value_cols):
         return False
+    dataset = df.attrs.get("dataset")
+    if dataset == "swq":
+        return True
+    if isinstance(dataset, str) and dataset.strip():
+        return False
     if "sample_collection_id" in cols:
         return True
     if "station_code" in cols and bool(cols & SWQ_ALL_PARAMETER_SET):

@@ -337,3 +337,50 @@ def test_build_agencies_swq_catalog_and_preserve(tmp_path: Path) -> None:
                 "--skip-network",
             ]
         )
+
+
+def test_build_agencies_gwq_catalog_and_preserve(tmp_path: Path) -> None:
+    gwq_path = tmp_path / "gwq_catalog.parquet"
+    pd.DataFrame(
+        [
+            {"station_code": "G1", "state": "Orissa", "agency": "CGWB"},
+            {"station_code": "G2", "state": "Rajasthan", "agency": "Rajasthan GW"},
+            {"station_code": "G3", "state": "Rajasthan", "agency": "CGWB"},
+        ]
+    ).to_parquet(gwq_path, index=False)
+
+    out_path = tmp_path / "agencies.json"
+    rc = build_agencies.main(
+        [
+            "--gwq-catalog",
+            str(gwq_path),
+            "--out",
+            str(out_path),
+            "--skip-network",
+        ]
+    )
+    assert rc == 0
+    payload = json.loads(out_path.read_text(encoding="utf-8"))
+    assert payload["datasets"]["gwq"] == [
+        {"agency": "CGWB", "state": "Odisha"},
+        {"agency": "CGWB", "state": "Rajasthan"},
+        {"agency": "Rajasthan GW", "state": "Rajasthan"},
+    ]
+
+    rc_2 = build_agencies.main(["--out", str(out_path), "--skip-network"])
+    assert rc_2 == 0
+    payload_2 = json.loads(out_path.read_text(encoding="utf-8"))
+    assert payload_2["datasets"]["gwq"] == payload["datasets"]["gwq"]
+
+    bad_path = tmp_path / "bad_gwq.parquet"
+    pd.DataFrame([{"station_code": "G1", "state": "Odisha"}]).to_parquet(bad_path, index=False)
+    with pytest.raises(ValueError, match="missing required"):
+        build_agencies.main(
+            [
+                "--gwq-catalog",
+                str(bad_path),
+                "--out",
+                str(out_path),
+                "--skip-network",
+            ]
+        )

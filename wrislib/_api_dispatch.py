@@ -13,6 +13,7 @@ from .core.datasets import get_dataset
 from .discharge.engine import discover_discharge_locations, discover_discharge_stations
 from .exceptions import DataNotAvailableError
 from .groundwater.engine import discover_groundwater_stations
+from .gwq.engine import discover_gwq_locations, discover_gwq_stations
 from .reservoir.operations import get_ffs_registry
 from .reservoir.registry import get_reservoir_registry
 from .swq.engine import discover_swq_locations, discover_swq_stations
@@ -107,6 +108,24 @@ def dispatch_locations(
             level, state=state, basin=basin, basin_child="sub_basin"
         )
         return discover_swq_locations(
+            resolved_level,
+            state=state,
+            basin=basin,
+            search=search,
+            boundary=boundary,
+            boundary_url=boundary_url,
+            cache=cache,
+            cache_dir=cache_dir,
+            catalog_url=catalog_url,
+            offline=offline,
+            refresh=refresh,
+            proxy=proxy,
+        )
+    if spec.name == "gwq":
+        resolved_level = resolve_location_level(
+            level, state=state, basin=basin, basin_child="sub_basin"
+        )
+        return discover_gwq_locations(
             resolved_level,
             state=state,
             basin=basin,
@@ -286,6 +305,41 @@ def dispatch_stations(
                 "use wris.swq() with dates to fetch observations."
             )
         return discover_swq_stations(
+            station=station,
+            state=state,
+            district=district,
+            basin=basin,
+            sub_basin=sub_basin,
+            agency=agency,
+            parameter=parameter,
+            search=search,
+            near=near,
+            bbox=bbox,
+            geometry=geometry,
+            boundary=boundary,
+            boundary_url=boundary_url,
+            cache=cache,
+            cache_dir=cache_dir,
+            catalog_url=catalog_url,
+            offline=offline,
+            refresh=refresh,
+            proxy=proxy,
+        )
+    if spec.name == "gwq":
+        unsupported = []
+        if river is not None:
+            unsupported.append("river")
+        if not isinstance(mode, str) or mode.strip().lower() != "all":
+            unsupported.append("mode")
+        if unsupported:
+            names_str = ", ".join(unsupported)
+            raise ValueError(f"GWQ station searches do not support: {names_str}.")
+        if start is not None or end is not None:
+            raise ValueError(
+                "GWQ station searches do not accept start or end; "
+                "use wris.gwq() with dates to fetch observations."
+            )
+        return discover_gwq_stations(
             station=station,
             state=state,
             district=district,

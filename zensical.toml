@@ -20,6 +20,7 @@ nav = [
     { "River Discharge" = "datasets/discharge.md" },
     { "Groundwater" = "datasets/groundwater.md" },
     { "Surface Water Quality" = "datasets/swq.md" },
+    { "Groundwater Quality" = "datasets/gwq.md" },
     { "Reservoir Storage" = "datasets/reservoir-storage.md" },
     { "Reservoir Operations" = "datasets/reservoir-operations.md" },
   ] },

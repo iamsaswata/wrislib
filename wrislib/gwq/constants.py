@@ -1,0 +1,286 @@
+from __future__ import annotations
+
+from ..config import DEFAULT_DATA_RELEASE_BASE_URL
+
+GWQ_DATASET_NAME: str = "gwq"
+GWQ_DATASET_ALIASES: frozenset[str] = frozenset(
+    {
+        "gwq",
+        "groundwater_quality",
+        "groundwater quality",
+        "ground_water_quality",
+        "ground water quality",
+    }
+)
+
+GWQ_STORE_DIR_NAME: str = "gwq"
+GWQ_DATA_FILE_NAME: str = "gwq_data.parquet"
+GWQ_CATALOG_FILE_NAME: str = "gwq_catalog.parquet"
+GWQ_PARAMETERS_FILE_NAME: str = "gwq_parameters.parquet"
+
+DEFAULT_GWQ_DATA_URL: str = f"{DEFAULT_DATA_RELEASE_BASE_URL}/{GWQ_DATA_FILE_NAME}"
+DEFAULT_GWQ_CATALOG_URL: str = f"{DEFAULT_DATA_RELEASE_BASE_URL}/{GWQ_CATALOG_FILE_NAME}"
+DEFAULT_GWQ_PARAMETERS_URL: str = (
+    f"{DEFAULT_DATA_RELEASE_BASE_URL}/{GWQ_PARAMETERS_FILE_NAME}"
+)
+
+GWQ_METADATA_COLUMNS: tuple[str, ...] = (
+    "station_code",
+    "station_name",
+    "state",
+    "district",
+    "basin",
+    "sub_basin",
+    "agency",
+    "latitude",
+    "longitude",
+    "datetime",
+    "sample_collection_id",
+    "objectid",
+)
+GWQ_METADATA_COLUMN_SET: frozenset[str] = frozenset(GWQ_METADATA_COLUMNS)
+GWQ_FLOAT_METADATA_COLUMNS: frozenset[str] = frozenset({"latitude", "longitude"})
+GWQ_INT_METADATA_COLUMNS: frozenset[str] = frozenset({"sample_collection_id", "objectid"})
+
+GWQ_CATALOG_REQUIRED_COLUMNS: tuple[str, ...] = (
+    "station_code",
+    "station_name",
+    "state",
+    "district",
+    "basin",
+    "sub_basin",
+    "agency",
+    "latitude",
+    "longitude",
+)
+GWQ_CATALOG_OPTIONAL_COLUMNS: tuple[str, ...] = (
+    "well_type",
+    "aquifer_type",
+    "well_depth_m",
+    "n_samples",
+    "n_rows",
+    "date_min",
+    "date_max",
+    "n_parameters",
+    "parameters",
+    "measured_parameters",
+)
+GWQ_CATALOG_FLOAT_COLUMNS: frozenset[str] = frozenset(
+    {"latitude", "longitude", "well_depth_m"}
+)
+GWQ_WELL_METADATA_COLUMNS: frozenset[str] = frozenset(
+    {"well_type", "aquifer_type", "well_depth_m"}
+)
+
+GWQ_PARAMETER_REQUIRED_COLUMNS: tuple[str, ...] = (
+    "parameter",
+    "wris_label",
+    "reported_unit",
+    "n_rows",
+    "n_stations",
+    "date_min",
+    "date_max",
+    "note",
+)
+GWQ_PARAMETER_COLUMNS: tuple[str, ...] = (
+    "parameter",
+    "wris_label",
+    "reported_unit",
+    "category",
+    "n_rows",
+    "n_stations",
+    "date_min",
+    "date_max",
+    "note",
+)
+
+GWQ_LOCATION_LEVELS: tuple[str, ...] = (
+    "state",
+    "district",
+    "basin",
+    "sub_basin",
+)
+
+GWQ_ALL_PARAMETERS: tuple[str, ...] = (
+    "_24d",
+    "_401",
+    "ag",
+    "al",
+    "aldrin",
+    "alk_phen",
+    "alk_tot",
+    "_as",
+    "b",
+    "barium",
+    "bhc",
+    "bod3_27",
+    "ca",
+    "carbon_14",
+    "cd",
+    "chlf_a",
+    "cl",
+    "cn",
+    "co3",
+    "cocci",
+    "cod",
+    "colour_cod",
+    "cr",
+    "cu",
+    "ddt",
+    "dieldrin",
+    "_do",
+    "d_o",
+    "d_o_",
+    "do_sat_",
+    "ec_fld",
+    "ec_gen",
+    "endos",
+    "f",
+    "fcol_mpn",
+    "fe",
+    "har_ca",
+    "har_total",
+    "hco3",
+    "hg",
+    "k",
+    "mg",
+    "mn",
+    "na",
+    "na_",
+    "nh3_n",
+    "ni",
+    "no2_n",
+    "no2_no3",
+    "no3_n",
+    "odour_code",
+    "o_po4_p",
+    "org_n",
+    "oxygen_18",
+    "pah",
+    "pb",
+    "pcb",
+    "ph",
+    "phenols",
+    "ph_fld",
+    "ph_gen",
+    "p_tot",
+    "radon",
+    "rsc",
+    "sar",
+    "se",
+    "secchi",
+    "sio2",
+    "sio3",
+    "so4",
+    "ss",
+    "strontium",
+    "tcol_mpn",
+    "tds",
+    "temp",
+    "test",
+    "toc",
+    "tritium",
+    "ts",
+    "turb",
+    "uranium",
+    "zn",
+    "no2__n",
+    "caco3",
+    "mgcaco3",
+    "bod",
+    "har_mg",
+    "chlorine",
+    "f_r_cl2",
+    "n_amonia",
+    "no3",
+    "po4",
+    "resis_01",
+    "salinity",
+    "sulphide",
+    "rn",
+    "rs_cl",
+)
+GWQ_ALL_PARAMETER_SET: frozenset[str] = frozenset(GWQ_ALL_PARAMETERS)
+
+GWQ_POPULATED_PARAMETERS: tuple[str, ...] = (
+    "alk_tot",
+    "_as",
+    "b",
+    "bod3_27",
+    "ca",
+    "cd",
+    "cl",
+    "co3",
+    "cocci",
+    "cod",
+    "cr",
+    "cu",
+    "_do",
+    "ec_fld",
+    "ec_gen",
+    "f",
+    "fcol_mpn",
+    "fe",
+    "har_ca",
+    "har_total",
+    "hco3",
+    "hg",
+    "k",
+    "mg",
+    "mn",
+    "na",
+    "na_",
+    "nh3_n",
+    "ni",
+    "no2_n",
+    "no2_no3",
+    "no3_n",
+    "o_po4_p",
+    "pb",
+    "ph_fld",
+    "ph_gen",
+    "rsc",
+    "sar",
+    "se",
+    "sio2",
+    "so4",
+    "tcol_mpn",
+    "tds",
+    "temp",
+    "ts",
+    "turb",
+    "uranium",
+    "zn",
+    "har_mg",
+    "no3",
+    "po4",
+    "rn",
+)
+GWQ_POPULATED_PARAMETER_SET: frozenset[str] = frozenset(GWQ_POPULATED_PARAMETERS)
+
+__all__ = [
+    "DEFAULT_GWQ_CATALOG_URL",
+    "DEFAULT_GWQ_DATA_URL",
+    "DEFAULT_GWQ_PARAMETERS_URL",
+    "GWQ_ALL_PARAMETERS",
+    "GWQ_ALL_PARAMETER_SET",
+    "GWQ_CATALOG_FILE_NAME",
+    "GWQ_CATALOG_FLOAT_COLUMNS",
+    "GWQ_CATALOG_OPTIONAL_COLUMNS",
+    "GWQ_CATALOG_REQUIRED_COLUMNS",
+    "GWQ_DATA_FILE_NAME",
+    "GWQ_DATASET_ALIASES",
+    "GWQ_DATASET_NAME",
+    "GWQ_FLOAT_METADATA_COLUMNS",
+    "GWQ_INT_METADATA_COLUMNS",
+    "GWQ_LOCATION_LEVELS",
+    "GWQ_METADATA_COLUMNS",
+    "GWQ_METADATA_COLUMN_SET",
+    "GWQ_PARAMETERS_FILE_NAME",
+    "GWQ_PARAMETER_COLUMNS",
+    "GWQ_PARAMETER_REQUIRED_COLUMNS",
+    "GWQ_POPULATED_PARAMETERS",
+    "GWQ_POPULATED_PARAMETER_SET",
+    "GWQ_STORE_DIR_NAME",
+    "GWQ_WELL_METADATA_COLUMNS",
+]

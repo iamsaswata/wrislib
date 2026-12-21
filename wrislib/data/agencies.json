@@ -415,6 +415,340 @@
         "state": "West Bengal"
       }
     ],
+    "gwq": [
+      {
+        "agency": "CGWB",
+        "state": "Andaman and Nicobar Islands"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Andhra Pradesh"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Andhra Pradesh"
+      },
+      {
+        "agency": "Tamil Nadu SW GW",
+        "state": "Andhra Pradesh"
+      },
+      {
+        "agency": "Telangana GW",
+        "state": "Andhra Pradesh"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Arunachal Pradesh"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Assam"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Assam"
+      },
+      {
+        "agency": "West Bengal GW",
+        "state": "Assam"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Bihar"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Bihar"
+      },
+      {
+        "agency": "West Bengal GW",
+        "state": "Bihar"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Chandigarh"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Chandigarh"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Chhattisgarh"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Chhattisgarh"
+      },
+      {
+        "agency": "Chhattisgarh GW",
+        "state": "Chhattisgarh"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Delhi"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Delhi"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Goa"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Goa"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Gujarat"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Gujarat"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Haryana"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Haryana"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Himachal Pradesh"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Himachal Pradesh"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Jammu and Kashmir"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Jammu and Kashmir"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Jharkhand"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Jharkhand"
+      },
+      {
+        "agency": "West Bengal GW",
+        "state": "Jharkhand"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Karnataka"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Karnataka"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Kerala"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Kerala"
+      },
+      {
+        "agency": "Kerala GW",
+        "state": "Kerala"
+      },
+      {
+        "agency": "Tamil Nadu SW GW",
+        "state": "Kerala"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Lakshadweep"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Madhya Pradesh"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Madhya Pradesh"
+      },
+      {
+        "agency": "Rajasthan GW",
+        "state": "Madhya Pradesh"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Maharashtra"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Maharashtra"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Manipur"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Meghalaya"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Meghalaya"
+      },
+      {
+        "agency": "Meghalaya",
+        "state": "Meghalaya"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Mizoram"
+      },
+      {
+        "agency": "Mizoram",
+        "state": "Mizoram"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Nagaland"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Nagaland"
+      },
+      {
+        "agency": "Nagaland",
+        "state": "Nagaland"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Odisha"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Odisha"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Puducherry"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Puducherry"
+      },
+      {
+        "agency": "Kerala GW",
+        "state": "Puducherry"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Punjab"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Punjab"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Rajasthan"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Rajasthan"
+      },
+      {
+        "agency": "Rajasthan GW",
+        "state": "Rajasthan"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Tamil Nadu"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Tamil Nadu"
+      },
+      {
+        "agency": "Kerala GW",
+        "state": "Tamil Nadu"
+      },
+      {
+        "agency": "Tamil Nadu SW GW",
+        "state": "Tamil Nadu"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Telangana"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Telangana"
+      },
+      {
+        "agency": "Telangana GW",
+        "state": "Telangana"
+      },
+      {
+        "agency": "CGWB",
+        "state": "The Dadra and Nagar Haveli and Daman and Diu"
+      },
+      {
+        "agency": "CPCB",
+        "state": "The Dadra and Nagar Haveli and Daman and Diu"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Tripura"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Tripura"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Uttar Pradesh"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Uttar Pradesh"
+      },
+      {
+        "agency": "Rajasthan GW",
+        "state": "Uttar Pradesh"
+      },
+      {
+        "agency": "CGWB",
+        "state": "Uttarakhand"
+      },
+      {
+        "agency": "CPCB",
+        "state": "Uttarakhand"
+      },
+      {
+        "agency": "Uttarakhand",
+        "state": "Uttarakhand"
+      },
+      {
+        "agency": "CGWB",
+        "state": "West Bengal"
+      },
+      {
+        "agency": "CPCB",
+        "state": "West Bengal"
+      },
+      {
+        "agency": "West Bengal GW",
+        "state": "West Bengal"
+      }
+    ],
     "reservoir": [
       {
         "agency": "APWRIMS",

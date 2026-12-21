@@ -28,6 +28,13 @@ Hydrological time series and station catalogs from India's official water-resour
 </div>
 
 <div class="dataset-card" markdown="1">
+<div class="dataset-card-fn">wris.gwq()</div>
+<div class="dataset-card-title" markdown="1">[Groundwater Quality](gwq.md)</div>
+<p class="dataset-card-desc">Field and laboratory groundwater quality across 52 measured India-WRIS parameters from CGWB, CPCB, and state groundwater agencies.</p>
+<div class="dataset-card-meta">CGWB, CPCB, and state agencies · 1972 to present · Grab samples</div>
+</div>
+
+<div class="dataset-card" markdown="1">
 <div class="dataset-card-fn">wris.reservoir()</div>
 <div class="dataset-card-title" markdown="1">[Reservoir Storage](reservoir-storage.md)</div>
 <p class="dataset-card-desc">Multi-decade water surface elevation, live storage, and 10-year normals across Central Water Commission (CWC) and state reservoirs.</p>
@@ -50,6 +57,7 @@ Hydrological time series and station catalogs from India's official water-resour
 | [**River Discharge**](discharge.md) | `wris.discharge()` | Daily and sub&#8209;hourly | Public river gauges (CWC and state agencies) | <span class="unit-pill">m³/s</span> |
 | [**Groundwater**](groundwater.md) | `wris.groundwater()` | Seasonal and 6&#8209;hourly | Pan-India (Central Ground Water Board and state boards) | <span class="unit-pill">m bgl</span> |
 | [**Surface Water Quality**](swq.md) | `wris.swq()` | Grab samples | Pan-India rivers, lakes, and reservoirs (CWC, CPCB, and state agencies), 1963–present | Varies by parameter (`wris.parameters("swq")`) |
+| [**Groundwater Quality**](gwq.md) | `wris.gwq()` | Grab samples | Pan-India monitoring wells (CGWB, CPCB, and state agencies), 1972 to present | Varies by parameter (`wris.parameters("gwq")`) |
 | [**Reservoir Storage**](reservoir-storage.md) | `wris.reservoir()` | Weekly and historical daily | Pan-India (CWC and state agencies), 1991–present | <span class="unit-pill">BCM</span> <span class="unit-pill">m MSL</span> |
 | [**Reservoir Operations**](reservoir-operations.md) | `wris.reservoir_operations()` | Hourly and sub&#8209;daily | Pan-India (CWC Flood Forecast System), ~2014–present | <span class="unit-pill">m³/s</span> <span class="unit-pill">m MSL</span> <span class="unit-pill">MCM</span> <span class="unit-pill">mm</span> |
 

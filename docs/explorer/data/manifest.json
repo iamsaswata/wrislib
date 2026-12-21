@@ -140,7 +140,7 @@
     {
       "id": "swq",
       "label": "Surface Water Quality",
-      "short_label": "Water Quality",
+      "short_label": "Surface WQ",
       "unit_singular": "station",
       "unit_plural": "stations",
       "data_file": "data/swq.json",
@@ -177,6 +177,74 @@
         {
           "key": "agency",
           "label": "Agency"
+        },
+        {
+          "key": "n_samples",
+          "label": "Samples"
+        },
+        {
+          "key": "date_range",
+          "label": "Record"
+        },
+        {
+          "key": "parameters_count",
+          "label": "Parameters"
+        }
+      ]
+    },
+    {
+      "id": "gwq",
+      "label": "Groundwater Quality",
+      "short_label": "Groundwater WQ",
+      "unit_singular": "well",
+      "unit_plural": "wells",
+      "data_file": "data/gwq.json",
+      "count": 40866,
+      "accent": "#0d9488",
+      "id_field": "id",
+      "python_fn": "wris.gwq",
+      "id_kwarg": "station",
+      "default_start": 2020,
+      "default_end": 2025,
+      "cluster": true,
+      "has_parameter_filter": true,
+      "categoryField": null,
+      "categoryLabel": null,
+      "marker_radius": 4.0,
+      "categories": [],
+      "detail_fields": [
+        {
+          "key": "state",
+          "label": "State"
+        },
+        {
+          "key": "district",
+          "label": "District"
+        },
+        {
+          "key": "basin",
+          "label": "Basin"
+        },
+        {
+          "key": "sub_basin",
+          "label": "Sub-basin"
+        },
+        {
+          "key": "agency",
+          "label": "Agency"
+        },
+        {
+          "key": "well_type",
+          "label": "Well Type"
+        },
+        {
+          "key": "well_depth_m",
+          "label": "Well Depth",
+          "suffix": " m"
+        },
+        {
+          "key": "aquifer_type",
+          "label": "Aquifer"
         },
         {
           "key": "n_samples",

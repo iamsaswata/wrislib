@@ -925,7 +925,7 @@ select {
   display: flex;
 }
 
-@media (max-width: 1420px) {
+@media (max-width: 1520px) {
   .float-top-right {
     top: 64px;
   }
