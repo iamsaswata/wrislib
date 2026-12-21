@@ -1,12 +1,12 @@
-# Configuration
+# Caching and Settings
 
 <p class="page-lead">
-Manage the local cache, work offline, adjust session defaults, and configure proxies, HTTPS certificates, or reusable sessions.
+Manage the local cache, work offline, adjust default settings, and configure proxies, custom SSL certificates, or reusable sessions.
 </p>
 
 ## Local Cache
 
-Caching is enabled by default (`cache=True`), storing downloaded observations locally as Parquet files so repeated queries return without re-downloading. River discharge and groundwater observations are cached per station by calendar year, so overlapping river, district, basin, polygon, and station queries reuse already-downloaded stations automatically. Surface water quality (`wris.swq()`, `wris.parameters("swq")`, and `wris.stations("swq")`) and groundwater quality (`wris.gwq()`, `wris.parameters("gwq")`, and `wris.stations("gwq")`) cache downloaded files locally under `swq/` and `gwq/` for 7 days so repeated parameter queries read straight from disk.
+Caching is enabled by default (`cache=True`), saving downloaded observations locally as Parquet files so repeated queries do not re-download data. River discharge and groundwater observations are cached per station by calendar year, so overlapping river, district, basin, polygon, and station queries reuse already-downloaded stations automatically. Surface water quality (`wris.swq()`, `wris.parameters("swq")`, and `wris.stations("swq")`) and groundwater quality (`wris.gwq()`, `wris.parameters("gwq")`, and `wris.stations("gwq")`) cache downloaded files locally for 7 days so repeated parameter queries reuse local copies.
 
 Completed calendar years or months stay cached locally, while the current period refreshes automatically (daily for river discharge, groundwater, and reservoir storage; hourly for reservoir operations).
 
@@ -19,7 +19,7 @@ Completed calendar years or months stay cached locally, while the current period
 
 Combining `offline=True` with `refresh=True` or `cache=False`, or combining `refresh=True` with `cache=False`, raises `ValueError`.
 
-These flags apply to `wris.discharge()`, `wris.groundwater()`, `wris.swq()`, `wris.gwq()`, `wris.reservoir()`, `wris.reservoir_operations()`, and catalog-backed discovery (`wris.parameters()`, `wris.stations()`, `wris.locations("discharge", ...)`, `wris.locations("groundwater", ...)`, `wris.locations("swq", ...)`, `wris.locations("gwq", ...)`). Once data is cached, subsequent runs can read it offline:
+These flags apply to `wris.discharge()`, `wris.groundwater()`, `wris.swq()`, `wris.gwq()`, `wris.reservoir()`, `wris.reservoir_operations()`, and station or location lookups that read downloaded lists (`wris.parameters()`, `wris.stations()`, `wris.locations("discharge", ...)`, `wris.locations("groundwater", ...)`, `wris.locations("swq", ...)`, `wris.locations("gwq", ...)`). Once data is cached, subsequent runs can read it offline:
 
 ```python
 import wrislib as wris
@@ -51,7 +51,7 @@ summary = wris.cache.info()
 deleted = wris.cache.clear("groundwater")
 ```
 
-`wris.cache.info()` returns the cache path, file count, total size in bytes, and cached datasets. Pass a dataset name, alias (such as `"discharge"`, `"gw"`, `"swq"` / `"surface_water_quality"`, or `"gwq"` / `"groundwater_quality"`), or support store (`"catalog"`, `"boundaries"`, or `"bulletins"`) to `wris.cache.clear()` to remove only that store, or call it with no arguments to clear all cached data. `wris.cache.clear()` returns the number of deleted files and removes only files managed by `wrislib`, leaving any other files in the directory untouched.
+`wris.cache.info()` returns the cache path, file count, total size in bytes, and cached datasets. Pass a dataset name, alias (such as `"discharge"`, `"gw"`, `"swq"` / `"surface_water_quality"`, or `"gwq"` / `"groundwater_quality"`), or cached reference group (`"catalog"`, `"boundaries"`, or `"bulletins"`) to `wris.cache.clear()` to remove only those files, or call it with no arguments to clear all cached data. `wris.cache.clear()` returns the number of deleted files and removes only files managed by `wrislib`, leaving any other files in the directory untouched.
 
 Default cache locations:
 
@@ -61,7 +61,7 @@ Default cache locations:
 
 See [`wris.cache`](../reference/api.md#wriscache) in the API Reference for full details.
 
-## Session Settings
+## Default Settings
 
 Use `wris.configure()` to set defaults for the current Python session, `wris.get_config()` to inspect active values, and `wris.reset_config()` to restore defaults:
 
@@ -91,7 +91,7 @@ See [`wris.configure()`](../reference/api.md#wrisconfigure) in the API Reference
 
 ## Proxy Access
 
-`indiawris.gov.in` and the Central Water Commission (CWC) Flood Forecast System (FFS) at `ffs.india-water.gov.in` accept direct connections only from Indian IP addresses; `wrislib` raises `GeoBlockError` when a direct request times out from abroad. Discovery (`wris.locations()`, `wris.agencies()`, `wris.parameters()`, `wris.stations()`, `wris.reservoirs()`), National Water Data Portal (`nwdp.nwic.gov.in`) river discharge stations, surface and groundwater quality (`wris.swq()`, `wris.gwq()`), and CWC weekly bulletins (`wris.reservoir()` without dates or with `source="bulletin"`) work globally without a proxy.
+`indiawris.gov.in` and the Central Water Commission (CWC) Flood Forecast System (FFS) at `ffs.india-water.gov.in` accept direct connections only from Indian IP addresses; `wrislib` raises `GeoBlockError` when a direct request times out from abroad. Station and location lookups (`wris.locations()`, `wris.agencies()`, `wris.parameters()`, `wris.stations()`, `wris.reservoirs()`), National Water Data Portal (NWDP, `nwdp.nwic.gov.in`) river discharge stations, surface and groundwater quality (`wris.swq()`, `wris.gwq()`), and CWC weekly bulletins (`wris.reservoir()` without dates or with `source="bulletin"`) work globally without a proxy.
 
 Route requests through an Indian proxy at the session, environment, or per-call level:
 
@@ -131,9 +131,9 @@ Route requests through an Indian proxy at the session, environment, or per-call 
 
 Per-call `proxy=` is supported on `wris.discharge()`, `wris.groundwater()`, `wris.swq()`, `wris.gwq()`, `wris.reservoir()`, `wris.reservoir_operations()`, `wris.parameters()`, `wris.stations()`, and `wris.locations()`. Supported URL formats are `socks5h://host:port` (recommended for SOCKS5 because it resolves hostnames through the proxy), `socks5://host:port`, and `http://host:port` (or `http://user:pass@host:port`). SOCKS5 proxies work out of the box with no extra installation.
 
-## TLS Verification
+## Custom SSL Certificates
 
-Transport Layer Security (TLS) certificate verification is enabled by default (`verify_ssl=True`), and `wrislib` includes a bundled intermediate certificate so `indiawris.gov.in` verifies automatically. On networks using a custom certificate authority (CA), configure a CA bundle path that includes all required certificates:
+SSL certificate verification is enabled by default (`verify_ssl=True`), and `wrislib` includes a bundled intermediate certificate so `indiawris.gov.in` verifies automatically. On networks using a custom certificate authority (CA), point `verify_ssl` to a CA bundle file that includes all required certificates:
 
 ```python
 import wrislib as wris
@@ -141,11 +141,11 @@ import wrislib as wris
 wris.configure(verify_ssl="/path/to/ca-bundle.pem")
 ```
 
-The configured setting applies across India-WRIS, NWDP, CWC FFS, water quality, catalog, boundary, and bulletin downloads. Restore the default behavior with `wris.configure(verify_ssl=True)`.
+The configured setting applies across India-WRIS, NWDP, CWC FFS, water quality, station catalog, boundary, and bulletin downloads. Restore the default behavior with `wris.configure(verify_ssl=True)`.
 
 ## Reusable Sessions
 
-When running multiple queries in a loop, reuse a client in a `with` block to share connections and rate limits: `NwdpClient` for NWDP stations in `wris.discharge()`; `WrisClient` for `wris.groundwater()`, `wris.reservoir()`, and India-WRIS stations in `wris.discharge()`; and `FfsClient` for `wris.reservoir_operations()`.
+When running many queries in a loop, reuse a client inside a `with` block so connections and rate limits are shared across calls: `NwdpClient` for NWDP stations in `wris.discharge()`; `WrisClient` for `wris.groundwater()`, `wris.reservoir()`, and India-WRIS stations in `wris.discharge()`; and `FfsClient` for `wris.reservoir_operations()`.
 
 === "NwdpClient"
 
@@ -208,6 +208,6 @@ When running multiple queries in a loop, reuse a client in a `with` block to sha
         )
     ```
 
-Clients capture active `wris.configure()` settings when created and are intended for sequential loops; `wris.discharge()` and `wris.groundwater()` still run parallel station downloads safely when given default `NwdpClient` or `WrisClient` instances.
+Clients use the active `wris.configure()` settings when created and are meant for sequential loops; `wris.discharge()` and `wris.groundwater()` still download multiple stations in parallel safely when given default `NwdpClient` or `WrisClient` instances.
 
 See [`NwdpClient`](../reference/api.md#nwdpclient), [`WrisClient`](../reference/api.md#wrisclient), and [`FfsClient`](../reference/api.md#ffsclient) in the API Reference for client options.

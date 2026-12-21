@@ -1,7 +1,7 @@
 [project]
 site_name = "wrislib"
 site_url = "https://wrislib.github.io/"
-site_description = "Programmatic access to Indian hydrological and water-resources data."
+site_description = "A library for exploring monitoring stations and downloading India's hydrological and water-resources data."
 repo_url = "https://github.com/iamsaswata/wrislib"
 repo_name = "iamsaswata/wrislib"
 extra_css = ["stylesheets/editorial.css"]
@@ -11,9 +11,9 @@ nav = [
   { "Getting Started" = "getting-started.md" },
   { "User Guide" = [
     "user-guide/index.md",
-    { "Discovery" = "user-guide/discovery.md" },
-    { "Transforms" = "user-guide/transforms-export.md" },
-    { "Configuration" = "user-guide/caching-config.md" },
+    { "Finding Stations" = "user-guide/discovery.md" },
+    { "Reshaping and Export" = "user-guide/transforms-export.md" },
+    { "Caching and Settings" = "user-guide/caching-config.md" },
   ] },
   { "Datasets" = [
     "datasets/index.md",

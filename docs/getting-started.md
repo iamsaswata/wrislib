@@ -1,7 +1,7 @@
 # Getting Started
 
 <p class="page-lead">
-Install <code>wrislib</code> and walk through the core workflow: discovering stations and regions, fetching observations, reshaping time series, and exporting results.
+Install <code>wrislib</code> and walk through the basics: finding stations and regions, downloading observations, summarizing time series, and exporting files.
 </p>
 
 ## Installation
@@ -20,15 +20,15 @@ Requires **Python 3.10+**.
     conda install -c conda-forge wrislib
     ```
 
-Core dependencies include `pandas`, `geopandas`, `shapely`, and `pyarrow`, so spatial filtering, `GeoDataFrame` conversion, and Parquet export require no extra packages.
+Spatial filtering, `GeoDataFrame` conversion, and Parquet export work out of the box with no extra packages to install (`pandas`, `geopandas`, `shapely`, and `pyarrow` are included).
 
-## Three-Step Workflow
+## Basic Steps
 
-Every dataset follows the same pattern: discover, fetch, then reshape and export.
+Every dataset follows the same steps: find locations or stations, download observations, then summarize or export.
 
-### 1. Discover
+### 1. Find Locations and Stations
 
-Look up valid states, districts, basins, and reservoirs before fetching data (see [Discovery](user-guide/discovery.md) for all catalog and spatial filters):
+Look up valid states, districts, basins, and reservoirs before downloading data (see [Finding Stations](user-guide/discovery.md) for all station lists and spatial filters):
 
 <div class="io-pair" markdown="1">
 
@@ -86,9 +86,9 @@ states.head(5)
 
 </div>
 
-### 2. Fetch
+### 2. Download Observations
 
-Fetch observations for any dataset as a tidy `pandas.DataFrame`. Omit dates on `wris.reservoir()` for the latest weekly Central Water Commission (CWC) snapshot, or pass `start=` and `end=` for multi-year time series:
+Download observations for any dataset as a `pandas.DataFrame`. Omit dates on `wris.reservoir()` for the latest weekly Central Water Commission (CWC) snapshot, or pass `start=` and `end=` for multi-year records:
 
 <div class="io-pair" markdown="1">
 
@@ -172,7 +172,7 @@ Use `wris.discharge()` for [River Discharge](datasets/discharge.md), `wris.groun
 
 ### 3. Reshape and Export
 
-Compute seasonal averages across manual groundwater stations and export the summary table to disk:
+Compute seasonal averages across manual groundwater stations and export the summary table to CSV:
 
 <div class="io-pair" markdown="1">
 
@@ -266,40 +266,40 @@ seasonal[cols].round(2).head(5)
 
 </div>
 
-`wris.groundwater()` returns all reporting agencies and acquisition modes by default; narrow results with `mode="manual"`, `mode="telemetric"`, or `agency=`.
+`wris.groundwater()` returns data from all agencies and both manual and telemetric wells by default; narrow results with `mode="manual"`, `mode="telemetric"`, or `agency=`.
 
-`wris.export()` writes CSV, Parquet, JSON, or GeoJSON, and `wris.to_geodataframe()` converts tables to spatial layers (see [Transforms](user-guide/transforms-export.md)). Fetched data is cached locally so repeated queries reuse saved files (see [Configuration](user-guide/caching-config.md)).
+`wris.export()` writes CSV, Parquet, JSON, or GeoJSON, and `wris.to_geodataframe()` converts tables to GIS layers (see [Reshaping and Export](user-guide/transforms-export.md)). Downloaded data is cached locally so repeated queries reuse saved files (see [Caching and Settings](user-guide/caching-config.md)).
 
 ## Next Steps
 
 <div class="compare-grid" markdown="1">
 
 <div class="compare-card" markdown="1">
-<div class="compare-eyebrow">Domain Guides</div>
+<div class="compare-eyebrow">Dataset Guides</div>
 <div class="compare-title" markdown="1">[Datasets](datasets/index.md)</div>
 
-Explore dataset guides, output columns, and data handling notes for River Discharge, Groundwater, Surface Water Quality, Groundwater Quality, Reservoir Storage, and Reservoir Operations.
+Explore guides, output columns, and data notes for River Discharge, Groundwater, Surface Water Quality, Groundwater Quality, Reservoir Storage, and Reservoir Operations.
 </div>
 
 <div class="compare-card" markdown="1">
 <div class="compare-eyebrow">Interactive Map</div>
 <div class="compare-title" markdown="1">[Explorer](explorer.md)</div>
 
-Browse river gauges, monitoring wells, water quality stations, and reservoirs visually, draw spatial selections, and copy ready-to-run `wrislib` queries.
+Browse river gauges, monitoring wells, water quality stations, and reservoirs visually, draw spatial selections, and copy `wrislib` queries.
 </div>
 
 <div class="compare-card" markdown="1">
-<div class="compare-eyebrow">Shared Workflows</div>
+<div class="compare-eyebrow">Common Tasks</div>
 <div class="compare-title" markdown="1">[User Guide](user-guide/index.md)</div>
 
-Learn shared conventions for discovery, spatial filtering, transforms, local caching, and proxy setup.
+Learn table and date conventions, finding stations, spatial filtering, reshaping and export, local caching, and proxy setup.
 </div>
 
 <div class="compare-card" markdown="1">
-<div class="compare-eyebrow">Full Signatures</div>
+<div class="compare-eyebrow">Function Reference</div>
 <div class="compare-title" markdown="1">[API Reference](reference/api.md)</div>
 
-Look up complete parameter signatures, return tables, exceptions, and client options for every public function.
+Look up all functions, options, output columns, and exceptions.
 </div>
 
 </div>

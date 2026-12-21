@@ -6,7 +6,7 @@ Field and laboratory surface water quality measurements from Indian rivers, lake
 
 <div class="glance-grid">
   <div class="glance-card">
-    <span class="glance-label">Metrics</span>
+    <span class="glance-label">Parameters</span>
     <span class="glance-value">Field and laboratory parameters</span>
     <span class="glance-sub">Physico-chemical, nutrients, biology, metals</span>
   </div>
@@ -128,7 +128,7 @@ ganga_wq[cols].round(2).head(5)
 
 ## Finding Parameters and Checking Units
 
-Surface water quality samples cover physico-chemical properties, nutrients, biological indicators, and trace metals with different units and agency conventions. Start with `wris.parameters("swq")` to look up parameter names, reported units, observation counts, date spans, and agency reporting notes before querying:
+Surface water quality samples cover physico-chemical properties, nutrients, biological indicators, and trace metals with different units and agency conventions. Start with `wris.parameters("swq")` to look up parameter names, reported units, observation counts, date spans, and agency reporting notes before downloading data:
 
 <div class="io-pair" markdown="1">
 
@@ -221,21 +221,21 @@ params[params["parameter"].isin(sample)][cols]
 | `wris_label` | Display label shown in India-WRIS |
 | `reported_unit` | Unit label printed by India-WRIS (`None` when omitted) |
 | `category` | Thematic group (for example, `Oxygen & Organics`, `Major Ions`, `Trace Metals & Metalloids`) |
-| `n_rows` | Number of non-null observations |
+| `n_rows` | Number of recorded measurements |
 | `n_stations` | Number of stations with at least one measurement |
 | `date_min` | Earliest observation date (<code>str &#124; None</code>, `YYYY-MM-DD`) |
 | `date_max` | Latest observation date (<code>str &#124; None</code>, `YYYY-MM-DD`) |
-| `note` | Practical notes on sibling fields, agency unit conventions, and outliers |
+| `note` | Practical notes on related parameters, agency unit conventions, and outliers |
 
 Before selecting parameters, note two India-WRIS conventions:
 
-- **Case-sensitive parameter names:** Parameter names use the India-WRIS codes (mostly lowercase with leading underscores or suffixes), such as `_do` (dissolved oxygen), `_as` (arsenic), `bod3_27` (3-day BOD at 27 °C), and `na` (sodium in mg/L) versus `na_` (percent sodium).
-- **Separate sibling columns:** Field versus laboratory readings (`ph_gen` vs `ph_fld`, `ec_gen` vs `ec_fld`), incubation tests (`bod3_27` vs `bod`), and distinct chemical reporting bases (`nh3_n` vs `n_amonia`, `no3_n` vs `no3`, `o_po4_p` vs `po4`) stay in separate columns so measurements with different methods or chemical bases are not pooled together.
+- **Case-sensitive parameter names:** Parameter names use the India-WRIS codes (mostly lowercase with leading underscores or suffixes), such as `_do` (dissolved oxygen), `_as` (arsenic), `bod3_27` (3-day biochemical oxygen demand at 27 °C), and `na` (sodium in mg/L) versus `na_` (percent sodium).
+- **Separate columns by method and chemical basis:** Field versus laboratory readings (`ph_gen` vs `ph_fld`, `ec_gen` vs `ec_fld`), incubation tests (`bod3_27` vs `bod`), and distinct chemical reporting bases (`nh3_n` vs `n_amonia`, `no3_n` vs `no3`, `o_po4_p` vs `po4`) stay in separate columns so measurements with different methods or chemical bases are not pooled together.
 
 !!! warning "Check units before combining agencies"
-    `reported_unit` reflects the label printed by India-WRIS rather than a harmonized unit across agencies. Several agencies mix units within the same column: for example, CWC reports iron (`fe`) and several trace metals in both `mg/L` and `µg/L` within the same year, and alkalinity or hardness bases (`CaCO3` vs ion mass) vary by agency. Check the `note` column in `wris.parameters("swq")` and screen values before aggregating across agencies.
+    `reported_unit` reflects the label printed by India-WRIS rather than a uniform unit across agencies. Several agencies mix units within the same column: for example, CWC reports iron (`fe`) and several trace metals in both `mg/L` and `µg/L` within the same year, and alkalinity or hardness bases (`CaCO3` vs ion mass) vary by agency. Check the `note` column in `wris.parameters("swq")` and screen values before aggregating across agencies.
 
-## Discovery
+## Finding Stations and Agencies
 
 Browse states, districts, basins, monitoring stations, and reporting agencies before downloading observations.
 
@@ -272,11 +272,11 @@ Browse states, districts, basins, monitoring stations, and reporting agencies be
     mh_agencies = wris.agencies("swq", state="Maharashtra")
     ```
 
-Pass `parameter=` to list only stations with data for that parameter, which is especially helpful when searching for trace metals, nutrients, or pesticides. Browse stations and available parameters interactively in the [Explorer](../explorer.md), or see [Discovery](../user-guide/discovery.md) for all lookup options.
+Pass `parameter=` to list only stations with data for that parameter, which is especially helpful when searching for trace metals, nutrients, or pesticides. Browse stations and available parameters interactively in the [Explorer](../explorer.md), or see [Finding Stations](../user-guide/discovery.md) for all lookup options.
 
-## Querying Data
+## Downloading Data
 
-Pass `parameters=` to `wris.swq()` to select the parameters you want to analyze (a single name such as `"_do"`, a list of names, or `"all"` for all parameter columns), and filter by river basin, administrative boundary, coordinates, custom polygon, agency, or station code. Date bounds (`start=` and `end=`) are optional; see [Date Inputs](../user-guide/index.md#date-inputs) for supported formats.
+Pass `parameters=` to `wris.swq()` to select the parameters you want to analyze (a single name such as `"_do"`, a list of names, or `"all"` for all parameter columns), and filter by river basin, administrative boundary, coordinates, custom polygon, agency, or station code. Start and end dates are optional; see [Date Inputs](../user-guide/index.md#date-inputs) for supported formats.
 
 === "Basin"
 
@@ -315,7 +315,7 @@ Pass `parameters=` to `wris.swq()` to select the parameters you want to analyze 
     )
     ```
 
-=== "Spatial"
+=== "Radius and Box"
 
     ```python
     import wrislib as wris
@@ -365,9 +365,9 @@ Pass `parameters=` to `wris.swq()` to select the parameters you want to analyze 
     )
     ```
 
-`state=`, `district=`, `basin=`, `sub_basin=`, `agency=`, and `station=` accept a single value, a list, or a pandas `Series`, and `station=` also accepts a station `DataFrame` (such as output from `wris.stations("swq", ...)`). All location and spatial filters are optional (`parameters=` alone queries all stations).
+Each filter (`state=`, `district=`, `basin=`, `sub_basin=`, `agency=`, `station=`) takes a single value, a list, or a pandas `Series`; `station=` also takes a table returned by `wris.stations("swq", ...)`. All location filters are optional (passing `parameters=` alone downloads data for all stations).
 
-For spatial queries, pass `near=(lat, lon, radius_km)` for a circular radius in kilometres, `bbox=(min_lon, min_lat, max_lon, max_lat)` for a WGS84 bounding box, or `geometry=` with a `.geojson`, `.shp`, or `.gpkg` file path, a `GeoDataFrame`, a `GeoSeries`, or a Shapely polygon.
+To filter by area, pass `near=(lat, lon, radius_km)` for a search radius in kilometres, `bbox=(min_lon, min_lat, max_lon, max_lat)` for a latitude/longitude box, or `geometry=` with a `.geojson`, `.shp`, or `.gpkg` file, a `GeoDataFrame`, or a Shapely polygon.
 
 Common alternate spellings such as `"Orissa"`, `"Kaveri"`, and `"Allahabad"` resolve to their current names. Ambiguous district names such as `"Aurangabad"` or `"Bilaspur"` raise `AmbiguousLocationError` and require `state=`; unknown place names raise `LocationNotFoundError`, and unknown parameter names raise `ValueError` with close-match suggestions.
 
@@ -375,7 +375,7 @@ By default (`drop_empty=True`), `wris.swq()` returns only sample rows where at l
 
 ## Working with Results
 
-Reshape samples into monthly station matrices, compute seasonal summaries, plot multi-station time series, or export station locations to GIS formats. Pass `value_col=` to `wris.to_wide()` and `wris.seasonal_summary()` to choose which parameter column to summarize.
+Reshape samples into monthly tables with dates as rows and stations as columns, compute seasonal summaries, plot multi-station time series, or export station tables and files. Pass `value_col=` to `wris.to_wide()` and `wris.seasonal_summary()` to choose which parameter column to summarize.
 
 ### Monthly Comparison and Plotting
 
@@ -524,9 +524,9 @@ seasonal[cols].round(2).head(5)
 
 </div>
 
-### GIS and Export
+### Exporting Data
 
-Summarize fetched samples to one row per reporting station with `wris.stations.from_dataframe()`, attach WGS84 point geometries in `EPSG:4326` with `wris.to_geodataframe()`, or write directly to disk via `out=` or `wris.export()` (`.parquet`, `.csv`, `.json`, or `.geojson`):
+Summarize downloaded samples to one row per reporting station with `wris.stations.from_dataframe()`, convert to a `GeoDataFrame` for mapping with `wris.to_geodataframe()`, or save directly to a file with `out=` or `wris.export()` (`.parquet`, `.csv`, `.json`, or `.geojson`):
 
 ```python
 import wrislib as wris
@@ -555,10 +555,10 @@ wris.export(gdf, "outputs/bihar_swq_sites.geojson")
 | `district` | <code>str &#124; None</code> | District name |
 | `basin` | <code>str &#124; None</code> | River basin name |
 | `agency` | <code>str &#124; None</code> | Reporting agency (for example, `CWC`, `CPCB`, state boards) |
-| `datetime` | `datetime64[ns]` | Sample collection timestamp (<span class="unit-pill">IST</span>) |
+| `datetime` | `datetime64[ns]` | Sample collection timestamp (India Standard Time, <span class="unit-pill">IST</span>) |
 | `<parameter>...` | `float64` | Requested India-WRIS parameter column(s); units in `wris.parameters("swq")` |
 
-??? info "Full Output Schema (12 metadata columns + requested parameters)"
+??? info "All Output Columns (12 metadata columns + requested parameters)"
 
     <p class="schema-group-title">Identifiers and Geography</p>
 
@@ -583,25 +583,25 @@ wris.export(gdf, "outputs/bihar_swq_sites.geojson")
 
     | Column | Type | Description |
     | --- | --- | --- |
-    | `datetime` | `datetime64[ns]` | Sample collection timestamp (<span class="unit-pill">IST</span>) |
+    | `datetime` | `datetime64[ns]` | Sample collection timestamp (India Standard Time, <span class="unit-pill">IST</span>) |
     | `sample_collection_id` | `Int64` | India-WRIS sample identifier |
     | `objectid` | `int64` | India-WRIS record identifier |
     | `<parameter>...` | `float64` | Requested India-WRIS parameter column(s) in exact order |
 
-Query summary metadata (`dataset`, `parameters`, `n_rows`, and `n_stations`) is stored in `df.attrs`.
+Download details (`dataset`, `parameters`, `n_rows`, and `n_stations`) are stored in `df.attrs`.
 
-## Data Handling
+## Data Notes
 
 - **Inland monitoring sites:** Covers ambient inland surface-water stations (rivers, lakes, and reservoirs) across India. Station codes are case-sensitive and kept as published by India-WRIS, including leading zeros.
 - **Missing values:** Unmeasured parameters appear as `NaN`.
 - **Duplicate rows:** Exact repeat records are removed, while differing replicate measurements recorded at the same station and timestamp are kept so you can inspect or average them explicitly.
-- **Reported values:** Numeric measurements are returned as published by India-WRIS without rescaling or unit conversion; review `reported_unit` and `note` in `wris.parameters("swq")` before pooling across agencies or sibling columns.
+- **Reported values:** Numeric measurements are returned as published by India-WRIS without rescaling or unit conversion; review `reported_unit` and `note` in `wris.parameters("swq")` before pooling across agencies or related parameters.
 
 ## See Also
 
 - [Explorer](../explorer.md): browse water quality stations, inspect measured parameters, and copy ready-to-run `wris.swq()` code.
-- [Discovery](../user-guide/discovery.md): look up parameters, states, districts, basins, stations, agencies, and spatial filters.
-- [Transforms](../user-guide/transforms-export.md): build wide time-series matrices, compute IMD seasonal summaries, convert to GeoDataFrames, and export files.
-- [Configuration](../user-guide/caching-config.md): manage local caching, offline mode, and session settings.
-- [API Reference](../reference/api.md#wrisswq): complete parameter signature, return columns, and exceptions for `wris.swq()`.
+- [Finding Stations](../user-guide/discovery.md): look up parameters, states, districts, basins, stations, agencies, and area filters.
+- [Reshaping and Export](../user-guide/transforms-export.md): pivot tables with dates as rows and stations as columns, compute IMD seasonal summaries, convert to GeoDataFrames, and export files.
+- [Caching and Settings](../user-guide/caching-config.md): manage local caching, offline mode, and session settings.
+- [API Reference](../reference/api.md#wrisswq): all arguments, returned columns, and error types for `wris.swq()`.
 - [Data Sources](../reference/data-sources.md): India-WRIS agency coverage and parameter conventions.

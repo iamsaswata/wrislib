@@ -6,7 +6,7 @@ Groundwater-level observations from monitoring wells across India via India-WRIS
 
 <div class="glance-grid">
   <div class="glance-card">
-    <span class="glance-label">Metrics</span>
+    <span class="glance-label">Variables</span>
     <span class="glance-value">Depth to water</span>
     <span class="glance-sub">Metres below ground level (m bgl)</span>
   </div>
@@ -29,7 +29,7 @@ Groundwater-level observations from monitoring wells across India via India-WRIS
 
 ## Quickstart
 
-Fetch groundwater observations for a district with `wris.groundwater()`. Results include all reporting agencies and modes by default, sorted by well and timestamp:
+Download groundwater observations for a district with `wris.groundwater()`. Results include all agencies and both manual wells and automated Digital Water Level Recorders (DWLRs) by default, sorted by well and timestamp:
 
 <div class="io-pair" markdown="1">
 
@@ -145,7 +145,7 @@ nagpur_gw[cols].head(5)
   <rect x="24" y="64" width="380" height="214" fill="none" stroke="var(--ed-border, #e2e8f0)" stroke-width="1"/>
 
   <line x1="24" y1="64" x2="404" y2="64" stroke="var(--ed-text-strong, #0f172a)" stroke-width="2"/>
-  <text x="28" y="52" font-family="Inter, sans-serif" font-size="11.5" font-weight="600" fill="var(--ed-text-strong, #0f172a)">0.0 m — Ground level</text>
+  <text x="28" y="52" font-family="Inter, sans-serif" font-size="11.5" font-weight="600" fill="var(--ed-text-strong, #0f172a)">0.0 m (Ground level)</text>
 
   <text x="36" y="105" font-family="Inter, sans-serif" font-size="11" fill="var(--ed-muted, #64748b)">Unsaturated zone</text>
 
@@ -208,7 +208,7 @@ nagpur_gw[cols].head(5)
 <figcaption>India-WRIS reports manual readings (<code>HG*</code>) as positive depths and telemetric readings (<code>GG*</code>) as negative values on most networks. <code>wrislib</code> converts telemetric depths to positive values in <code>depth_m</code>, preserves negative manual artesian heads, and keeps the reported number in <code>raw_value</code>.</figcaption>
 </figure>
 
-## Discovery
+## Finding Wells
 
 Browse states, districts, and river basins with `wris.locations()`, or list monitoring wells with `wris.stations()` before downloading observations.
 
@@ -304,9 +304,9 @@ Preview of `wris.locations("groundwater").head(5)`:
   </div>
 </div>
 
-`wris.stations("groundwater", ...)` returns well metadata (coordinates, agency, mode, well depth, aquifer type, plus administrative or basin columns when queried by area). See [Discovery](../user-guide/discovery.md) for lookup options, or browse wells in the [Explorer](../explorer.md).
+`wris.stations("groundwater", ...)` returns well metadata (coordinates, agency, mode, well depth, aquifer type, plus administrative or basin columns when filtering by state, district, or basin). See [Finding Stations](../user-guide/discovery.md) for lookup options, or browse wells in the [Explorer](../explorer.md).
 
-## Querying Data
+## Downloading Data
 
 `wris.groundwater()` accepts administrative boundaries, river basins, geographic coordinates, custom polygons, or station codes. Omit `end=` to fetch up to today (see [Date Inputs](../user-guide/index.md#date-inputs)).
 
@@ -354,7 +354,7 @@ Preview of `wris.locations("groundwater").head(5)`:
     )
     ```
 
-=== "Spatial"
+=== "Radius and Box"
 
     ```python
     import wrislib as wris
@@ -406,15 +406,15 @@ Preview of `wris.locations("groundwater").head(5)`:
     )
     ```
 
-`state=`, `district=`, `basin=`, `sub_basin=`, and `station=` accept a single value, a list, or a pandas `Series`, and `station=` also accepts a station `DataFrame` (reading its `station_code` column), such as output from `wris.stations()`. Pass `near=(lat, lon, radius_km)` for a circular radius in kilometres, or `bbox=(min_lon, min_lat, max_lon, max_lat)` for a WGS84 bounding box. `geometry=` accepts a `.geojson`, `.shp`, or `.gpkg` file path, a `GeoDataFrame`, a `GeoSeries`, or a Shapely polygon, reprojecting to WGS84 as needed.
+Each location or well filter (`state=`, `district=`, `basin=`, `sub_basin=`, `station=`) takes a single value, a list, or a pandas `Series`; `station=` also takes a table returned by `wris.stations()`. Pass `near=(lat, lon, radius_km)` for a search radius in kilometres, `bbox=(min_lon, min_lat, max_lon, max_lat)` for a latitude/longitude box, or `geometry=` with a `.geojson`, `.shp`, or `.gpkg` file, a `GeoDataFrame`, or a Shapely polygon.
 
-Common alternate spellings such as `"Poona"`, `"Allahabad"`, and `"Kaveri"` resolve to their current names. Ambiguous or split names such as `"Aurangabad"`, `"Bilaspur"`, or `"Bengaluru"` raise `AmbiguousLocationError`, requiring `state=` or the full district name (such as `"Bengaluru Urban"`). Unknown names raise `LocationNotFoundError`, and queries with no matching wells or observations raise `DataNotAvailableError`.
+Common alternate spellings such as `"Poona"`, `"Allahabad"`, and `"Kaveri"` resolve to their current names. Ambiguous or split names such as `"Aurangabad"`, `"Bilaspur"`, or `"Bengaluru"` raise `AmbiguousLocationError`, requiring `state=` or the full district name (such as `"Bengaluru Urban"`). Unknown names raise `LocationNotFoundError`, and requests with no matching wells or observations raise `DataNotAvailableError`.
 
-### Modes and Agencies
+### Agencies and Manual vs. Telemetric Wells
 
-India-WRIS combines two groundwater monitoring networks from CGWB and state boards: manual dug wells and piezometers measured seasonally (`mode="manual"`), and telemetric Digital Water Level Recorders (DWLRs) reporting every six hours (`mode="telemetric"`).
+India-WRIS combines two groundwater monitoring networks from CGWB and state boards: manual dug wells and piezometers measured seasonally (`mode="manual"`), and telemetric DWLRs reporting every six hours (`mode="telemetric"`).
 
-| Parameter | Default | Accepted Values | Behavior |
+| Parameter | Default | Accepted Values | What it does |
 | --- | --- | --- | --- |
 | `agency` | `None` | `None`, agency name, or list of names | Default returns all reporting agencies; pass `"CGWB"` or `["CGWB", "Maharashtra GW"]` to filter (list names with `wris.agencies("groundwater")`) |
 | `mode` | `"all"` | `"all"`, `"manual"`, `"telemetric"` | Filters seasonal manual observations, 6-hourly DWLR telemetry, or both |
@@ -440,13 +440,13 @@ nagpur_tele = wris.groundwater(
 )
 ```
 
-Under default `mode="all"`, 6-hourly DWLRs generate up to ~1,460 rows per well per year compared to roughly four seasonal manual readings, so telemetric wells dominate raw row counts. Filter to a single `mode=` or aggregate to per-well seasonal means with `wris.seasonal_summary()` before computing district or basin averages.
+Under default `mode="all"`, 6-hourly DWLRs generate up to ~1,460 rows per well per year compared to roughly four seasonal manual readings, so telemetric wells make up most of the rows in a combined table. Filter to a single `mode=` or aggregate to per-well seasonal means with `wris.seasonal_summary()` before computing district or basin averages.
 
 Each row's `mode` comes from `datatype_code` (`HG*` as `"Manual"`, `GG*` as `"Telemetric"`). Where a well has both manual and telemetric observations at the same timestamp, both rows are kept; filter to one `mode` before calling `wris.to_wide()` so they are not averaged together.
 
 ## Working with Results
 
-Summarize observations by season, check station continuity, plot hydrographs, or export to GIS formats.
+Summarize observations by season, check station continuity, plot hydrographs, or export well tables and files.
 
 ### Seasonal Summary
 
@@ -642,9 +642,9 @@ Use `wris.to_wide(..., freq="D")` to resample 6-hourly telemetric series to dail
 
     </div>
 
-### GIS and Export
+### Exporting Data
 
-Fetch observations within 25 km of a point, summarize to one row per reporting well with `wris.stations.from_dataframe()` (keeping 9 well-metadata columns plus `n_obs`, `first_date`, and `last_date`), and append WGS84 point `geometry` in `EPSG:4326`:
+Download observations within 25 km of a point, summarize to one row per reporting well with `wris.stations.from_dataframe()` (keeping 9 well-metadata columns plus `n_obs`, `first_date`, and `last_date`), and convert to a `GeoDataFrame` for mapping with `wris.to_geodataframe()`:
 
 <div class="io-pair" markdown="1">
 
@@ -722,7 +722,7 @@ gdf[cols].head(4)
 
 </div>
 
-Pass `out=` directly to `wris.groundwater()` to save results to disk (`.parquet`, `.csv`, `.json`, or `.geojson`), or use `wris.export()` to write additional formats afterward:
+Pass `out=` directly to `wris.groundwater()` to save directly to a file (`.parquet`, `.csv`, `.json`, or `.geojson`), or use `wris.export()` to write additional formats afterward:
 
 ```python
 import wrislib as wris
@@ -738,7 +738,7 @@ wris.export(nagpur_gw, "outputs/nagpur_gw.geojson")
 
 ## Output Columns
 
-`wris.groundwater()` returns a 14-column `pandas.DataFrame` sorted by `station_code`, `datetime`, and `datatype_code`. Queries by `state=` or `district=` attach `state` and `district` (16 columns, as in the Quickstart), and queries by `basin=` or `sub_basin=` attach `basin` and `sub_basin`. Most workflows use eight core columns:
+`wris.groundwater()` returns a 14-column `pandas.DataFrame` sorted by `station_code`, `datetime`, and `datatype_code`. Filtering by `state=` or `district=` adds `state` and `district` (16 columns, as in the Quickstart), and filtering by `basin=` or `sub_basin=` adds `basin` and `sub_basin`. Most workflows use eight core columns:
 
 | Column | Type | Unit | Description |
 | --- | --- | --- | --- |
@@ -751,7 +751,7 @@ wris.export(nagpur_gw, "outputs/nagpur_gw.geojson")
 | `well_depth_m` | `float64` | <span class="unit-pill">m</span> | Total constructed well or borehole depth |
 | `aquifer_type` | <code>str &#124; None</code> | — | Aquifer classification (e.g., `Unconfined`, `Semi-Confined`, `Confined`) |
 
-??? info "Full Output Schema (14 base columns + area extensions)"
+??? info "All Output Columns (14 base columns + location columns)"
 
     <p class="schema-group-title">Identifiers and Agency</p>
 
@@ -762,15 +762,15 @@ wris.export(nagpur_gw, "outputs/nagpur_gw.geojson")
     | `agency` | <code>str &#124; None</code> | Reporting agency (e.g., `CGWB`, `Maharashtra GW`) |
     | `datetime` | `datetime64[ns]` | Observation timestamp (India Standard Time) |
 
-    <p class="schema-group-title">Measurements and Mode</p>
+    <p class="schema-group-title">Water Level and Measurement Type</p>
 
     | Column | Type | Description |
     | --- | --- | --- |
-    | `depth_m` | `float64` | Depth to water level in <span class="unit-pill">m bgl</span> (`NaN` for missing placeholders and elevation gauges) |
+    | `depth_m` | `float64` | Depth to water level in <span class="unit-pill">m bgl</span> (`NaN` for missing-value codes and elevation gauges) |
     | `raw_value` | `float64` | Original numeric value returned by India-WRIS |
     | `unit` | <code>str &#124; None</code> | Unit reported by India-WRIS (typically `m`) |
     | `datatype_code` | <code>str &#124; None</code> | India-WRIS data-type code (`GG*` for telemetric depth, `HG*` for manual depth, `MSL`/`MS4` for elevation) |
-    | `mode` | <code>str &#124; None</code> | Acquisition mode: `"Manual"` or `"Telemetric"` |
+    | `mode` | <code>str &#124; None</code> | Measurement type: `"Manual"` or `"Telemetric"` |
 
     <p class="schema-group-title">Coordinates and Well Metadata</p>
 
@@ -782,29 +782,30 @@ wris.export(nagpur_gw, "outputs/nagpur_gw.geojson")
     | `well_depth_m` | `float64` | Total constructed well depth in <span class="unit-pill">m</span> |
     | `aquifer_type` | <code>str &#124; None</code> | Aquifer classification (`Unconfined`, `Semi-Confined`, `Confined`) |
 
-    <p class="schema-group-title">Area Extensions (attached when queried)</p>
+    <p class="schema-group-title">Added Location Columns (when filtering by state, district, or basin)</p>
 
     | Column | Type | Description |
     | --- | --- | --- |
-    | `state` | <code>str &#124; None</code> | Attached on `state=` or `district=` queries |
-    | `district` | <code>str &#124; None</code> | Attached on `state=` or `district=` queries |
-    | `basin` | <code>str &#124; None</code> | Attached on `basin=` or `sub_basin=` queries |
-    | `sub_basin` | <code>str &#124; None</code> | Attached on `basin=` or `sub_basin=` queries |
+    | `state` | <code>str &#124; None</code> | Added when filtering by `state=` or `district=` |
+    | `district` | <code>str &#124; None</code> | Added when filtering by `state=` or `district=` |
+    | `basin` | <code>str &#124; None</code> | Added when filtering by `basin=` or `sub_basin=` |
+    | `sub_basin` | <code>str &#124; None</code> | Added when filtering by `basin=` or `sub_basin=` |
 
-Query metadata (date bounds and station counts) is stored in `df.attrs`; see [Data Sources](../reference/data-sources.md) and [Configuration](../user-guide/caching-config.md) for portal and caching details.
+Download details (date range and well counts) are stored in `df.attrs`; see [Data Sources](../reference/data-sources.md) and [Caching and Settings](../user-guide/caching-config.md) for portal and caching details.
 
-## Data Handling
+## Data Notes
 
-`wrislib` applies three mechanical adjustments when loading India-WRIS groundwater observations:
+`wrislib` cleans India-WRIS groundwater records in three ways:
 
 - **Depth sign:** Telemetric readings (`GG*`) are converted to positive metres below ground in `depth_m`; manual readings (`HG*`) preserve negative values for artesian heads, and `raw_value` keeps the reported number.
-- **Missing placeholders:** Sentinel values (`-99.9`, `-99.99`, `-999`, `-999.999`, `-9999`, `999`, `9999`) are replaced with `NaN` in `depth_m` while `raw_value` retains the reported value.
+- **Missing-value codes:** Portal missing-value codes (`-99.9`, `-99.99`, `-999`, `-999.999`, `-9999`, `999`, `9999`) are replaced with `NaN` in `depth_m` while `raw_value` retains the reported value.
 - **Elevation gauges:** Mean Sea Level readings (`MSL`, `MS4`) are excluded by default; pass `include_elevation=True` to include them with `depth_m = NaN` and elevation in `raw_value`.
 
 ## See Also
 
-- [Discovery](../user-guide/discovery.md): browse states, districts, basins, monitoring wells, and apply spatial filters.
-- [Transforms](../user-guide/transforms-export.md): reshape into wide matrices, compute IMD seasonal summaries, convert to GeoDataFrames, and export files.
-- [Configuration](../user-guide/caching-config.md): local cache management, offline mode, and session settings.
-- [API Reference](../reference/api.md#wrisgroundwater): complete parameter signature, return types, and exceptions for `wris.groundwater()`.
+- [Explorer](../explorer.md): browse monitoring wells on a map and copy ready-to-run `wris.groundwater()` code.
+- [Finding Stations](../user-guide/discovery.md): browse states, districts, basins, and monitoring wells, or search by area.
+- [Reshaping and Export](../user-guide/transforms-export.md): pivot tables with dates as rows and wells as columns, compute IMD seasonal summaries, convert to GeoDataFrames, and export files.
+- [Caching and Settings](../user-guide/caching-config.md): manage local caching, offline mode, and session settings.
+- [API Reference](../reference/api.md#wrisgroundwater): all arguments, returned columns, and error types for `wris.groundwater()`.
 - [Data Sources](../reference/data-sources.md): India-WRIS portal coverage and known data notes.

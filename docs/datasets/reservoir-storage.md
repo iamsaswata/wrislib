@@ -6,7 +6,7 @@ Water surface elevation and live storage across India's Central Water Commission
 
 <div class="glance-grid">
   <div class="glance-card">
-    <span class="glance-label">Metrics</span>
+    <span class="glance-label">Variables</span>
     <span class="glance-value">Level and live storage</span>
     <span class="glance-sub">Elevation, volume, and 10-year normal</span>
   </div>
@@ -145,7 +145,7 @@ Under the defaults (`source="auto"`, `freq="weekly"`), `wris.reservoir()` aligns
 
 <figure class="diagram-figure">
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 284" role="img" aria-label="Reservoir storage multi-source timeline from 1991 to present">
-  <text x="24" y="26" font-family="Inter, sans-serif" font-size="10" font-weight="700" letter-spacing="0.08em" fill="var(--ed-muted, #64748b)">MULTI-SOURCE ALIGNMENT · source="auto", freq="weekly"</text>
+  <text x="24" y="26" font-family="Inter, sans-serif" font-size="10" font-weight="700" letter-spacing="0.08em" fill="var(--ed-muted, #64748b)">COMBINING INDIA-WRIS HISTORY AND CWC BULLETINS · source="auto", freq="weekly"</text>
 
   <line x1="204" y1="46" x2="204" y2="246" stroke="var(--ed-border, #e2e8f0)" stroke-width="1" stroke-dasharray="3 3"/>
   <line x1="454" y1="46" x2="454" y2="246" stroke="var(--ed-border, #e2e8f0)" stroke-width="1" stroke-dasharray="3 3"/>
@@ -164,7 +164,7 @@ Under the defaults (`source="auto"`, `freq="weekly"`), `wris.reservoir()` aligns
   <text x="521" y="84" text-anchor="middle" font-family="Inter, sans-serif" font-size="10.5" font-weight="600" fill="var(--ed-warn-fg, #b45309)">1-yr blackout</text>
 
   <rect x="590" y="64" width="56" height="32" rx="5" fill="var(--ed-accent-soft, #eef5fb)" stroke="var(--ed-accent-mid, #1d6fa5)" stroke-width="1.2"/>
-  <text x="618" y="84" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600" fill="var(--ed-accent, #0f4c81)">Tail</text>
+  <text x="618" y="84" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="600" fill="var(--ed-accent, #0f4c81)">May–Jul</text>
   <text x="650" y="84" font-family="Inter, sans-serif" font-size="9.5" fill="var(--ed-muted, #64748b)">Ends Jul 11, 2025</text>
 
   <text x="24" y="142" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill="var(--ed-text-strong, #0f172a)">CWC Weekly Bulletins</text>
@@ -201,7 +201,7 @@ Under the defaults (`source="auto"`, `freq="weekly"`), `wris.reservoir()` aligns
 <figcaption>Historical India-WRIS daily rows (1991 to May 2024) are aligned to weekly Thursday dates and joined with CWC weekly bulletins (May 2024 to present), bridging the 2024 to 2025 portal blackout and prioritizing official bulletins across the May to July 2025 overlap.</figcaption>
 </figure>
 
-## Discovery
+## Finding Reservoirs
 
 Browse monitored CWC reservoirs with `wris.reservoirs()`, or list covered states, districts, basins, and sub-basins with `wris.locations()`. The `has_wris_history` column distinguishes reservoirs with historical India-WRIS records (`True`) from bulletin-only additions tracked from May 2024 onward (`False`).
 
@@ -225,7 +225,7 @@ Browse monitored CWC reservoirs with `wris.reservoirs()`, or list covered states
     krishna_subs = wris.locations("reservoir", basin="Krishna")
     ```
 
-=== "Spatial"
+=== "By Area"
 
     ```python
     import wrislib as wris
@@ -235,7 +235,7 @@ Browse monitored CWC reservoirs with `wris.reservoirs()`, or list covered states
     in_watershed = wris.reservoirs(geometry="watershed.geojson")
     ```
 
-    To fetch storage directly without inspecting the catalog first, pass `near=`, `bbox=`, or `geometry=` straight to `wris.reservoir()`.
+    To download storage directly without listing reservoirs first, pass `near=`, `bbox=`, or `geometry=` straight to `wris.reservoir()`.
 
 Preview of `wris.reservoirs(basin="Krishna")` showing National Register of Large Dams (NRLD) identifiers, live capacity, historical India-WRIS coverage, and `ffs_station_code` links for dams that also report hourly operations:
 
@@ -329,11 +329,11 @@ krishna_catalog[cols].head(5)
 
 </div>
 
-See [Discovery](../user-guide/discovery.md) for full lookup options, or browse reservoirs visually in the [Explorer](../explorer.md).
+See [Finding Stations](../user-guide/discovery.md) for full lookup options, or browse reservoirs visually in the [Explorer](../explorer.md).
 
-## Querying Data
+## Downloading Data
 
-Pass a reservoir name, an NRLD `reservoir_id`, geographic filters (`basin=`, `sub_basin=`, `state=`, `district=`), or spatial filters (`near=`, `bbox=`, `geometry=`). Every name and geographic selector accepts a single string, list, or pandas `Series`. Omit both `start=` and `end=` to fetch the latest CWC weekly snapshot, or pass `start=` for a historical time series (omitting `end=` fetches through today).
+Pass a reservoir name, an NRLD `reservoir_id`, geographic filters (`basin=`, `sub_basin=`, `state=`, `district=`), or area filters (`near=`, `bbox=`, `geometry=`). Every name and geographic filter accepts a single string, list, or pandas `Series`. Omit both `start=` and `end=` to download the latest CWC weekly snapshot, or pass `start=` for a historical time series (omitting `end=` fetches through today).
 
 === "Name and ID"
 
@@ -364,7 +364,7 @@ Pass a reservoir name, an NRLD `reservoir_id`, geographic filters (`basin=`, `su
     karnataka = wris.reservoir(state="Karnataka", start=2023, end=2023)
     ```
 
-=== "Spatial"
+=== "By Area"
 
     ```python
     import wrislib as wris
@@ -412,31 +412,31 @@ Pass a reservoir name, an NRLD `reservoir_id`, geographic filters (`basin=`, `su
     )
     ```
 
-Pass `near=(lat, lon, radius_km)` for a circular radius in kilometres or `bbox=(min_lon, min_lat, max_lon, max_lat)` for a WGS84 bounding box. `geometry=` accepts a `.geojson`, `.shp`, or `.gpkg` file path, a `GeoDataFrame`, or a `GeoSeries` (each reprojected to WGS84 as needed), or a WGS84 Shapely polygon.
+Pass `near=(lat, lon, radius_km)` for a search radius in kilometres or `bbox=(min_lon, min_lat, max_lon, max_lat)` for a latitude/longitude box. `geometry=` accepts a `.geojson`, `.shp`, or `.gpkg` file, a `GeoDataFrame`, a `GeoSeries`, or a Shapely polygon.
 
-`name=` matches standard reservoir names, aliases (`"Bhakra"`, `"KRS"`), and NRLD IDs (`"D00742"`), stripping `"Dam"` or `"Reservoir"` suffixes; basin aliases (`"Kaveri"` to `"Cauvery"`) resolve automatically. Unknown names raise `LocationNotFoundError`, ambiguous matches raise `AmbiguousLocationError` (narrow with `state=` or `basin=`), and valid filters matching zero dams raise `DataNotAvailableError`. Omit all filters to query all monitored CWC reservoirs.
+`name=` matches standard reservoir names, aliases (`"Bhakra"`, `"KRS"`), and NRLD IDs (`"D00742"`), stripping `"Dam"` or `"Reservoir"` suffixes; basin aliases (`"Kaveri"` to `"Cauvery"`) resolve automatically. Unknown names raise `LocationNotFoundError`, ambiguous matches raise `AmbiguousLocationError` (narrow with `state=` or `basin=`), and valid filters matching zero dams raise `DataNotAvailableError`. Omit all filters to download data for all monitored CWC reservoirs.
 
-### Options
+### Frequency, Source, and Agency
 
-| Option | Default | Behavior |
+| Parameter | Default | What it does |
 | --- | --- | --- |
-| `freq` | `"weekly"` | `"weekly"` returns weekly series stamped to Thursdays; `"daily"` returns native India-WRIS daily rows (incompatible with `source="bulletin"`). |
+| `freq` | `"weekly"` | `"weekly"` returns weekly series stamped to Thursdays; `"daily"` returns original India-WRIS daily records (incompatible with `source="bulletin"`). |
 | `source` | `"auto"` | `"auto"` combines India-WRIS and CWC bulletins; `"wris"` restricts to India-WRIS history; `"bulletin"` restricts to CWC weekly bulletins (`2024-05-24` to present). |
 | `agency` | `"CWC"` | Reporting agency. Any non-`"CWC"` value is passed directly as an India-WRIS agency name (such as `"APWRIMS"` or `"Gujarat"`) for state-managed reservoirs. |
-| `out` | `None` | Exports the returned table directly to `.parquet`, `.csv`, `.json`, or `.geojson`. |
+| `out` | `None` | Saves the returned table directly to `.parquet`, `.csv`, `.json`, or `.geojson`. |
 
 Passing `end=` without `start=`, or omitting `start=` with `freq="daily"`, `source="wris"`, or a non-CWC `agency=`, raises `ValueError`.
 
-For non-CWC state agencies, pass `freq="daily"` to keep native daily rows rather than weekly Thursday aggregates. Non-CWC records on India-WRIS generally lack coordinates and basin labels, so combining a non-CWC `agency=` with `near=`, `bbox=`, `geometry=`, `basin=`, or `sub_basin=` emits a `UserWarning` and may return an empty table. Bundled catalog features (`wris.reservoirs()`, aliases, NRLD IDs), omitting dates, and `source="bulletin"` apply only to `agency="CWC"`.
+For non-CWC state agencies, pass `freq="daily"` to keep original daily records rather than weekly Thursday aggregates. Non-CWC records on India-WRIS generally lack coordinates and basin labels, so combining a non-CWC `agency=` with `near=`, `bbox=`, `geometry=`, `basin=`, or `sub_basin=` emits a `UserWarning` and may return an empty table. Built-in reservoir lookup (`wris.reservoirs()`, aliases, NRLD IDs), omitting dates, and `source="bulletin"` apply only to `agency="CWC"`.
 
-See [`wris.reservoir()`](../reference/api.md#wrisreservoir) for caching, offline, and client parameters.
+See [`wris.reservoir()`](../reference/api.md#wrisreservoir) for caching, offline, and connection options.
 
 !!! warning "CWC Daily History Cutoff and Blackout"
     Requesting `freq="daily"` wholly inside the `2024-05-27` to `2025-05-26` blackout, after `2025-07-11`, or for bulletin-only reservoirs (`has_wris_history=False`) raises `DataNotAvailableError`. Spans overlapping `2024-05-27` to `2025-05-26` emit a `UserWarning`, and spans crossing `2025-07-11` warn and truncate at `2025-07-11`. Use the default `freq="weekly"` for continuous coverage or [Reservoir Operations](reservoir-operations.md) for current hourly data.
 
 ## Working with Results
 
-Compare live storage against 10-year normals, reshape into wide matrices, summarize by season, or export to GIS formats.
+Compare live storage against 10-year normals, reshape into tables with dates as rows and reservoirs as columns, summarize by season, or export reservoir tables and files.
 
 ### Storage Chart
 
@@ -539,11 +539,11 @@ Compare live storage against the 10-year seasonal normal across major river basi
 
     </div>
 
-### Reshaping and Export
+### Reshaping and Seasonal Summaries
 
-Use built-in hydrological transforms to pivot reservoirs into a date-by-dam matrix, compute India Meteorological Department (IMD) seasonal summaries, build a `GeoDataFrame`, or write files directly to disk.
+Pivot storage series into a table with dates as rows and reservoirs as columns, or compute India Meteorological Department (IMD) seasonal summaries.
 
-=== "Wide Matrix"
+=== "Dates as Rows, Reservoirs as Columns"
 
     ```python
     import wrislib as wris
@@ -575,18 +575,20 @@ Use built-in hydrological transforms to pivot reservoirs into a date-by-dam matr
     )
     ```
 
-=== "GeoDataFrame and Export"
+### Exporting Data
 
-    ```python
-    import wrislib as wris
+Convert reservoir results to a `GeoDataFrame` for mapping with `wris.to_geodataframe()`, or save directly to a file with `out=` or `wris.export()` (`.parquet`, `.csv`, `.json`, or `.geojson`):
 
-    krishna = wris.reservoir(
-        basin="Krishna",
-        out="outputs/krishna_latest.parquet",
-    )
-    gdf = wris.to_geodataframe(krishna)
-    wris.export(krishna, "outputs/krishna_latest.geojson")
-    ```
+```python
+import wrislib as wris
+
+krishna = wris.reservoir(
+    basin="Krishna",
+    out="outputs/krishna_latest.parquet",
+)
+gdf = wris.to_geodataframe(krishna)
+wris.export(krishna, "outputs/krishna_latest.geojson")
+```
 
 ## Output Columns
 
@@ -603,7 +605,7 @@ Use built-in hydrological transforms to pivot reservoirs into a date-by-dam matr
 | `live_cap_bcm` | `float64` | <span class="unit-pill">BCM</span> | Live storage capacity at Full Reservoir Level (FRL) |
 | `frl_m` | `float64` | <span class="unit-pill">m MSL</span> | Full Reservoir Level elevation |
 
-??? info "Full Output Schema (20 base columns + distance_km)"
+??? info "All Output Columns (20 base columns + distance_km)"
 
     <p class="schema-group-title">Identifiers and Time</p>
 
@@ -646,9 +648,9 @@ Use built-in hydrological transforms to pivot reservoirs into a date-by-dam matr
     | `cadence` | `str` | Observation frequency: `"weekly"` or `"daily"` |
     | `distance_km` | `float64` | Great-circle distance in km (attached only on `near=` queries) |
 
-See [Data Sources](../reference/data-sources.md) and [Configuration](../user-guide/caching-config.md) for weekly alignment, portal details, caching behavior, and query metadata (`df.attrs`).
+See [Data Sources](../reference/data-sources.md) and [Caching and Settings](../user-guide/caching-config.md) for weekly alignment, portal details, caching, and download details (`df.attrs`).
 
-## Data Handling
+## Data Notes
 
 - **Missing values:** Missing reported values remain `NaN` and are never zero-filled.
 - **Storage percentage:** Bulletin rows preserve CWC's reported `storage_pct` when present; when missing (including India-WRIS rows), `wrislib` calculates `100 × storage_bcm / live_cap_bcm` (rounded to two decimals) if `live_cap_bcm > 0`, and leaves `NaN` when `storage_bcm` is missing or `live_cap_bcm` is missing or `<= 0`.
@@ -658,8 +660,9 @@ See [Data Sources](../reference/data-sources.md) and [Configuration](../user-gui
 ## See Also
 
 - [Reservoir Operations](reservoir-operations.md): hourly and sub-daily inflow, outflow, rainfall, and operational storage from CWC's Flood Forecast System.
-- [Discovery](../user-guide/discovery.md): catalog lookup for basins, states, reservoirs, stations, and spatial filters.
-- [Transforms](../user-guide/transforms-export.md): reshape into wide matrices, compute IMD seasonal summaries, convert to GeoDataFrames, and export files.
-- [Configuration](../user-guide/caching-config.md): local cache management, offline mode, and session settings.
-- [API Reference](../reference/api.md#wrisreservoir): complete parameter signature, return types, and exceptions for `wris.reservoir()`.
+- [Explorer](../explorer.md): browse monitored reservoirs on a map and copy ready-to-run `wris.reservoir()` code.
+- [Finding Stations](../user-guide/discovery.md): look up basins, states, reservoirs, stations, and area filters.
+- [Reshaping and Export](../user-guide/transforms-export.md): pivot tables with dates as rows and reservoirs as columns, compute IMD seasonal summaries, convert to GeoDataFrames, and export files.
+- [Caching and Settings](../user-guide/caching-config.md): manage local caching, offline mode, and session settings.
+- [API Reference](../reference/api.md#wrisreservoir): all arguments, returned columns, and error types for `wris.reservoir()`.
 - [Data Sources](../reference/data-sources.md): India-WRIS and CWC portal coverage, timelines, and known data notes.

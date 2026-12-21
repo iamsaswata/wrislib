@@ -1,7 +1,7 @@
 # wrislib
 
 <p class="page-lead">
-<code>wrislib</code> provides programmatic access to Indian hydrological and water-resources observations from official national portals, delivered as analysis-ready tables with consistent schemas, coordinates, and timestamps.
+A library for exploring monitoring stations and downloading India's hydrological and water-resources data.
 </p>
 
 ## Datasets
@@ -11,7 +11,7 @@
 <div class="dataset-card" markdown="1">
 <div class="dataset-card-fn">wris.discharge()</div>
 <div class="dataset-card-title" markdown="1">[River Discharge](datasets/discharge.md)</div>
-<p class="dataset-card-desc">Daily manual and sub-hourly telemetric streamflow observations at publicly available river gauging stations across India.</p>
+<p class="dataset-card-desc">Daily manual and sub-hourly telemetric streamflow observations from Central Water Commission (CWC) and state river gauges across India.</p>
 <div class="dataset-card-meta">CWC and state agencies · Daily and sub&#8209;hourly</div>
 </div>
 
@@ -26,7 +26,7 @@
 <div class="dataset-card-fn">wris.swq()</div>
 <div class="dataset-card-title" markdown="1">[Surface Water Quality](datasets/swq.md)</div>
 <p class="dataset-card-desc">Field and laboratory river, lake, and reservoir water quality across physico-chemical, biological, and trace-metal parameters.</p>
-<div class="dataset-card-meta">CWC, CPCB, and state agencies · 1963 to present · Periodic sampling</div>
+<div class="dataset-card-meta">CWC, Central Pollution Control Board (CPCB), and state agencies · 1963 to present · Periodic sampling</div>
 </div>
 
 <div class="dataset-card" markdown="1">
@@ -39,7 +39,7 @@
 <div class="dataset-card" markdown="1">
 <div class="dataset-card-fn">wris.reservoir()</div>
 <div class="dataset-card-title" markdown="1">[Reservoir Storage](datasets/reservoir-storage.md)</div>
-<p class="dataset-card-desc">Multi-decade water surface elevation, live storage, and 10-year normals across Central Water Commission (CWC) and state reservoirs.</p>
+<p class="dataset-card-desc">Multi-decade water surface elevation, live storage, and 10-year normals across CWC and state reservoirs.</p>
 <div class="dataset-card-meta">CWC and state agencies · 1991 to present · Weekly and daily</div>
 </div>
 
@@ -128,43 +128,43 @@
     )
     ```
 
-## Core Design
+## Highlights
 
 <div class="compare-grid" markdown="1">
 
 <div class="compare-card" markdown="1">
-<div class="compare-eyebrow">Physical Consistency</div>
-<div class="compare-title">Standardized units and coordinates</div>
+<div class="compare-eyebrow">Units and Coordinates</div>
+<div class="compare-title">Consistent measurements across agencies</div>
 
-Consistent physical units, WGS84 coordinates, and depth or elevation conventions across every state and agency.
+Consistent WGS84 coordinates across every dataset, with standardized discharge, groundwater depth, elevation, and reservoir storage units across agencies.
 </div>
 
 <div class="compare-card" markdown="1">
-<div class="compare-eyebrow">Flexible Queries</div>
-<div class="compare-title">One interface across datasets</div>
+<div class="compare-eyebrow">Location and Area Filters</div>
+<div class="compare-title">Consistent regional and spatial filters</div>
 
-Query any dataset by station, river, reservoir, state, district, river basin, radius, bounding box, or custom polygon (`geometry=`).
+Filter every dataset by state, district, river basin, radius, bounding box, or custom polygon (`geometry=`), plus station, river, or reservoir where applicable.
 </div>
 
 <div class="compare-card" markdown="1">
-<div class="compare-eyebrow">Ready for Analysis</div>
-<div class="compare-title">Transforms, spatial tools, and export</div>
+<div class="compare-eyebrow">Summaries and Export</div>
+<div class="compare-title">Reshaping, spatial layers, and export</div>
 
-Built-in seasonal summaries, wide time-series matrices, `GeoDataFrame` conversion, and direct file export.
+Built-in seasonal summaries, tables with dates as rows and stations as columns, `GeoDataFrame` conversion, and direct file export.
 </div>
 
 <div class="compare-card" markdown="1">
-<div class="compare-eyebrow">Local Cache</div>
-<div class="compare-title">Fast repeat queries and offline replay</div>
+<div class="compare-eyebrow">Local Caching</div>
+<div class="compare-title">Fast repeat queries and offline use</div>
 
-Automatic Parquet caching keeps repeated queries fast and lets cached workflows run offline (`offline=True`).
+Automatic local caching keeps repeated queries fast and lets cached datasets run offline (`offline=True`).
 </div>
 
 </div>
 
 ## Next Steps
 
-- [Getting Started](getting-started.md): install `wrislib` and walk through a complete discover, fetch, and export workflow.
-- [User Guide](user-guide/index.md): date conventions, discovery, transforms, local caching, and configuration.
-- [Explorer](explorer.md): interactive map to browse stations across all datasets, draw spatial selections, and copy ready-to-run `wrislib` queries.
-- [API Reference](reference/api.md): full signatures, parameters, and return schemas for every public function.
+- [Getting Started](getting-started.md): install `wrislib` and walk through finding stations, downloading data, and exporting results.
+- [User Guide](user-guide/index.md): table layout, date inputs, finding stations, reshaping and export, and caching and settings.
+- [Explorer](explorer.md): interactive map to browse stations across all datasets, draw spatial selections, and copy `wrislib` queries.
+- [API Reference](reference/api.md): all functions, options, and output columns.

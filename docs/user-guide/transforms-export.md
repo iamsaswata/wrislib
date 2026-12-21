@@ -1,19 +1,19 @@
-# Transforms
+# Reshaping and Export
 
 <p class="page-lead">
-Reshape observation tables into time-series matrices, summarize by Indian hydrological seasons, convert to GeoDataFrames, or export to tabular and GIS formats.
+Reshape observation tables with dates as rows and stations as columns, summarize by Indian hydrological seasons, convert to GIS layers, or export to tabular and spatial file formats.
 </p>
 
 | Function | Purpose | Output |
 | --- | --- | --- |
-| `wris.to_wide()` | Pivot observations into a time-by-station matrix | `DataFrame` (`DatetimeIndex`) |
-| `wris.seasonal_summary()` | Aggregate observations across Indian hydrological seasons | `DataFrame` (tidy or wide) |
-| `wris.to_geodataframe()` | Attach point geometries from latitude and longitude | `GeoDataFrame` (`EPSG:4326` default) |
+| `wris.to_wide()` | Pivot observations into a table with dates as rows and stations (or reservoirs) as columns | `DataFrame` |
+| `wris.seasonal_summary()` | Summarize observations across Indian hydrological seasons | `DataFrame` (long or pivoted) |
+| `wris.to_geodataframe()` | Convert latitude and longitude columns into GIS point layers | `GeoDataFrame` (`EPSG:4326` default) |
 | `wris.export()` | Write DataFrames or GeoDataFrames to Parquet, CSV, JSON, or GeoJSON | Output `Path` |
 
-## Wide Matrix
+## Dates as Rows, Stations as Columns
 
-`wris.to_wide()` pivots an observation table into a timestamp-by-station (or reservoir) matrix. Time (`datetime` or `date`), identifier (`station_code`, `ffs_station_code`, `reservoir_id`, or `reservoir_name`), and primary value (`discharge_cumecs`, `depth_m`, `storage_bcm`, or `inflow_cumecs`) columns are detected automatically; pass `value_col=` to choose a different variable and `freq=` to resample onto a regular time step. For surface water quality tables from `wris.swq()` and groundwater quality tables from `wris.gwq()`, pass `value_col=` to choose which parameter column to pivot.
+`wris.to_wide()` pivots an observation table into a table with dates as rows and stations (or reservoirs) as columns. Time (`datetime` or `date`), identifier (`station_code`, `ffs_station_code`, `reservoir_id`, or `reservoir_name`), and primary value (`discharge_cumecs`, `depth_m`, `storage_bcm`, or `inflow_cumecs`) columns are detected automatically; pass `value_col=` to choose a different variable and `freq=` to resample onto a regular time step. For surface water quality tables from `wris.swq()` and groundwater quality tables from `wris.gwq()`, pass `value_col=` to choose which parameter column to pivot.
 
 === "River Discharge"
 
@@ -97,7 +97,7 @@ Reshape observation tables into time-series matrices, summarize by Indian hydrol
     daily = wris.to_wide(ops, value_col="inflow_cumecs", freq="D")
     ```
 
-Omit `freq=` to keep original observation timestamps, and pass `agg=` *(default `"mean"`)* to choose how resampled intervals or duplicate timestamps are aggregated. `wris.to_wide()` emits a `UserWarning` in three cases: when auto-detection falls back from `reservoir_id` to `reservoir_name` due to missing IDs (common in state-agency reservoir tables); when multiple `datatype_code` values collide for a station within the same timestamp or resampling interval (filter to a single `mode=` or `datatype_code` first to avoid averaging distinct series); and when pivoting by `reservoir_name` merges identically named reservoirs across multiple states. See [`wris.to_wide()`](../reference/api.md#wristo_wide) for all options.
+Omit `freq=` to keep original observation timestamps, and pass `agg=` *(default `"mean"`)* to choose how resampled intervals or duplicate timestamps are aggregated. `wris.to_wide()` emits a `UserWarning` in three cases: when auto-detection falls back from `reservoir_id` to `reservoir_name` due to missing IDs (common in state-agency reservoir tables); when multiple `datatype_code` values overlap for a station at the same timestamp or resampling interval (filter to a single `mode=` or `datatype_code` first to avoid averaging distinct series); and when pivoting by `reservoir_name` merges identically named reservoirs across multiple states. See [`wris.to_wide()`](../reference/api.md#wristo_wide) for all options.
 
 ## Seasonal Summaries
 
@@ -127,7 +127,7 @@ The primary value column (`discharge_cumecs`, `depth_m`, `storage_bcm`, or `infl
     import wrislib as wris
 
     gw = wris.groundwater(state="Goa", start=2021, end=2023)
-    tidy = wris.seasonal_summary(gw)
+    summary = wris.seasonal_summary(gw)
     wide = wris.seasonal_summary(gw, agg="median", pivot=True)
     ```
 
@@ -160,9 +160,9 @@ The primary value column (`discharge_cumecs`, `depth_m`, `storage_bcm`, or `infl
 
 `wris.seasonal_summary()` verifies that non-null observations share a single measurement type and raises `ValueError` if rows mix units (`unit` or `raw_unit`), variables, or incompatible `datatype_code` values. For example, it raises `ValueError` when summarizing `raw_value` with `include_elevation=True` (mixing depths and elevations), when discharge `raw_value` mixes `m3/sec` and `cusec`, or when given raw multi-variable output from `wris.reservoir_operations(..., raw=True)`. Filter to one variable or `datatype_code` first. See [`wris.seasonal_summary()`](../reference/api.md#wrisseasonal_summary) for full details.
 
-## GeoDataFrames
+## GIS Layers (GeoDataFrames)
 
-`wris.to_geodataframe()` converts any DataFrame with `latitude` and `longitude` columns (customizable via `lat_col=` and `lon_col=`) into a `geopandas.GeoDataFrame` of point geometries in the World Geodetic System 1984 (WGS84, `EPSG:4326`) coordinate reference system (CRS); pass `crs=` to override. Rows with missing or invalid coordinates are kept with null geometry unless `drop_missing=True` is passed.
+`wris.to_geodataframe()` converts any DataFrame with `latitude` and `longitude` columns (customizable via `lat_col=` and `lon_col=`) into a `geopandas.GeoDataFrame` of point locations in WGS84 (`EPSG:4326`); pass `crs=` to override. Rows with missing or invalid coordinates are kept with null geometry unless `drop_missing=True` is passed.
 
 ```python
 import wrislib as wris
@@ -171,7 +171,7 @@ dams = wris.reservoirs(basin="Krishna")
 gdf = wris.to_geodataframe(dams, drop_missing=True)
 ```
 
-See [`wris.to_geodataframe()`](../reference/api.md#wristo_geodataframe) for custom coordinate columns or CRS options.
+See [`wris.to_geodataframe()`](../reference/api.md#wristo_geodataframe) for custom coordinate columns or coordinate reference system (CRS) options.
 
 ## File Export
 
@@ -187,7 +187,7 @@ wris.export(res, "outputs/krishna_latest.json")
 wris.export(res, "outputs/krishna_latest.geojson")
 ```
 
-`wris.export()` preserves meaningful indices (`DatetimeIndex`, `MultiIndex`, or any named index) as columns, so wide matrices from `wris.to_wide()` export directly with their timestamps intact:
+`wris.export()` keeps the date index and any named index as regular columns, so pivoted tables from `wris.to_wide()` export directly with their timestamps intact:
 
 ```python
 import wrislib as wris
@@ -201,9 +201,9 @@ wide = wris.to_wide(
 wris.export(wide, "outputs/cauvery_storage_wide.csv")
 ```
 
-### Export During Fetch
+### Save While Downloading
 
-Pass `out=` to `wris.discharge()`, `wris.groundwater()`, `wris.swq()`, `wris.gwq()`, `wris.reservoir()`, or `wris.reservoir_operations()` to write results directly to disk while returning the DataFrame:
+Pass `out=` to `wris.discharge()`, `wris.groundwater()`, `wris.swq()`, `wris.gwq()`, `wris.reservoir()`, or `wris.reservoir_operations()` to save results directly to a file while returning the DataFrame:
 
 ```python
 import wrislib as wris

@@ -1,7 +1,7 @@
-# Discovery
+# Finding Stations
 
 <p class="page-lead">
-Browse valid states, districts, river basins, reporting agencies, reservoirs, and monitoring stations, or narrow results to a geographic area before fetching observations.
+Browse valid states, districts, river basins, reporting agencies, reservoirs, and monitoring stations, or narrow results to a geographic area before downloading observations.
 </p>
 
 !!! tip "Station Explorer"
@@ -9,12 +9,12 @@ Browse valid states, districts, river basins, reporting agencies, reservoirs, an
 
 | Function | Purpose | Applies To |
 | --- | --- | --- |
-| `wris.locations()` | List valid states, districts, basins, sub-basins, and rivers | Discharge, groundwater, SWQ, GWQ, reservoir, operations |
-| `wris.agencies()` | List reporting agencies nationwide or by state | Discharge, groundwater, SWQ, GWQ, reservoir, operations |
+| `wris.locations()` | List valid states, districts, basins, sub-basins, and rivers | All datasets |
+| `wris.agencies()` | List reporting agencies nationwide or by state | All datasets |
 | `wris.parameters()` | Browse India-WRIS parameter names, units, categories, and coverage | Surface Water Quality (`"swq"`), Groundwater Quality (`"gwq"`) |
-| `wris.stations()` | Browse river gauge, monitoring well, water quality station, and reservoir metadata | Discharge, groundwater, SWQ, GWQ, reservoir, operations |
-| `wris.reservoirs()` | Browse storage and operational reservoirs with dam attributes | Reservoir, operations |
-| `wris.stations.from_dataframe()` | Collapse an observation table to one row per station | Any fetched DataFrame |
+| `wris.stations()` | Browse river gauge, monitoring well, water quality station, and reservoir metadata | All datasets |
+| `wris.reservoirs()` | Browse storage and operational reservoirs with dam attributes | Reservoir Storage, Reservoir Operations |
+| `wris.stations.from_dataframe()` | Summarize an observation table to one row per station | Any downloaded DataFrame |
 | `wris.filter_spatial()` | Filter a table by radius, bounding box, or polygon | Any DataFrame with coordinates |
 
 ## Locations
@@ -31,9 +31,9 @@ Use `wris.locations(dataset, ...)` to list valid geographic names for `"discharg
 | Rivers in a basin *(operations)* | `wris.locations("reservoir_operations", basin="Krishna")` |
 | Matching districts nationwide | `wris.locations("groundwater", "district", search="nagpur")` |
 
-### Name Resolution and Search
+### Search and Alternate Place Names
 
-Pass `search=` for case-insensitive substring matching. Across location filters, common alternate or historical spellings (such as `"Orissa"` for `"Odisha"`, `"Kaveri"` for `"Cauvery"`, `"Poona"` for `"Pune"`, and `"Allahabad"` for `"Prayagraj"`) resolve to current names. In river discharge, groundwater, surface water quality, and groundwater quality queries (`wris.stations()`, `wris.discharge()`, `wris.groundwater()`, `wris.swq()`, and `wris.gwq()`), ambiguous or split district names such as `"Aurangabad"`, `"Bilaspur"`, and `"Bengaluru"` raise `AmbiguousLocationError` and prompt for `state=` or the full district name (for example, `"Bengaluru Urban"`).
+Pass `search=` to find partial matches regardless of capitalization. Across location filters, common alternate or historical spellings (such as `"Orissa"` for `"Odisha"`, `"Kaveri"` for `"Cauvery"`, `"Poona"` for `"Pune"`, and `"Allahabad"` for `"Prayagraj"`) match current names. In river discharge, groundwater, surface water quality, and groundwater quality queries (`wris.stations()`, `wris.discharge()`, `wris.groundwater()`, `wris.swq()`, and `wris.gwq()`), ambiguous or split district names such as `"Aurangabad"`, `"Bilaspur"`, and `"Bengaluru"` raise `AmbiguousLocationError` and prompt for `state=` or the full district name (for example, `"Bengaluru Urban"`).
 
 ```python
 import wrislib as wris
@@ -87,7 +87,14 @@ See [`wris.parameters()`](../reference/api.md#wrisparameters) in the API Referen
 
 Use `wris.stations()` to browse monitoring stations across `"discharge"`, `"groundwater"` (default), `"swq"` (`"surface_water_quality"`), `"gwq"` (`"groundwater_quality"`), `"reservoir"`, and `"reservoir_operations"`. For river discharge, groundwater, surface water quality, and groundwater quality, filter by `state=`, `district=`, `basin=`, `sub_basin=`, `station=`, `agency=`, `search=`, or spatial arguments (see [Spatial Filtering](#spatial-filtering)); `"discharge"` and `"groundwater"` also support `mode=`, `"discharge"` supports `river=`, and `"swq"` and `"gwq"` support `parameter=` to list only stations with data for a specific parameter. Location and station filters accept a single value, a list, or a pandas `Series`. Pass station codes to `station=` as strings (for example, `"023-ERDBWN"`, `"204045079094501"`, `"015-lgd3BEH"`, or `"231020074172501"`) so leading zeros, casing, and exact characters are preserved.
 
-Discharge queries return 12 station columns including `state`, `district`, `basin`, `sub_basin`, `river`, `mode`, and `source`. Groundwater queries return well metadata (`station_code`, `station_name`, `agency`, `latitude`, `longitude`, `mode`, `well_type`, `well_depth_m`, and `aquifer_type`), adding `state` and `district` on administrative queries and `basin` and `sub_basin` on basin queries. Surface water quality queries return 14 station columns (`station_code`, `station_name`, `state`, `district`, `basin`, `sub_basin`, `agency`, `latitude`, `longitude`, `n_samples`, `date_min`, `date_max`, `n_parameters`, and `parameters`). Groundwater quality queries return 17 columns, adding `well_type`, `aquifer_type`, and `well_depth_m` alongside `n_samples`, `date_min`, `date_max`, `n_parameters`, and `parameters`. You can pass a filtered `wris.stations()` DataFrame directly into `wris.discharge(station=...)`, `wris.groundwater(station=...)`, `wris.swq(station=...)`, or `wris.gwq(station=...)` to fetch observations for those stations.
+Returned columns depend on the dataset (see [`wris.stations()`](../reference/api.md#wrisstations) for the complete list):
+
+- **River discharge:** station details, location (`state`, `district`, `basin`, `sub_basin`, `river`), `mode`, and `source`.
+- **Groundwater:** well details (`well_type`, `well_depth_m`, `aquifer_type`, `mode`), plus `state` and `district` on administrative queries or `basin` and `sub_basin` on basin queries.
+- **Surface water quality:** station details, location, `n_samples`, `date_min`, `date_max`, `n_parameters`, and `parameters`.
+- **Groundwater quality:** surface water quality columns plus `well_type`, `aquifer_type`, and `well_depth_m`.
+
+You can pass a filtered `wris.stations()` DataFrame directly into `wris.discharge(station=...)`, `wris.groundwater(station=...)`, `wris.swq(station=...)`, or `wris.gwq(station=...)` to download observations for those stations.
 
 === "By Area or Attributes"
 
@@ -110,7 +117,7 @@ Discharge queries return 12 station columns including `state`, `district`, `basi
     )
     ```
 
-=== "From a DataFrame"
+=== "From Downloaded Data"
 
     ```python
     import wrislib as wris
@@ -128,7 +135,7 @@ Discharge queries return 12 station columns including `state`, `district`, `basi
     dam_table = wris.stations.from_dataframe(krishna)
     ```
 
-`wris.stations.from_dataframe(df)` collapses any downloaded observation DataFrame to one row per station or reservoir and appends `n_obs`, `first_date`, and `last_date`. It also accepts optional `near=`, `bbox=`, and `geometry=` filters.
+`wris.stations.from_dataframe(df)` summarizes any downloaded observation DataFrame to one row per station or reservoir and adds `n_obs`, `first_date`, and `last_date`. It also accepts optional `near=`, `bbox=`, and `geometry=` filters.
 
 Station metadata does not vary by date, so `wris.stations("discharge", ...)`, `wris.stations("groundwater", ...)`, `wris.stations("swq", ...)`, and `wris.stations("gwq", ...)` do not accept `start=` or `end=`. See [`wris.stations()`](../reference/api.md#wrisstations) for all parameters and columns.
 
@@ -136,8 +143,8 @@ Station metadata does not vary by date, so `wris.stations("discharge", ...)`, `w
 
 Use `wris.reservoirs()` to browse monitored reservoirs by `state=`, `district=`, `basin=`, `sub_basin=` (storage reservoirs) or `river=` (operational reservoirs), `search=`, `near=`, `bbox=`, and `geometry=`. Location filters combine with spatial filters.
 
-- `operations=False` *(default)*: weekly and daily storage reservoirs fetched by `wris.reservoir()`.
-- `operations=True`: hourly operational reservoirs fetched by `wris.reservoir_operations()`.
+- `operations=False` *(default)*: weekly and daily storage reservoirs downloaded by `wris.reservoir()`.
+- `operations=True`: hourly operational reservoirs downloaded by `wris.reservoir_operations()`.
 
 === "Storage Reservoirs"
 
@@ -161,11 +168,11 @@ Use `wris.reservoirs()` to browse monitored reservoirs by `state=`, `district=`,
     almatti = wris.reservoirs(operations=True, search="Almatti")
     ```
 
-Calling `wris.stations("reservoir", ...)` or `wris.stations("reservoir_operations", ...)` returns the same tables for shared location and spatial filters (use `wris.reservoirs(operations=True, river=...)` to filter by river). See [`wris.reservoirs()`](../reference/api.md#wrisreservoirs) for all columns.
+Calling `wris.stations("reservoir", ...)` or `wris.stations("reservoir_operations", ...)` returns the same tables for the same location, river, and spatial filters. See [`wris.reservoirs()`](../reference/api.md#wrisreservoirs) for all columns.
 
 ## Spatial Filtering
 
-Three spatial filter arguments apply across discovery (`wris.stations()`, `wris.reservoirs()`), direct fetches (`wris.discharge()`, `wris.groundwater()`, `wris.swq()`, `wris.gwq()`, `wris.reservoir()`, `wris.reservoir_operations()`), and post-fetch filtering (`wris.filter_spatial()`):
+Three spatial filter arguments work when browsing stations (`wris.stations()`, `wris.reservoirs()`), downloading observations (`wris.discharge()`, `wris.groundwater()`, `wris.swq()`, `wris.gwq()`, `wris.reservoir()`, `wris.reservoir_operations()`), and filtering tables you have already downloaded (`wris.filter_spatial()`):
 
 - **`near=(latitude, longitude, radius_km)`**: keeps points within `radius_km` by great-circle distance.
 - **`bbox=(min_lon, min_lat, max_lon, max_lat)`**: keeps points inside the inclusive WGS84 (EPSG:4326) bounding box.
@@ -173,7 +180,7 @@ Three spatial filter arguments apply across discovery (`wris.stations()`, `wris.
 
 Spatial arguments can be combined in a single call, and rows with missing coordinates are dropped.
 
-=== "Direct Spatial Fetch"
+=== "Download by Area"
 
     ```python
     import wrislib as wris
@@ -204,7 +211,7 @@ Spatial arguments can be combined in a single call, and rows with missing coordi
     dams = wris.reservoirs(geometry=box(73.0, 17.0, 76.0, 20.0))
     ```
 
-=== "Filter a DataFrame"
+=== "Filter Downloaded Data"
 
     ```python
     from shapely.geometry import box

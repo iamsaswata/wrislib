@@ -6,7 +6,7 @@ Daily and sub-hourly streamflow observations from river gauging stations across 
 
 <div class="glance-grid">
   <div class="glance-card">
-    <span class="glance-label">Metrics</span>
+    <span class="glance-label">Variables</span>
     <span class="glance-value">Streamflow (Q)</span>
     <span class="glance-sub">Cubic metres per second (m³/s)</span>
   </div>
@@ -29,7 +29,7 @@ Daily and sub-hourly streamflow observations from river gauging stations across 
 
 ## Quickstart
 
-Fetch river discharge observations along a river with `wris.discharge()`. Results include all reporting agencies and modes by default, sorted by station and timestamp:
+Download river discharge observations along a river with `wris.discharge()`. Results include all reporting agencies and both manual and telemetric gauges by default, sorted by station and timestamp:
 
 <div class="io-pair" markdown="1">
 
@@ -119,12 +119,12 @@ brahmani[cols].head(5)
 
 </div>
 
-## Units and Observation Modes
+## Units and Manual vs. Telemetric Gauges
 
 `discharge_cumecs` reports volumetric river flow in cubic metres per second (<span class="unit-pill">m³/s</span>). Most stations report directly in `m3/sec`; where a state or historical series reports in cubic feet per second (`cusec`), `wrislib` converts it to `m³/s` while keeping the original figure and unit label in `raw_value` and `raw_unit`.
 
 <figure class="diagram-figure">
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 300" role="img" aria-label="River gauging cross section, unit conversion from cusec to cubic metres per second, and manual versus telemetric observation modes">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 300" role="img" aria-label="River gauging cross section, unit conversion from cusec to cubic metres per second, and manual versus telemetric gauges">
   <defs>
     <marker id="dis-arrow-right" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M 1 1 L 9 5 L 1 9 Z" fill="var(--ed-muted, #64748b)"/>
@@ -161,7 +161,7 @@ brahmani[cols].head(5)
   <line x1="314" y1="91" x2="314" y2="162" stroke="var(--ed-water, #0284c7)" stroke-width="1.2" stroke-dasharray="3 3"/>
   <text x="292" y="76" font-family="Inter, sans-serif" font-size="10.5" font-weight="600" fill="var(--ed-water, #0284c7)">Telemetric sensor</text>
 
-  <text x="428" y="34" font-family="Inter, sans-serif" font-size="10" font-weight="700" letter-spacing="0.08em" fill="var(--ed-muted, #64748b)">STANDARDIZATION (discharge_cumecs)</text>
+  <text x="428" y="34" font-family="Inter, sans-serif" font-size="10" font-weight="700" letter-spacing="0.08em" fill="var(--ed-muted, #64748b)">UNIT CONVERSION (discharge_cumecs)</text>
 
   <rect x="428" y="46" width="328" height="94" rx="8" fill="var(--ed-surface-alt, #f8fafc)" stroke="var(--ed-border, #e2e8f0)" stroke-width="1"/>
   <rect x="442" y="58" width="96" height="20" rx="10" fill="var(--ed-accent-soft, #eef5fb)"/>
@@ -186,9 +186,9 @@ brahmani[cols].head(5)
   <text x="444" y="230" font-family="JetBrains Mono, monospace" font-size="9.6" fill="var(--ed-muted, #64748b)">Exact IST timestamps kept for both modes</text>
 
   <rect x="428" y="250" width="328" height="28" rx="6" fill="var(--ed-surface-alt, #f8fafc)" stroke="var(--ed-border, #e2e8f0)" stroke-width="1" stroke-dasharray="4 3"/>
-  <text x="592" y="268" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" fill="var(--ed-muted, #64748b)">Portal sentinels (-999, -9999, etc.) become NaN</text>
+  <text x="592" y="268" text-anchor="middle" font-family="Inter, sans-serif" font-size="10" fill="var(--ed-muted, #64748b)">Missing-value codes (-999, -9999, etc.) become NaN</text>
 </svg>
-<figcaption><code>wris.discharge()</code> standardizes streamflow to cubic metres per second in <code>discharge_cumecs</code>, converting <code>cusec</code> readings while retaining <code>raw_value</code> and <code>raw_unit</code>, and preserves exact IST timestamps across both daily manual gauges and sub-hourly telemetric sensors.</figcaption>
+<figcaption><code>wris.discharge()</code> converts streamflow to cubic metres per second in <code>discharge_cumecs</code> (converting <code>cusec</code> readings while keeping <code>raw_value</code> and <code>raw_unit</code>) and preserves exact India Standard Time (IST) timestamps across both daily manual gauges and sub-hourly telemetric sensors.</figcaption>
 </figure>
 
 ### Public Network Coverage
@@ -197,7 +197,7 @@ brahmani[cols].head(5)
 
 Peninsular and coastal river basins have full public CWC coverage. In Himalayan and transboundary basins (Ganga, Brahmaputra, Indus, and Barak), `wris.discharge()` includes openly published state-agency and telemetric gauges; classified CWC manual stations in those basins are not publicly distributed.
 
-## Discovery
+## Finding Rivers and Gauges
 
 Browse monitored rivers, states, districts, basins, reporting agencies, and gauging stations before downloading time series.
 
@@ -303,9 +303,9 @@ Preview of `wris.locations("discharge", level="river").sort_values("station_coun
   </div>
 </div>
 
-River names come from portal station metadata and are blank on some telemetric gauges; filter by `basin=` or `sub_basin=` when you need complete spatial coverage. Browse all gauges visually in the [Explorer](../explorer.md), or see [Discovery](../user-guide/discovery.md) for full lookup options.
+River names come from portal station metadata and are blank on some telemetric gauges; filter by `basin=` or `sub_basin=` when you need complete spatial coverage. Browse all gauges visually in the [Explorer](../explorer.md), or see [Finding Stations](../user-guide/discovery.md) for full lookup options.
 
-## Querying Data
+## Downloading Data
 
 `wris.discharge()` accepts river names, basins, administrative boundaries, geographic coordinates, custom polygons, or station codes. Omit `end=` to fetch up to today (see [Date Inputs](../user-guide/index.md#date-inputs)).
 
@@ -362,7 +362,7 @@ River names come from portal station metadata and are blank on some telemetric g
     )
     ```
 
-=== "Spatial"
+=== "Radius and Box"
 
     ```python
     import wrislib as wris
@@ -413,15 +413,15 @@ River names come from portal station metadata and are blank on some telemetric g
     )
     ```
 
-`river=`, `state=`, `district=`, `basin=`, `sub_basin=`, and `station=` accept a single value, a list, or a pandas `Series`, and `station=` also accepts a station `DataFrame` (reading its `station_code` column), such as output from `wris.stations("discharge", ...)`. Pass `near=(lat, lon, radius_km)` for a circular radius in kilometres, or `bbox=(min_lon, min_lat, max_lon, max_lat)` for a WGS84 bounding box. `geometry=` accepts a `.geojson`, `.shp`, or `.gpkg` file path, a `GeoDataFrame`, a `GeoSeries`, or a Shapely polygon, reprojecting to WGS84 as needed.
+Each name or code filter (`river=`, `state=`, `district=`, `basin=`, `sub_basin=`, `station=`) takes a single value, a list, or a pandas `Series`; `station=` also takes a table returned by `wris.stations("discharge", ...)`. Pass `near=(lat, lon, radius_km)` for a search radius in kilometres, `bbox=(min_lon, min_lat, max_lon, max_lat)` for a latitude/longitude box, or `geometry=` with a `.geojson`, `.shp`, or `.gpkg` file, a `GeoDataFrame`, or a Shapely polygon.
 
-Common alternate spellings such as `"Orissa"` and `"Kaveri"` resolve to their current names. Ambiguous or split names such as `"Aurangabad"` or `"Bilaspur"` raise `AmbiguousLocationError`, requiring `state=`. Unknown river, state, district, or basin names raise `LocationNotFoundError`, and queries with no matching stations or observations raise `DataNotAvailableError`.
+Common alternate spellings such as `"Orissa"` and `"Kaveri"` resolve to their current names. Ambiguous or split names such as `"Aurangabad"` or `"Bilaspur"` raise `AmbiguousLocationError`, requiring `state=`. Unknown river, state, district, or basin names raise `LocationNotFoundError`, and requests with no matching stations or observations raise `DataNotAvailableError`.
 
-### Modes and Agencies
+### Agencies and Manual vs. Telemetric Gauges
 
-Public discharge records span two observation modes across CWC and state water-resources agencies: daily manual gauges (`mode="manual"`) and automated sub-hourly telemetric sensors (`mode="telemetric"`).
+Public discharge records come from two gauge types across CWC and state water-resources agencies: daily manual gauges (`mode="manual"`) and automated sub-hourly telemetric sensors (`mode="telemetric"`).
 
-| Parameter | Default | Accepted Values | Behavior |
+| Parameter | Default | Accepted Values | What it does |
 | --- | --- | --- | --- |
 | `agency` | `None` | `None`, agency name, or list of names | Default returns all reporting agencies; pass `"CWC"` or a state agency name to filter (list names with `wris.agencies("discharge")`) |
 | `mode` | `"all"` | `"all"`, `"manual"`, `"telemetric"` | Filters daily manual observations, sub-hourly telemetric observations, or both |
@@ -453,7 +453,7 @@ Because `mode="all"` mixes daily manual and sub-hourly telemetric gauges, filter
 
 ## Working with Results
 
-Summarize streamflow by season, check station continuity, plot hydrographs, or export gauge tables to GIS formats.
+Summarize streamflow by season, check station continuity, plot hydrographs, or export gauge tables and files.
 
 ### Seasonal Summary
 
@@ -645,9 +645,9 @@ Plot daily manual hydrographs directly from `wris.discharge()`, or resample sub-
 
     </div>
 
-### GIS and Export
+### Exporting Data
 
-Summarize downloaded observations to one row per reporting gauge with `wris.stations.from_dataframe()` (keeping station metadata plus `n_obs`, `first_date`, and `last_date`), and attach WGS84 point `geometry` in `EPSG:4326`:
+Summarize downloaded observations to one row per reporting gauge with `wris.stations.from_dataframe()` (keeping station metadata plus `n_obs`, `first_date`, and `last_date`), and convert to a `GeoDataFrame` for mapping with `wris.to_geodataframe()`:
 
 <div class="io-pair" markdown="1">
 
@@ -725,7 +725,7 @@ gdf[cols].head(4)
 
 </div>
 
-Pass `out=` directly to `wris.discharge()` to save results to disk (`.parquet`, `.csv`, `.json`, or `.geojson`), or use `wris.export()` to write additional formats afterward:
+Pass `out=` directly to `wris.discharge()` to save directly to a file (`.parquet`, `.csv`, `.json`, or `.geojson`), or use `wris.export()` to write additional formats afterward:
 
 ```python
 import wrislib as wris
@@ -741,7 +741,7 @@ wris.export(brahmani, "outputs/brahmani_discharge.geojson")
 
 ## Output Columns
 
-`wris.discharge()` returns a `pandas.DataFrame` with 12 core columns. Queries by `state=` or `district=` add `state` and `district`; queries by `basin=` or `sub_basin=` add `basin` and `sub_basin`. Most workflows use these columns:
+`wris.discharge()` returns a `pandas.DataFrame` with 12 core columns. Filtering by `state=` or `district=` adds `state` and `district`; filtering by `basin=` or `sub_basin=` adds `basin` and `sub_basin`. Most workflows use these columns:
 
 | Column | Type | Unit | Description |
 | --- | --- | --- | --- |
@@ -754,7 +754,7 @@ wris.export(brahmani, "outputs/brahmani_discharge.geojson")
 | `mode` | <code>str &#124; None</code> | — | `"Manual"` (daily) or `"Telemetric"` (sub-hourly) |
 | `source` | <code>str &#124; None</code> | — | Data portal (`"nwdp"` or `"wris"`) |
 
-??? info "Full Output Schema (12 base columns + area extensions)"
+??? info "All Output Columns (12 base columns + location columns)"
 
     <p class="schema-group-title">Identifiers and River</p>
 
@@ -772,38 +772,39 @@ wris.export(brahmani, "outputs/brahmani_discharge.geojson")
     | `latitude` | `float64` | Latitude in decimal degrees (<span class="unit-pill">WGS84</span>) |
     | `longitude` | `float64` | Longitude in decimal degrees (<span class="unit-pill">WGS84</span>) |
 
-    <p class="schema-group-title">Measurements and Provenance</p>
+    <p class="schema-group-title">Measurements and Source</p>
 
     | Column | Type | Description |
     | --- | --- | --- |
     | `datetime` | `datetime64[ns]` | Observation timestamp (India Standard Time) |
-    | `discharge_cumecs` | `float64` | Streamflow in <span class="unit-pill">m³/s</span> (`NaN` for portal missing placeholders) |
+    | `discharge_cumecs` | `float64` | Streamflow in <span class="unit-pill">m³/s</span> (`NaN` for portal missing-value codes) |
     | `raw_value` | `float64` | Original numeric value returned by the portal |
     | `raw_unit` | <code>str &#124; None</code> | Unit reported by the portal (e.g., `m3/sec`, `cusec`) |
-    | `mode` | <code>str &#124; None</code> | Acquisition mode: `"Manual"` or `"Telemetric"` |
+    | `mode` | <code>str &#124; None</code> | Measurement type: `"Manual"` or `"Telemetric"` |
     | `source` | <code>str &#124; None</code> | Portal source (`"nwdp"` or `"wris"`) |
 
-    <p class="schema-group-title">Area Extensions (attached when queried)</p>
+    <p class="schema-group-title">Added Location Columns (when filtering by state, district, or basin)</p>
 
     | Column | Type | Description |
     | --- | --- | --- |
-    | `state` | <code>str &#124; None</code> | Attached on `state=` or `district=` queries |
-    | `district` | <code>str &#124; None</code> | Attached on `state=` or `district=` queries |
-    | `basin` | <code>str &#124; None</code> | Attached on `basin=` or `sub_basin=` queries |
-    | `sub_basin` | <code>str &#124; None</code> | Attached on `basin=` or `sub_basin=` queries |
+    | `state` | <code>str &#124; None</code> | Added when filtering by `state=` or `district=` |
+    | `district` | <code>str &#124; None</code> | Added when filtering by `state=` or `district=` |
+    | `basin` | <code>str &#124; None</code> | Added when filtering by `basin=` or `sub_basin=` |
+    | `sub_basin` | <code>str &#124; None</code> | Added when filtering by `basin=` or `sub_basin=` |
 
-Query summary metadata (date bounds, sources, and station counts) is stored in `df.attrs`.
+Download details (date range, sources, and station counts) are stored in `df.attrs`.
 
-## Data Handling
+## Data Notes
 
 - **Unit conversion:** Readings reported in cubic feet per second (`cusec`, `cfs`, `ft3/s`) are converted to cubic metres per second in `discharge_cumecs` (`1 cusec = 0.028316846592 m³/s`), while `raw_value` and `raw_unit` preserve the original figure and unit.
-- **Missing values:** Portal missing-value placeholders (`-99.9`, `-99.99`, `-999`, `-999.99`, `-999.999`, `-9999`, `-99999.99`, `-100000000`) are converted to `NaN` in `discharge_cumecs`, with the original number kept in `raw_value`.
+- **Missing values:** Portal missing-value codes (`-99.9`, `-99.99`, `-999`, `-999.99`, `-999.999`, `-9999`, `-99999.99`, `-100000000`) are converted to `NaN` in `discharge_cumecs`, with the original number kept in `raw_value`.
 - **Duplicate timestamps:** Identical repeat rows are removed. When a portal reports two different values for the same station and timestamp, both rows are kept rather than guessing which is right; pass the table to `wris.to_wide(df, freq="D", agg=...)` (mean by default) to collapse to a single value per day.
 
 ## See Also
 
-- [Discovery](../user-guide/discovery.md): browse rivers, states, districts, basins, gauging stations, and apply spatial filters.
-- [Transforms](../user-guide/transforms-export.md): reshape into wide matrices, compute IMD seasonal summaries, convert to GeoDataFrames, and export files.
-- [Configuration](../user-guide/caching-config.md): local cache management, offline mode, proxy settings, and reusable sessions.
-- [API Reference](../reference/api.md#wrisdischarge): complete parameter signature, return types, and exceptions for `wris.discharge()`.
+- [Explorer](../explorer.md): browse river gauging stations on a map and copy ready-to-run `wris.discharge()` code.
+- [Finding Stations](../user-guide/discovery.md): browse rivers, states, districts, basins, and gauging stations, or search by area.
+- [Reshaping and Export](../user-guide/transforms-export.md): pivot tables with dates as rows and stations as columns, compute IMD seasonal summaries, convert to GeoDataFrames, and export files.
+- [Caching and Settings](../user-guide/caching-config.md): manage local caching, offline mode, proxy settings, and reusable sessions.
+- [API Reference](../reference/api.md#wrisdischarge): all arguments, returned columns, and error types for `wris.discharge()`.
 - [Data Sources](../reference/data-sources.md): NWDP and India-WRIS portal coverage and known data notes.
