@@ -18,7 +18,7 @@ Hourly and sub-daily water level, inflow, outflow, rainfall, and operational sto
   <div class="glance-card">
     <span class="glance-label">Coverage</span>
     <span class="glance-value">Pan-India</span>
-    <span class="glance-sub">CWC flood-forecast dams · ~2014–present</span>
+    <span class="glance-sub">CWC flood-forecast dams · ~2014 to present</span>
   </div>
   <div class="glance-card">
     <span class="glance-label">Source</span>
@@ -31,7 +31,7 @@ Hourly and sub-daily water level, inflow, outflow, rainfall, and operational sto
 
 Fetch hourly operational observations for a dam with `wris.reservoir_operations()`. Each row holds the readings recorded at one India Standard Time (IST) timestamp for one dam.
 
-Variables report on different schedules—here Almatti records water level several times a day while inflow, outflow, and storage report once each morning—leaving `NaN` at non-reporting hours.
+Variables report on different schedules (here Almatti records water level several times a day while inflow, outflow, and storage report once each morning), leaving `NaN` at non-reporting hours.
 
 <div class="io-pair" markdown="1">
 
@@ -215,10 +215,10 @@ almatti[cols].head(4)
   <text x="378" y="294" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="600" fill="var(--ed-accent, #0f4c81)">Daily / 1–24 h</text>
   <text x="428" y="295" font-family="Inter, sans-serif" font-size="10" fill="var(--ed-muted, #64748b)">Appears as NaN on non-reporting timestamps</text>
 </svg>
-<figcaption>Operational variables tracked at CWC Flood Forecast System dams, their physical units, reference elevations (FRL and MWL), and typical reporting frequencies. Total reported outflow (<code>outflow_cumecs</code>) is derived alongside reported <code>FOU</code> and <code>FOL</code> readings, and rainfall intervals vary by CWC division (1–24 h).</figcaption>
+<figcaption>Operational variables tracked at CWC Flood Forecast System dams, their physical units, reference elevations (FRL and MWL), and typical reporting frequencies. Total reported outflow (<code>outflow_cumecs</code>) is derived alongside reported <code>FOU</code> and <code>FOL</code> readings, and rainfall intervals vary by CWC division (1 to 24 h).</figcaption>
 </figure>
 
-Each operational station returns seven value columns: water level (`level_m`), total inflow (`inflow_cumecs`), total reported outflow (`outflow_cumecs`), reported outflow components `outflow_fou_cumecs` (`FOU`) and `outflow_fol_cumecs` (`FOL`), dam-site rainfall (`rainfall_mm`), and operational storage (`storage_mcm`), with `outflow_cumecs` combining `FOU` and `FOL` into a single continuous outflow series while keeping both reported columns. Water level, inflow, and outflows typically update every 1–3 hours, storage usually reports once daily, and `rainfall_mm` intervals vary by CWC division (1h, 3h, 6h, 12h, or 24h incremental accumulations)—leaving `NaN` at non-reporting hours; see [Data Handling](#data-handling) for calculation details.
+Each operational station returns seven value columns: water level (`level_m`), total inflow (`inflow_cumecs`), total reported outflow (`outflow_cumecs`), reported outflow components `outflow_fou_cumecs` (`FOU`) and `outflow_fol_cumecs` (`FOL`), dam-site rainfall (`rainfall_mm`), and operational storage (`storage_mcm`), with `outflow_cumecs` combining `FOU` and `FOL` into a single continuous outflow series while keeping both reported columns. Water level, inflow, and outflows typically update every 1 to 3 hours, storage usually reports once daily, and `rainfall_mm` intervals vary by CWC division (1h, 3h, 6h, 12h, or 24h incremental accumulations), leaving `NaN` at non-reporting hours; see [Data Handling](#data-handling) for calculation details.
 
 Operational storage (`storage_mcm`, in Million Cubic Metres) is reported as received from the flood portal and is not guaranteed to match CWC's official weekly live storage (`storage_bcm` in `wris.reservoir()`): some dams report gross storage or older capacity tables, while water level, inflow, outflow, and rainfall remain directly comparable; see [Data Handling](#data-handling).
 
@@ -452,19 +452,19 @@ Pass `near=(lat, lon, radius_km)` for a circular radius in kilometres or `bbox=(
 
 By default (`raw=False`), `wrislib` returns the seven operational value columns derived from the six core CWC sensor streams. Pass `raw=True` to retrieve all reported portal streams in a 17-column long table (plus `distance_km` on `near=` queries).
 
-**Time Window Defaults** — omitting `start` and `end` returns the trailing 7 calendar days (`wris.reservoir_operations("Almatti")`); pass `start=` for a historical window. All timestamps are in India Standard Time (IST, no timezone offset; see [Date Inputs](../user-guide/index.md#date-inputs)):
+**Time Window Defaults:** Omitting `start` and `end` returns the trailing 7 calendar days (`wris.reservoir_operations("Almatti")`); pass `start=` for a historical window. All timestamps are in India Standard Time (IST, no timezone offset; see [Date Inputs](../user-guide/index.md#date-inputs)):
 
 | Arguments Passed | Resolved Window |
 | --- | --- |
 | Both `start` and `end` omitted | Trailing 7 calendar days (`today - 6 days` `00:00:00` through `today 23:59:59`) |
 | `start` only (`end=None`) | `start` through `today 23:59:59` |
-| `end` only (`start=None`) | Raises `ValueError` — pass `start=` alongside `end=` |
+| `end` only (`start=None`) | Raises `ValueError` (pass `start=` alongside `end=`) |
 | Date-only `start` and `end` (e.g. `"2026-12-05"`, `"2026-12-07"`) | `start` `00:00:00` through `end` `23:59:59` |
 | Explicit timestamp (e.g. `"2026-12-05 08:00:00"`) | Uses the exact time you pass (without expanding `end` to `23:59:59`) |
 
 !!! warning "Coverage and Seasonality"
-    - **Monsoon seasonality:** Many FFS stations report actively during the **June–October monsoon** flood season; matched stations with no readings in the date window return an empty `DataFrame` rather than raising an error.
-    - **Errors and non-FFS reservoirs:** Unknown names raise `LocationNotFoundError`, and ambiguous names raise `AmbiguousLocationError` (disambiguate with `state=`, `basin=`, an NRLD `reservoir_id`, or `station_code=`). Valid filters with zero matching stations—as well as non-FFS CWC dams such as `"Bhakra"`—raise `DataNotAvailableError` (use `wris.reservoir()` for weekly storage).
+    - **Monsoon seasonality:** Many FFS stations report actively during the **June to October monsoon** flood season; matched stations with no readings in the date window return an empty `DataFrame` rather than raising an error.
+    - **Errors and non-FFS reservoirs:** Unknown names raise `LocationNotFoundError`, and ambiguous names raise `AmbiguousLocationError` (disambiguate with `state=`, `basin=`, an NRLD `reservoir_id`, or `station_code=`). Valid filters with zero matching stations, as well as non-FFS CWC dams such as `"Bhakra"`, raise `DataNotAvailableError` (use `wris.reservoir()` for weekly storage).
     - **National queries:** Omitting all location filters queries every monitored FFS station one station-month at a time; filter by `name`, `river`, `basin`, `state`, `near`, `bbox`, or `geometry` whenever possible.
 
 ## Working with Results
@@ -608,7 +608,7 @@ Default `raw=False` returns a 20-column `pandas.DataFrame` (plus `distance_km` o
 | `outflow_cumecs` | `float64` | <span class="unit-pill">m³/s</span> | <span class="cadence-hourly">Hourly / sub-daily</span> | Total reported outflow (`FOU + FOL` when both are reported, or whichever is present) |
 | `outflow_fou_cumecs` | `float64` | <span class="unit-pill">m³/s</span> | <span class="cadence-hourly">Hourly / sub-daily</span> | Reported `FOU` outflow component |
 | `outflow_fol_cumecs` | `float64` | <span class="unit-pill">m³/s</span> | <span class="cadence-daily">Daily / sub-daily</span> | Reported `FOL` outflow component |
-| `rainfall_mm` | `float64` | <span class="unit-pill">mm</span> | <span class="cadence-daily">1–24 h</span> | Dam-site rain gauge incremental accumulation (1h, 3h, 6h, 12h, or 24h interval depending on CWC division) |
+| `rainfall_mm` | `float64` | <span class="unit-pill">mm</span> | <span class="cadence-daily">1-24 h</span> | Dam-site rain gauge incremental accumulation (1h, 3h, 6h, 12h, or 24h interval depending on CWC division) |
 | `storage_mcm` | `float64` | <span class="unit-pill">MCM</span> | <span class="cadence-daily">Daily</span> | Operational storage in Million Cubic Metres |
 
 ??? info "Full Default Schema (raw=False, 20 base columns + distance_km)"
@@ -690,9 +690,9 @@ See [Data Sources](../reference/data-sources.md) and [Configuration](../user-gui
 
 ## See Also
 
-- [Reservoir Storage](reservoir-storage.md) — multi-decade weekly and historical daily live storage (`wris.reservoir()`).
-- [Discovery](../user-guide/discovery.md) — catalog lookup for basins, states, reservoirs, stations, and spatial filters.
-- [Transforms](../user-guide/transforms-export.md) — reshape into wide matrices, resample time series, compute seasonal summaries, and export files.
-- [Configuration](../user-guide/caching-config.md) — local cache management, offline mode, and session settings.
-- [API Reference](../reference/api.md#wrisreservoir_operations) — complete parameter signature, return types, and exceptions for `wris.reservoir_operations()`.
-- [Data Sources](../reference/data-sources.md) — CWC FFS coverage timelines, sensor mappings, and known data notes.
+- [Reservoir Storage](reservoir-storage.md): multi-decade weekly and historical daily live storage (`wris.reservoir()`).
+- [Discovery](../user-guide/discovery.md): catalog lookup for basins, states, reservoirs, stations, and spatial filters.
+- [Transforms](../user-guide/transforms-export.md): reshape into wide matrices, resample time series, compute seasonal summaries, and export files.
+- [Configuration](../user-guide/caching-config.md): local cache management, offline mode, and session settings.
+- [API Reference](../reference/api.md#wrisreservoir_operations): complete parameter signature, return types, and exceptions for `wris.reservoir_operations()`.
+- [Data Sources](../reference/data-sources.md): CWC FFS coverage timelines, sensor mappings, and known data notes.

@@ -450,7 +450,7 @@ Summarize observations by season, check station continuity, plot hydrographs, or
 
 ### Seasonal Summary
 
-`wris.seasonal_summary()` computes seasonal mean depth (`m bgl`) per station across the four India Meteorological Department (IMD) seasons: `winter` (Jan–Feb), `pre_monsoon` (Mar–May), `monsoon` (Jun–Sep), and `post_monsoon` (Oct–Dec). With `pivot=True`, each `<year>_<season>` mean becomes a chronological column—for example, across manual wells in Goa during 2023:
+`wris.seasonal_summary()` computes seasonal mean depth (`m bgl`) per station across the four India Meteorological Department (IMD) seasons: `winter` (Jan-Feb), `pre_monsoon` (Mar-May), `monsoon` (Jun-Sep), and `post_monsoon` (Oct-Dec). With `pivot=True`, each `<year>_<season>` mean becomes a chronological column, as shown below for manual wells in Goa during 2023:
 
 <div class="io-pair" markdown="1">
 
@@ -803,8 +803,8 @@ Query metadata (date bounds and station counts) is stored in `df.attrs`; see [Da
 
 ## See Also
 
-- [Discovery](../user-guide/discovery.md) — browse states, districts, basins, monitoring wells, and apply spatial filters.
-- [Transforms](../user-guide/transforms-export.md) — reshape into wide matrices, compute IMD seasonal summaries, convert to GeoDataFrames, and export files.
-- [Configuration](../user-guide/caching-config.md) — local cache management, offline mode, and session settings.
-- [API Reference](../reference/api.md#wrisgroundwater) — complete parameter signature, return types, and exceptions for `wris.groundwater()`.
-- [Data Sources](../reference/data-sources.md) — India-WRIS portal coverage and known data notes.
+- [Discovery](../user-guide/discovery.md): browse states, districts, basins, monitoring wells, and apply spatial filters.
+- [Transforms](../user-guide/transforms-export.md): reshape into wide matrices, compute IMD seasonal summaries, convert to GeoDataFrames, and export files.
+- [Configuration](../user-guide/caching-config.md): local cache management, offline mode, and session settings.
+- [API Reference](../reference/api.md#wrisgroundwater): complete parameter signature, return types, and exceptions for `wris.groundwater()`.
+- [Data Sources](../reference/data-sources.md): India-WRIS portal coverage and known data notes.

@@ -17,7 +17,7 @@ Signatures, parameters, return columns, clients, and exceptions for every public
 <div class="compare-eyebrow">Official Portals</div>
 <div class="compare-title" markdown="1">[Data Sources](data-sources.md)</div>
 
-Coverage, temporal spans, archive delivery, hosted catalogs and boundaries, and known portal quirks across NWDP, India-WRIS, CWC RSMS, and CWC FFS.
+Coverage, temporal spans, reference catalogs and boundaries, and known portal quirks across NWDP, India-WRIS, CWC RSMS, and CWC FFS.
 </div>
 
 </div>

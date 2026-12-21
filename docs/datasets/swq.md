@@ -7,18 +7,18 @@ Field and laboratory surface water quality measurements from Indian rivers, lake
 <div class="glance-grid">
   <div class="glance-card">
     <span class="glance-label">Metrics</span>
-    <span class="glance-value">97 water-quality parameters</span>
+    <span class="glance-value">Field and laboratory parameters</span>
     <span class="glance-sub">Physico-chemical, nutrients, biology, metals</span>
   </div>
   <div class="glance-card">
     <span class="glance-label">Frequency</span>
-    <span class="glance-value">Grab samples</span>
+    <span class="glance-value">Periodic sampling</span>
     <span class="glance-sub">Monthly, quarterly, and campaign sampling</span>
   </div>
   <div class="glance-card">
     <span class="glance-label">Coverage</span>
     <span class="glance-value">Pan-India inland waters</span>
-    <span class="glance-sub">Rivers, lakes, and reservoirs, 1963–present</span>
+    <span class="glance-sub">Rivers, lakes, and reservoirs, 1963 to present</span>
   </div>
   <div class="glance-card">
     <span class="glance-label">Source</span>
@@ -128,7 +128,7 @@ ganga_wq[cols].round(2).head(5)
 
 ## Finding Parameters and Checking Units
 
-Each grab sample in India-WRIS can report dozens of field and laboratory measurements with different units and reporting conventions. Start with `wris.parameters("swq")` to look up exact parameter names, units, observation counts, date spans, and agency reporting notes before querying:
+Surface water quality samples cover physico-chemical properties, nutrients, biological indicators, and trace metals with different units and agency conventions. Start with `wris.parameters("swq")` to look up parameter names, reported units, observation counts, date spans, and agency reporting notes before querying:
 
 <div class="io-pair" markdown="1">
 
@@ -229,7 +229,7 @@ params[params["parameter"].isin(sample)][cols]
 
 Before selecting parameters, note two India-WRIS conventions:
 
-- **Exact, case-sensitive names:** Parameter names follow India-WRIS verbatim (mostly lowercase with leading underscores or suffixes), including `_do` (dissolved oxygen), `_as` (arsenic), `bod3_27` (3-day BOD at 27 °C), and `na` (sodium in mg/L) versus `na_` (percent sodium).
+- **Case-sensitive parameter names:** Parameter names use the India-WRIS codes (mostly lowercase with leading underscores or suffixes), such as `_do` (dissolved oxygen), `_as` (arsenic), `bod3_27` (3-day BOD at 27 °C), and `na` (sodium in mg/L) versus `na_` (percent sodium).
 - **Separate sibling columns:** Field versus laboratory readings (`ph_gen` vs `ph_fld`, `ec_gen` vs `ec_fld`), incubation tests (`bod3_27` vs `bod`), and distinct chemical reporting bases (`nh3_n` vs `n_amonia`, `no3_n` vs `no3`, `o_po4_p` vs `po4`) stay in separate columns so measurements with different methods or chemical bases are not pooled together.
 
 !!! warning "Check units before combining agencies"
@@ -272,11 +272,11 @@ Browse states, districts, basins, monitoring stations, and reporting agencies be
     mh_agencies = wris.agencies("swq", state="Maharashtra")
     ```
 
-Passing `parameter=` to `wris.stations("swq", ...)` restricts the station list to sites that actually measured that constituent, which is especially helpful when looking for trace metals, nutrients, or pesticides. Browse stations and measured parameters interactively in the [Explorer](../explorer.md), or see [Discovery](../user-guide/discovery.md) for all lookup options.
+Pass `parameter=` to list only stations with data for that parameter, which is especially helpful when searching for trace metals, nutrients, or pesticides. Browse stations and available parameters interactively in the [Explorer](../explorer.md), or see [Discovery](../user-guide/discovery.md) for all lookup options.
 
 ## Querying Data
 
-`wris.swq()` requires `parameters=` (a single name such as `"_do"`, a list of names, or `"all"` for all 97 columns) and filters by river basin, administrative boundary, coordinates, custom polygon, agency, or station code. Date bounds (`start=` and `end=`) are optional; see [Date Inputs](../user-guide/index.md#date-inputs) for supported formats.
+Pass `parameters=` to `wris.swq()` to select the parameters you want to analyze (a single name such as `"_do"`, a list of names, or `"all"` for all parameter columns), and filter by river basin, administrative boundary, coordinates, custom polygon, agency, or station code. Date bounds (`start=` and `end=`) are optional; see [Date Inputs](../user-guide/index.md#date-inputs) for supported formats.
 
 === "Basin"
 
@@ -375,11 +375,11 @@ By default (`drop_empty=True`), `wris.swq()` returns only sample rows where at l
 
 ## Working with Results
 
-Reshape grab samples into monthly station matrices, compute seasonal summaries, plot multi-station time series, or export station locations to GIS formats. Since a surface water quality table holds one column per parameter, pass `value_col=` to `wris.to_wide()` and `wris.seasonal_summary()` to choose which parameter to summarize.
+Reshape samples into monthly station matrices, compute seasonal summaries, plot multi-station time series, or export station locations to GIS formats. Pass `value_col=` to `wris.to_wide()` and `wris.seasonal_summary()` to choose which parameter column to summarize.
 
 ### Monthly Comparison and Plotting
 
-Resample grab samples to monthly means with `wris.to_wide(df, value_col="_do", freq="MS")` to compare dissolved oxygen across stations along the Ganga and Yamuna against the CPCB 5 mg/L outdoor bathing guideline:
+Resample observations to monthly means with `wris.to_wide(df, value_col="_do", freq="MS")` to compare dissolved oxygen across stations along the Ganga and Yamuna against the CPCB 5 mg/L outdoor bathing guideline:
 
 <div class="io-pair" markdown="1">
 
@@ -429,7 +429,7 @@ ax.legend(frameon=False)
 
 ### Seasonal Summary
 
-`wris.seasonal_summary()` aggregates a chosen parameter across the four India Meteorological Department (IMD) seasons: `winter` (Jan–Feb), `pre_monsoon` (Mar–May), `monsoon` (Jun–Sep), and `post_monsoon` (Oct–Dec). Pass `pivot=True` for chronological `<year>_<season>` columns:
+`wris.seasonal_summary()` aggregates a chosen parameter across the four India Meteorological Department (IMD) seasons: `winter` (Jan-Feb), `pre_monsoon` (Mar-May), `monsoon` (Jun-Sep), and `post_monsoon` (Oct-Dec). Pass `pivot=True` for chronological `<year>_<season>` columns:
 
 <div class="io-pair" markdown="1">
 
@@ -592,8 +592,8 @@ Query summary metadata (`dataset`, `parameters`, `n_rows`, and `n_stations`) is 
 
 ## Data Handling
 
-- **Inland monitoring sites:** Covers ambient inland surface-water stations (rivers, lakes, and reservoirs) across India. Station codes are case-sensitive and preserved verbatim from India-WRIS, including leading zeros.
-- **Missing values:** Unmeasured parameters in a grab sample appear as `NaN`.
+- **Inland monitoring sites:** Covers ambient inland surface-water stations (rivers, lakes, and reservoirs) across India. Station codes are case-sensitive and kept as published by India-WRIS, including leading zeros.
+- **Missing values:** Unmeasured parameters appear as `NaN`.
 - **Duplicate rows:** Exact repeat records are removed, while differing replicate measurements recorded at the same station and timestamp are kept so you can inspect or average them explicitly.
 - **Reported values:** Numeric measurements are returned as published by India-WRIS without rescaling or unit conversion; review `reported_unit` and `note` in `wris.parameters("swq")` before pooling across agencies or sibling columns.
 

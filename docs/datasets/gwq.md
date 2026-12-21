@@ -7,18 +7,18 @@ Field and laboratory groundwater quality observations from monitoring wells acro
 <div class="glance-grid">
   <div class="glance-card">
     <span class="glance-label">Metrics</span>
-    <span class="glance-value">52 measured parameters</span>
+    <span class="glance-value">Field and laboratory parameters</span>
     <span class="glance-sub">Major ions, fluoride, nitrate, metals, irrigation indices</span>
   </div>
   <div class="glance-card">
     <span class="glance-label">Frequency</span>
-    <span class="glance-value">Grab samples</span>
+    <span class="glance-value">Periodic sampling</span>
     <span class="glance-sub">Annual, pre/post-monsoon, and campaign sampling</span>
   </div>
   <div class="glance-card">
     <span class="glance-label">Coverage</span>
-    <span class="glance-value">Pan-India monitoring wells</span>
-    <span class="glance-sub">40,866 wells across 34 states and UTs, 1972 to present</span>
+    <span class="glance-value">Pan-India</span>
+    <span class="glance-sub">Monitoring wells, 1972 to present</span>
   </div>
   <div class="glance-card">
     <span class="glance-label">Source</span>
@@ -128,7 +128,7 @@ rj_wq[cols].round(2).head(5)
 
 ## Finding Parameters and Checking Units
 
-Groundwater quality samples follow the 97-column India-WRIS water-quality directory, with 52 parameters populated in groundwater observations across major ions, fluoride, nitrate, trace elements, and irrigation indices. `wris.parameters("gwq")` lists the 52 populated parameters by default (pass `include_empty=True` to list all 97 India-WRIS water-quality columns, including parameters not reported in groundwater) along with reported units, observation counts, date spans, and agency reporting notes:
+Groundwater quality samples cover major ions, fluoride, nitrate, trace elements, and irrigation indices. Start with `wris.parameters("gwq")` to inspect available parameter names, reported units, observation counts, date spans, and agency reporting notes (pass `include_empty=True` to include unpopulated India-WRIS water-quality columns):
 
 <div class="io-pair" markdown="1">
 
@@ -229,7 +229,7 @@ params[params["parameter"].isin(sample)][cols]
 
 Before selecting parameters, note two India-WRIS conventions:
 
-- **Case-sensitive parameter names:** Parameter names match India-WRIS verbatim (lowercase with leading underscores or suffixes), including `_as` (arsenic), `f` (fluoride), `na` (sodium in mg/L) versus `na_` (percent sodium), and `uranium`.
+- **Case-sensitive parameter names:** Parameter names use the India-WRIS codes (lowercase with leading underscores or suffixes), such as `_as` (arsenic), `f` (fluoride), `na` (sodium in mg/L) versus `na_` (percent sodium), and `uranium`.
 - **Separate sibling columns:** Laboratory versus field measurements (`ph_gen` vs `ph_fld`, `ec_gen` vs `ec_fld`) and distinct chemical reporting bases (`no3` vs `no3_n`, `o_po4_p` vs `po4`) remain in separate columns so measurements with different methods or chemical bases are not combined automatically.
 
 !!! warning "Check units and chemical bases before combining agencies"
@@ -356,11 +356,11 @@ rj_f_wells[cols].head(5)
     rj_agencies = wris.agencies("gwq", state="Rajasthan")
     ```
 
-Passing `parameter=` to `wris.stations("gwq", ...)` narrows the station list to wells that actually measured that constituent, which is useful when searching for arsenic, uranium, iron, or irrigation indices. Browse monitoring wells and measured parameters interactively in the [Explorer](../explorer.md), or see [Discovery](../user-guide/discovery.md) for all lookup options.
+Pass `parameter=` to list only monitoring wells with data for that parameter, which is helpful when searching for arsenic, uranium, iron, or irrigation indices. Browse monitoring wells and available parameters interactively in the [Explorer](../explorer.md), or see [Discovery](../user-guide/discovery.md) for all lookup options.
 
 ## Querying Data
 
-Pass `parameters=` to `wris.gwq()` to select the constituents you want to analyze (a single name such as `"f"`, a list of names, or `"all"` for all 52 populated columns), and narrow results by state, district, river basin, sub-basin, agency, well name (`search=`), coordinates, custom polygon, or station code. Date bounds (`start=` and `end=`) are optional; see [Date Inputs](../user-guide/index.md#date-inputs) for supported formats.
+Pass `parameters=` to `wris.gwq()` to select the parameters you want to analyze (a single name such as `"f"`, a list of names, or `"all"` for every populated parameter), and narrow results by state, district, river basin, sub-basin, agency, well name or station code (`search=`), coordinates, custom polygon, or station code. Date bounds (`start=` and `end=`) are optional; see [Date Inputs](../user-guide/index.md#date-inputs) for supported formats.
 
 === "State and District"
 
@@ -458,7 +458,7 @@ By default (`drop_empty=True`), `wris.gwq()` returns only sample rows where at l
 
 ## Working with Results
 
-Reshape grab samples into annual or monthly well matrices, compute seasonal summaries, plot multi-year regional comparisons, or export monitoring well locations to GIS formats. Pass `value_col=` to `wris.to_wide()` and `wris.seasonal_summary()` to choose which parameter column to summarize. Manual monitoring wells are sampled on irregular dates, so pass `freq=` (such as `"YS"`, `"YE"`, or `"MS"`) to `wris.to_wide()` to align observations onto a regular time step and average repeat samples within each period.
+Reshape water-quality samples into annual or monthly well matrices, compute seasonal summaries, plot multi-year regional comparisons, or export monitoring well locations to GIS formats. Pass `value_col=` to `wris.to_wide()` and `wris.seasonal_summary()` to choose which parameter column to summarize. Monitoring wells are sampled on irregular dates, so pass `freq=` (such as `"YS"`, `"YE"`, or `"MS"`) to `wris.to_wide()` to align observations onto a regular time step and average repeat samples within each period.
 
 ### Multi-Year Comparison and Plotting
 

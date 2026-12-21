@@ -25,11 +25,11 @@ conda install -c conda-forge wrislib
 | Dataset | Function | Frequency | Coverage |
 | --- | --- | --- | --- |
 | **River Discharge** | `wris.discharge()` | Daily and sub-hourly | Public river gauges (Central Water Commission (CWC) and state agencies) |
-| **Groundwater** | `wris.groundwater()` | Seasonal and 6-hourly | Pan-India (Central Ground Water Board and state boards) |
-| **Surface Water Quality** | `wris.swq()` | Grab samples | Pan-India (CWC, CPCB, and state agencies, 97 field and laboratory parameters), 1963–present |
-| **Groundwater Quality** | `wris.gwq()` | Grab samples | Pan-India monitoring wells (CGWB, CPCB, and state agencies, 52 measured parameters), 1972 to present |
-| **Reservoir Storage** | `wris.reservoir()` | Weekly and historical daily | Pan-India (CWC and state agencies), 1991–present |
-| **Reservoir Operations** | `wris.reservoir_operations()` | Hourly and sub-daily | Pan-India (CWC Flood Forecast System), ~2014–present |
+| **Groundwater** | `wris.groundwater()` | Seasonal and 6-hourly | Pan-India (Central Ground Water Board (CGWB) and state boards) |
+| **Surface Water Quality** | `wris.swq()` | Periodic sampling | Pan-India rivers, lakes, and reservoirs (CWC, CPCB, and state agencies), 1963 to present |
+| **Groundwater Quality** | `wris.gwq()` | Periodic sampling | Pan-India monitoring wells (CGWB, CPCB, and state agencies), 1972 to present |
+| **Reservoir Storage** | `wris.reservoir()` | Weekly and historical daily | Pan-India (CWC and state agencies), 1991 to present |
+| **Reservoir Operations** | `wris.reservoir_operations()` | Hourly and sub-daily | Pan-India (CWC Flood Forecast System), ~2014 to present |
 
 ## Quickstart
 
@@ -66,8 +66,8 @@ almatti = wris.reservoir_operations(
 - **Discovery and spatial queries:** Look up rivers, states, districts, river basins, sub-basins, agencies, parameters, and stations (`wris.locations()`, `wris.agencies()`, `wris.parameters()`, `wris.reservoirs()`, `wris.stations()`), and filter by `river=`, `basin=`, `sub_basin=`, `parameter=`, `near=`, `bbox=`, or custom polygon (`geometry=`).
 - **Consistent physical units and conventions:** Standardized depth, elevation, and streamflow (`m³/s`) conventions, WGS84 coordinates, placeholder cleanup, and unified column schemas across every state and agency.
 - **Transforms and export:** Auto-detecting `wris.to_wide()`, Indian hydrological `wris.seasonal_summary()`, `wris.to_geodataframe()`, and `wris.export()` to Parquet, CSV, JSON, and GeoJSON.
-- **Local caching and offline replay:** Automatic local Parquet caching with `offline=True` replay, global proxy-free access to NWDP discharge and hosted bulletins, and optional Indian proxy configuration (`WRIS_PROXY` or `wris.configure(proxy=...)`).
+- **Local caching and offline replay:** Automatic local Parquet caching with `offline=True` replay; global proxy-free access to NWDP discharge, surface and groundwater quality (`wris.swq()`, `wris.gwq()`), and CWC weekly reservoir bulletins; and optional Indian proxy configuration (`WRIS_PROXY` or `wris.configure(proxy=...)`).
 
 ## License
 
-MIT License — see [LICENSE](https://github.com/iamsaswata/wrislib/blob/main/LICENSE).
+MIT License. See [LICENSE](https://github.com/iamsaswata/wrislib/blob/main/LICENSE).

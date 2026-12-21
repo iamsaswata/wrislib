@@ -1,7 +1,7 @@
 # Reservoir Storage
 
 <p class="page-lead">
-Water surface elevation and live storage across India's Central Water Commission (CWC) and state-agency reservoirs, combining India-WRIS history and CWC weekly bulletins into a continuous 1991–present weekly series for the CWC network.
+Water surface elevation and live storage across India's Central Water Commission (CWC) and state-agency reservoirs, combining India-WRIS history and CWC weekly bulletins into a continuous weekly series from 1991 to present for the CWC network.
 </p>
 
 <div class="glance-grid">
@@ -18,7 +18,7 @@ Water surface elevation and live storage across India's Central Water Commission
   <div class="glance-card">
     <span class="glance-label">Coverage</span>
     <span class="glance-value">Pan-India</span>
-    <span class="glance-sub">1991–present · CWC and state agencies</span>
+    <span class="glance-sub">1991 to present · CWC and state agencies</span>
   </div>
   <div class="glance-card">
     <span class="glance-label">Source</span>
@@ -198,7 +198,7 @@ Under the defaults (`source="auto"`, `freq="weekly"`), `wris.reservoir()` aligns
   <text x="646" y="268" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="var(--ed-muted, #64748b)">Jul 2025</text>
   <text x="748" y="268" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="10" font-weight="600" fill="var(--ed-water, #0284c7)">Present</text>
 </svg>
-<figcaption>Historical India-WRIS daily rows (1991–May 2024) are aligned to weekly Thursday dates and joined with CWC weekly bulletins (May 2024–present), bridging the 2024–2025 portal blackout and prioritizing official bulletins across the May–July 2025 overlap.</figcaption>
+<figcaption>Historical India-WRIS daily rows (1991 to May 2024) are aligned to weekly Thursday dates and joined with CWC weekly bulletins (May 2024 to present), bridging the 2024 to 2025 portal blackout and prioritizing official bulletins across the May to July 2025 overlap.</figcaption>
 </figure>
 
 ## Discovery
@@ -421,7 +421,7 @@ Pass `near=(lat, lon, radius_km)` for a circular radius in kilometres or `bbox=(
 | Option | Default | Behavior |
 | --- | --- | --- |
 | `freq` | `"weekly"` | `"weekly"` returns weekly series stamped to Thursdays; `"daily"` returns native India-WRIS daily rows (incompatible with `source="bulletin"`). |
-| `source` | `"auto"` | `"auto"` combines India-WRIS and CWC bulletins; `"wris"` restricts to India-WRIS history; `"bulletin"` restricts to CWC weekly bulletins (`2024-05-24`–present). |
+| `source` | `"auto"` | `"auto"` combines India-WRIS and CWC bulletins; `"wris"` restricts to India-WRIS history; `"bulletin"` restricts to CWC weekly bulletins (`2024-05-24` to present). |
 | `agency` | `"CWC"` | Reporting agency. Any non-`"CWC"` value is passed directly as an India-WRIS agency name (such as `"APWRIMS"` or `"Gujarat"`) for state-managed reservoirs. |
 | `out` | `None` | Exports the returned table directly to `.parquet`, `.csv`, `.json`, or `.geojson`. |
 
@@ -432,7 +432,7 @@ For non-CWC state agencies, pass `freq="daily"` to keep native daily rows rather
 See [`wris.reservoir()`](../reference/api.md#wrisreservoir) for caching, offline, and client parameters.
 
 !!! warning "CWC Daily History Cutoff and Blackout"
-    Requesting `freq="daily"` wholly inside the `2024-05-27`–`2025-05-26` blackout, after `2025-07-11`, or for bulletin-only reservoirs (`has_wris_history=False`) raises `DataNotAvailableError`. Spans overlapping `2024-05-27`–`2025-05-26` emit a `UserWarning`, and spans crossing `2025-07-11` warn and truncate at `2025-07-11`. Use the default `freq="weekly"` for continuous coverage or [Reservoir Operations](reservoir-operations.md) for current hourly data.
+    Requesting `freq="daily"` wholly inside the `2024-05-27` to `2025-05-26` blackout, after `2025-07-11`, or for bulletin-only reservoirs (`has_wris_history=False`) raises `DataNotAvailableError`. Spans overlapping `2024-05-27` to `2025-05-26` emit a `UserWarning`, and spans crossing `2025-07-11` warn and truncate at `2025-07-11`. Use the default `freq="weekly"` for continuous coverage or [Reservoir Operations](reservoir-operations.md) for current hourly data.
 
 ## Working with Results
 
@@ -652,14 +652,14 @@ See [Data Sources](../reference/data-sources.md) and [Configuration](../user-gui
 
 - **Missing values:** Missing reported values remain `NaN` and are never zero-filled.
 - **Storage percentage:** Bulletin rows preserve CWC's reported `storage_pct` when present; when missing (including India-WRIS rows), `wrislib` calculates `100 × storage_bcm / live_cap_bcm` (rounded to two decimals) if `live_cap_bcm > 0`, and leaves `NaN` when `storage_bcm` is missing or `live_cap_bcm` is missing or `<= 0`.
-- **Capacity-curve revisions:** From `2025-05-01`, CWC revised elevation–storage curves for 14 reservoirs (`Bhadra`, `Chaskaman`, `Ghataprabha`, `Jirgo`, `Kaddam`, `Kangsabati`, `Malaprabha`, `Mayurakshi`, `Omkareshwar`, `Panchet Hill`, `Shetrunji`, `Singur`, `Somasila`, and `Tenughat`); account for this step in multi-year trend comparisons.
+- **Capacity-curve revisions:** From `2025-05-01`, CWC revised elevation-storage curves for 14 reservoirs (`Bhadra`, `Chaskaman`, `Ghataprabha`, `Jirgo`, `Kaddam`, `Kangsabati`, `Malaprabha`, `Mayurakshi`, `Omkareshwar`, `Panchet Hill`, `Shetrunji`, `Singur`, `Somasila`, and `Tenughat`); account for this step in multi-year trend comparisons.
 - **Monsoon flood cushion:** Four Damodar Valley Corporation (DVC) flood-control reservoirs (`Maithon`, `Panchet Hill`, `Konar`, and `Tilaiya`) temporarily store floodwater above Full Reservoir Level (FRL) up to Maximum Water Level (MWL) during the monsoon, so `level_m > frl_m` and `storage_pct > 100` can occur during peak monsoon.
 
 ## See Also
 
-- [Reservoir Operations](reservoir-operations.md) — hourly and sub-daily inflow, outflow, rainfall, and operational storage from CWC's Flood Forecast System.
-- [Discovery](../user-guide/discovery.md) — catalog lookup for basins, states, reservoirs, stations, and spatial filters.
-- [Transforms](../user-guide/transforms-export.md) — reshape into wide matrices, compute IMD seasonal summaries, convert to GeoDataFrames, and export files.
-- [Configuration](../user-guide/caching-config.md) — local cache management, offline mode, and session settings.
-- [API Reference](../reference/api.md#wrisreservoir) — complete parameter signature, return types, and exceptions for `wris.reservoir()`.
-- [Data Sources](../reference/data-sources.md) — India-WRIS and CWC portal coverage, timelines, and known data notes.
+- [Reservoir Operations](reservoir-operations.md): hourly and sub-daily inflow, outflow, rainfall, and operational storage from CWC's Flood Forecast System.
+- [Discovery](../user-guide/discovery.md): catalog lookup for basins, states, reservoirs, stations, and spatial filters.
+- [Transforms](../user-guide/transforms-export.md): reshape into wide matrices, compute IMD seasonal summaries, convert to GeoDataFrames, and export files.
+- [Configuration](../user-guide/caching-config.md): local cache management, offline mode, and session settings.
+- [API Reference](../reference/api.md#wrisreservoir): complete parameter signature, return types, and exceptions for `wris.reservoir()`.
+- [Data Sources](../reference/data-sources.md): India-WRIS and CWC portal coverage, timelines, and known data notes.

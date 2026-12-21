@@ -28,7 +28,7 @@ Every dataset follows the same pattern: discover, fetch, then reshape and export
 
 ### 1. Discover
 
-Look up valid states, districts, basins, and reservoirs before fetching data — see [Discovery](user-guide/discovery.md) for all catalog and spatial filters:
+Look up valid states, districts, basins, and reservoirs before fetching data (see [Discovery](user-guide/discovery.md) for all catalog and spatial filters):
 
 <div class="io-pair" markdown="1">
 

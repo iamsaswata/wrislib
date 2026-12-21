@@ -25,29 +25,29 @@
 <div class="dataset-card" markdown="1">
 <div class="dataset-card-fn">wris.swq()</div>
 <div class="dataset-card-title" markdown="1">[Surface Water Quality](datasets/swq.md)</div>
-<p class="dataset-card-desc">Field and laboratory river, lake, and reservoir water quality across 97 India-WRIS physico-chemical, biological, and trace-metal parameters.</p>
-<div class="dataset-card-meta">CWC, CPCB, and state agencies · 1963–present · Grab samples</div>
+<p class="dataset-card-desc">Field and laboratory river, lake, and reservoir water quality across physico-chemical, biological, and trace-metal parameters.</p>
+<div class="dataset-card-meta">CWC, CPCB, and state agencies · 1963 to present · Periodic sampling</div>
 </div>
 
 <div class="dataset-card" markdown="1">
 <div class="dataset-card-fn">wris.gwq()</div>
 <div class="dataset-card-title" markdown="1">[Groundwater Quality](datasets/gwq.md)</div>
-<p class="dataset-card-desc">Field and laboratory groundwater quality across 52 measured India-WRIS parameters from CGWB, CPCB, and state groundwater agencies.</p>
-<div class="dataset-card-meta">CGWB, CPCB, and state agencies · 1972 to present · Grab samples</div>
+<p class="dataset-card-desc">Field and laboratory groundwater quality across major ions, nutrients, trace metals, and irrigation indices from monitoring wells across India.</p>
+<div class="dataset-card-meta">CGWB, CPCB, and state agencies · 1972 to present · Periodic sampling</div>
 </div>
 
 <div class="dataset-card" markdown="1">
 <div class="dataset-card-fn">wris.reservoir()</div>
 <div class="dataset-card-title" markdown="1">[Reservoir Storage](datasets/reservoir-storage.md)</div>
 <p class="dataset-card-desc">Multi-decade water surface elevation, live storage, and 10-year normals across Central Water Commission (CWC) and state reservoirs.</p>
-<div class="dataset-card-meta">CWC and state agencies · 1991–present · Weekly and daily</div>
+<div class="dataset-card-meta">CWC and state agencies · 1991 to present · Weekly and daily</div>
 </div>
 
 <div class="dataset-card" markdown="1">
 <div class="dataset-card-fn">wris.reservoir_operations()</div>
 <div class="dataset-card-title" markdown="1">[Reservoir Operations](datasets/reservoir-operations.md)</div>
 <p class="dataset-card-desc">Hourly and sub-daily water level, inflow, outflow, rainfall, and operational storage at flood-forecast dams.</p>
-<div class="dataset-card-meta">CWC Flood Forecast System · ~2014–present · Hourly and sub&#8209;daily</div>
+<div class="dataset-card-meta">CWC Flood Forecast System · ~2014 to present · Hourly and sub&#8209;daily</div>
 </div>
 
 </div>
@@ -164,7 +164,7 @@ Automatic Parquet caching keeps repeated queries fast and lets cached workflows 
 
 ## Next Steps
 
-- [Getting Started](getting-started.md) — install `wrislib` and walk through a complete discover, fetch, and export workflow.
-- [User Guide](user-guide/index.md) — date conventions, discovery, transforms, local caching, and configuration.
-- [Explorer](explorer.md) — interactive map to browse stations across all datasets, draw spatial selections, and copy ready-to-run `wrislib` queries.
-- [API Reference](reference/api.md) — full signatures, parameters, and return schemas for every public function.
+- [Getting Started](getting-started.md): install `wrislib` and walk through a complete discover, fetch, and export workflow.
+- [User Guide](user-guide/index.md): date conventions, discovery, transforms, local caching, and configuration.
+- [Explorer](explorer.md): interactive map to browse stations across all datasets, draw spatial selections, and copy ready-to-run `wrislib` queries.
+- [API Reference](reference/api.md): full signatures, parameters, and return schemas for every public function.

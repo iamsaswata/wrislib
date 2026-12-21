@@ -48,16 +48,33 @@
     <div class="hover-tooltip" id="hover-tooltip"></div>
 
     <div class="float-top-left">
-      <div class="glass-pill">
+      <div class="glass-pill top-left-pill">
         <div class="brand-mark standalone-only" style="padding:0 4px">
           <span class="brand-dot"></span>
           <span>wrislib</span>
         </div>
-        <div class="pill-sep standalone-only"></div>
-        <div class="segmented" id="dataset-tabs"></div>
+        <div class="pill-sep standalone-only brand-sep"></div>
+        <button
+          type="button"
+          class="dataset-picker-btn"
+          id="btn-dataset-picker"
+          aria-haspopup="listbox"
+          aria-expanded="false"
+          aria-controls="dataset-listbox"
+        >
+          <span class="dot dataset-picker-dot" id="dataset-picker-dot"></span>
+          <span class="dataset-picker-label" id="dataset-picker-label">Loading…</span>
+          <svg class="dataset-picker-chevron" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4.2 6.2L8 10l3.8-3.8" />
+          </svg>
+        </button>
         <div class="pill-sep"></div>
-        <input class="input" id="filter-search" type="search" placeholder="Search…" style="width:146px" />
-        <button class="btn btn-sm" id="btn-filters">Filters</button>
+        <input class="input search-input" id="filter-search" type="search" placeholder="Search…" />
+        <button type="button" class="btn btn-sm" id="btn-filters" aria-expanded="false" aria-controls="filter-popover">Filters</button>
+      </div>
+
+      <div class="dataset-popover" id="dataset-popover" aria-hidden="true">
+        <div class="dataset-listbox" id="dataset-listbox" role="listbox" aria-label="Select dataset"></div>
       </div>
 
       <div class="filter-popover" id="filter-popover">
@@ -111,7 +128,7 @@
 
       <div class="glass-pill count-pill" id="live-count">—</div>
 
-      <button class="glass-pill btn-icon standalone-only" id="btn-theme" title="Toggle light/dark mode" style="width:36px;height:36px;justify-content:center;cursor:pointer;font-size:15px">◐</button>
+      <button type="button" class="glass-pill btn-icon theme-btn standalone-only" id="btn-theme" title="Toggle light/dark mode">◐</button>
     </div>
 
     <div class="tool-rail" aria-label="Map tools">
@@ -144,7 +161,7 @@
     <div class="bottom-left">
       <div class="area-readout" id="area-readout"></div>
       <div class="legend-pill" id="legend-pill">
-        <span id="legend-items" style="display:inline-flex;align-items:center;gap:10px"></span>
+        <span id="legend-items" class="legend-items"></span>
       </div>
     </div>
 

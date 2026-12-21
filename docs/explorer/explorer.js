@@ -644,6 +644,31 @@ window.WrisExplorer = (function () {
         };
   }
 
+  function getRequestedDatasetId(datasets) {
+    if (!Array.isArray(datasets) || !datasets.length) return null;
+    const valid = new Set(datasets.map((d) => d.id));
+    const readParam = (search) => {
+      if (!search || typeof URLSearchParams === "undefined") return null;
+      const val = new URLSearchParams(search).get("dataset");
+      if (!val) return null;
+      const trimmed = val.trim();
+      return valid.has(trimmed) ? trimmed : null;
+    };
+    if (typeof window !== "undefined") {
+      try {
+        const own = window.location ? readParam(window.location.search) : null;
+        if (own) return own;
+      } catch (_) {}
+      try {
+        if (window.parent && window.parent !== window && window.parent.location) {
+          const fromParent = readParam(window.parent.location.search);
+          if (fromParent) return fromParent;
+        }
+      } catch (_) {}
+    }
+    return datasets[0].id;
+  }
+
   class ExplorerEngine {
     constructor(options) {
       this.mapEl = options.mapEl;
@@ -684,6 +709,8 @@ window.WrisExplorer = (function () {
       this.sourceDirty = { clustered: false, raw: false };
       this.sourcePopulated = { clustered: false, raw: false };
       this._parentThemeObserver = null;
+      this._datasetReqId = 0;
+      this._loadingDatasetId = null;
     }
 
     async init() {
@@ -710,7 +737,10 @@ window.WrisExplorer = (function () {
         }
       });
       await this._initMap();
-      await this.setDataset(this.manifest.datasets[0].id);
+      const initialId = getRequestedDatasetId(this.manifest.datasets);
+      if (initialId) {
+        await this.setDataset(initialId);
+      }
       return this;
     }
 
@@ -1128,26 +1158,48 @@ window.WrisExplorer = (function () {
       return hit ? hit.label : String(val);
     }
 
+    cancelPendingDataset() {
+      if (this._loadingDatasetId) {
+        this._datasetReqId++;
+        this._loadingDatasetId = null;
+        this.onLoading(false, "");
+      }
+    }
+
     async setDataset(datasetId) {
       const ds = this.manifest.datasets.find((d) => d.id === datasetId);
       if (!ds) return;
+      if (this._loadingDatasetId === datasetId) return;
+      const reqId = ++this._datasetReqId;
 
       if (!this.storeCache[datasetId]) {
+        this._loadingDatasetId = datasetId;
         this.onLoading(true, `Loading ${ds.label}…`);
         try {
-          const raw = await fetchDatasetPayload(ds, (msg) => this.onLoading(true, msg));
+          const raw = await fetchDatasetPayload(ds, (msg) => {
+            if (reqId === this._datasetReqId) this.onLoading(true, msg);
+          });
           this.storeCache[datasetId] = buildDatasetStore(ds, raw);
         } catch (_) {
-          this.onLoading(false, "");
-          showToast(
-            `${ds.label} data is unavailable offline. Build local assets or connect to load.`,
-            4200
-          );
+          if (reqId === this._datasetReqId) {
+            showToast(
+              `${ds.label} data is unavailable offline. Build local assets or connect to load.`,
+              4200
+            );
+          }
           return;
         } finally {
-          this.onLoading(false, "");
+          if (reqId === this._datasetReqId) {
+            this._loadingDatasetId = null;
+            this.onLoading(false, "");
+          }
         }
+      } else {
+        this._loadingDatasetId = null;
+        this.onLoading(false, "");
       }
+
+      if (reqId !== this._datasetReqId) return;
 
       this.dataset = ds;
       if (ds.id === "groundwater") this.datePreset = "2023";
@@ -2518,16 +2570,47 @@ window.WrisExplorer = (function () {
     }
   }
 
+  function renderDatasetOptionsHtml(datasets, activeId) {
+    if (!Array.isArray(datasets)) return "";
+    return datasets
+      .map((d) => {
+        const isActive = Boolean(activeId && d.id === activeId);
+        const accent = escapeHtml(d.accent || "#0284c7");
+        const countStr = formatNum(d.count);
+        return (
+          `<button type="button" class="dataset-option${isActive ? " active" : ""}" ` +
+          `role="option" id="ds-opt-${escapeHtml(d.id)}" data-ds="${escapeHtml(d.id)}" ` +
+          `aria-selected="${isActive ? "true" : "false"}" tabindex="-1">` +
+          `<span class="dot" style="background:${accent}"></span>` +
+          `<span class="dataset-opt-label">${escapeHtml(d.label)}</span>` +
+          `<span class="dataset-opt-count mono">${escapeHtml(countStr)}</span>` +
+          `<span class="dataset-opt-check" aria-hidden="true">` +
+          `<svg viewBox="0 0 16 16"><path d="M3.5 8.5L6.5 11.5L12.5 4.8" /></svg>` +
+          `</span>` +
+          `</button>`
+        );
+      })
+      .join("");
+  }
+
   async function mountExplorerApp() {
     const mapEl = document.getElementById("map");
     if (!mapEl) return;
 
+    let datasetMenuOpen = false;
+    let datasetFocusedIdx = -1;
     let filtersOpen = false;
     let codeOpen = false;
     let searchTimer = null;
 
+    const stageEl = document.querySelector(".stage");
     const hoverTip = document.getElementById("hover-tooltip");
     const areaReadout = document.getElementById("area-readout");
+    const btnDatasetPicker = document.getElementById("btn-dataset-picker");
+    const datasetPickerDot = document.getElementById("dataset-picker-dot");
+    const datasetPickerLabel = document.getElementById("dataset-picker-label");
+    const datasetPopover = document.getElementById("dataset-popover");
+    const datasetListbox = document.getElementById("dataset-listbox");
     const filterPop = document.getElementById("filter-popover");
     const codePop = document.getElementById("code-popover");
     const dock = document.getElementById("selection-dock");
@@ -2581,16 +2664,103 @@ window.WrisExplorer = (function () {
       if (act === "toggle-sel") engine.toggleSelectIdx(Number(btn.dataset.idx));
     });
 
-    function populateDatasetTabs() {
-      const host = document.getElementById("dataset-tabs");
-      host.innerHTML = engine.manifest.datasets
-        .map(
-          (d) =>
-            `<button data-ds="${escapeHtml(d.id)}" class="${engine.dataset && engine.dataset.id === d.id ? "active" : ""}">${escapeHtml(d.short_label)}</button>`
-        )
-        .join("");
-      host.querySelectorAll("button").forEach((btn) => {
-        btn.addEventListener("click", () => engine.setDataset(btn.dataset.ds));
+    function getDatasetOptions() {
+      return datasetListbox ? Array.from(datasetListbox.querySelectorAll(".dataset-option")) : [];
+    }
+
+    function setDatasetFocusIndex(idx, moveDomFocus) {
+      const opts = getDatasetOptions();
+      if (!opts.length) {
+        datasetFocusedIdx = -1;
+        return;
+      }
+      const next = ((idx % opts.length) + opts.length) % opts.length;
+      datasetFocusedIdx = next;
+      opts.forEach((opt, i) => {
+        const isFocused = i === next;
+        opt.classList.toggle("focused", isFocused);
+        opt.setAttribute("tabindex", isFocused ? "0" : "-1");
+      });
+      if (datasetListbox) {
+        datasetListbox.setAttribute("aria-activedescendant", opts[next].id);
+      }
+      if (typeof opts[next].scrollIntoView === "function") {
+        opts[next].scrollIntoView({ block: "nearest" });
+      }
+      if (moveDomFocus && typeof opts[next].focus === "function") {
+        opts[next].focus();
+      }
+    }
+
+    function openDatasetMenu(preferredIdx, moveDomFocus) {
+      if (!engine.manifest || !engine.manifest.datasets.length) return;
+      datasetMenuOpen = true;
+      filtersOpen = false;
+      codeOpen = false;
+      renderAll();
+      const activeIdx = engine.manifest.datasets.findIndex(
+        (d) => engine.dataset && d.id === engine.dataset.id
+      );
+      const startIdx =
+        typeof preferredIdx === "number" && preferredIdx >= 0
+          ? preferredIdx
+          : activeIdx >= 0
+            ? activeIdx
+            : 0;
+      setDatasetFocusIndex(startIdx, moveDomFocus !== false);
+    }
+
+    function resetDatasetMenuState() {
+      if (
+        datasetPopover &&
+        document.activeElement &&
+        typeof datasetPopover.contains === "function" &&
+        datasetPopover.contains(document.activeElement) &&
+        typeof document.activeElement.blur === "function"
+      ) {
+        document.activeElement.blur();
+      }
+      datasetMenuOpen = false;
+      datasetFocusedIdx = -1;
+      getDatasetOptions().forEach((opt) => {
+        opt.classList.remove("focused");
+        opt.setAttribute("tabindex", "-1");
+      });
+      if (datasetListbox) {
+        datasetListbox.removeAttribute("aria-activedescendant");
+      }
+    }
+
+    function closeDatasetMenu(restoreFocus) {
+      if (!datasetMenuOpen) return;
+      if (restoreFocus && btnDatasetPicker && typeof btnDatasetPicker.focus === "function") {
+        btnDatasetPicker.focus();
+      }
+      resetDatasetMenuState();
+      renderAll();
+    }
+
+    function selectDatasetFromMenu(datasetId, restoreFocus) {
+      closeDatasetMenu(restoreFocus);
+      if (!datasetId) return;
+      if (engine.dataset && engine.dataset.id === datasetId) {
+        engine.cancelPendingDataset();
+        return;
+      }
+      engine.setDataset(datasetId);
+    }
+
+    function populateDatasetMenu() {
+      if (!datasetListbox || !engine.manifest) return;
+      const activeId = engine.dataset ? engine.dataset.id : null;
+      datasetListbox.innerHTML = renderDatasetOptionsHtml(engine.manifest.datasets, activeId);
+      getDatasetOptions().forEach((opt, idx) => {
+        opt.addEventListener("click", () => {
+          selectDatasetFromMenu(opt.dataset.ds, false);
+        });
+        opt.addEventListener("mouseenter", () => {
+          if (datasetMenuOpen) setDatasetFocusIndex(idx, false);
+        });
       });
     }
 
@@ -2646,17 +2816,43 @@ window.WrisExplorer = (function () {
     }
 
     function renderAll() {
-      if (!engine.dataset) return;
-      document.querySelectorAll("#dataset-tabs button").forEach((b) => {
-        b.classList.toggle("active", engine.dataset && b.dataset.ds === engine.dataset.id);
+      if (datasetPickerDot) {
+        datasetPickerDot.style.background = engine.dataset
+          ? engine.dataset.accent || "var(--accent)"
+          : "var(--muted)";
+      }
+      if (datasetPickerLabel) {
+        datasetPickerLabel.textContent = engine.dataset ? engine.dataset.label : "Select dataset";
+      }
+      if (btnDatasetPicker) {
+        btnDatasetPicker.classList.toggle("open", datasetMenuOpen);
+        btnDatasetPicker.setAttribute("aria-expanded", datasetMenuOpen ? "true" : "false");
+        btnDatasetPicker.setAttribute(
+          "title",
+          engine.dataset ? `Dataset: ${engine.dataset.label}` : "Select dataset"
+        );
+      }
+      if (datasetPopover) {
+        datasetPopover.classList.toggle("open", datasetMenuOpen);
+        datasetPopover.setAttribute("aria-hidden", datasetMenuOpen ? "false" : "true");
+      }
+      getDatasetOptions().forEach((opt) => {
+        const isActive = Boolean(engine.dataset && opt.dataset.ds === engine.dataset.id);
+        opt.classList.toggle("active", isActive);
+        opt.setAttribute("aria-selected", isActive ? "true" : "false");
       });
+      if (!engine.dataset) return;
       document.querySelectorAll("#boundary-tabs button").forEach((b) => {
         b.classList.toggle("active", b.dataset.bmode === engine.boundaryMode);
       });
       document.querySelectorAll("#view-mode-tabs button").forEach((b) => {
         b.classList.toggle("active", b.dataset.vmode === engine.viewMode);
       });
-      document.getElementById("view-mode-wrap").style.display = engine.isDense() ? "inline-flex" : "none";
+      const dense = engine.isDense();
+      document.getElementById("view-mode-wrap").style.display = dense ? "inline-flex" : "none";
+      if (stageEl) {
+        stageEl.classList.toggle("has-view-mode", dense);
+      }
 
       document.querySelectorAll(".tool-btn[data-tool]").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.tool === engine.toolMode);
@@ -2686,6 +2882,7 @@ window.WrisExplorer = (function () {
       const btnFilters = document.getElementById("btn-filters");
       btnFilters.textContent = filterCnt ? `Filters · ${filterCnt}` : "Filters";
       btnFilters.classList.toggle("btn-active", filtersOpen || filterCnt > 0);
+      btnFilters.setAttribute("aria-expanded", filtersOpen ? "true" : "false");
       filterPop.classList.toggle("open", filtersOpen);
 
       const areaParts = [];
@@ -2751,6 +2948,84 @@ window.WrisExplorer = (function () {
       document.getElementById("btn-python").classList.toggle("btn-active", codeOpen && hasSel);
     }
 
+    if (btnDatasetPicker) {
+      btnDatasetPicker.addEventListener("click", (e) => {
+        if (datasetMenuOpen) {
+          closeDatasetMenu(false);
+        } else {
+          openDatasetMenu(-1, e.detail === 0);
+        }
+      });
+      btnDatasetPicker.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          const opts = getDatasetOptions();
+          if (!opts.length) return;
+          const activeIdx = engine.manifest
+            ? engine.manifest.datasets.findIndex((d) => engine.dataset && d.id === engine.dataset.id)
+            : 0;
+          const baseIdx = activeIdx >= 0 ? activeIdx : 0;
+          if (!datasetMenuOpen) {
+            openDatasetMenu(baseIdx, true);
+          } else {
+            const delta = e.key === "ArrowDown" ? 1 : -1;
+            setDatasetFocusIndex((datasetFocusedIdx >= 0 ? datasetFocusedIdx : baseIdx) + delta, true);
+          }
+        } else if (e.key === "Escape" && datasetMenuOpen) {
+          e.preventDefault();
+          if (typeof e.stopPropagation === "function") e.stopPropagation();
+          closeDatasetMenu(true);
+        } else if (e.key === "Tab" && datasetMenuOpen) {
+          closeDatasetMenu(false);
+        }
+      });
+    }
+
+    if (datasetListbox) {
+      datasetListbox.addEventListener("keydown", (e) => {
+        if (!datasetMenuOpen) return;
+        const opts = getDatasetOptions();
+        if (!opts.length) return;
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          setDatasetFocusIndex((datasetFocusedIdx >= 0 ? datasetFocusedIdx : -1) + 1, true);
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          setDatasetFocusIndex((datasetFocusedIdx >= 0 ? datasetFocusedIdx : 0) - 1, true);
+        } else if (e.key === "Home") {
+          e.preventDefault();
+          setDatasetFocusIndex(0, true);
+        } else if (e.key === "End") {
+          e.preventDefault();
+          setDatasetFocusIndex(opts.length - 1, true);
+        } else if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          const target = opts[datasetFocusedIdx >= 0 ? datasetFocusedIdx : 0];
+          if (target) {
+            selectDatasetFromMenu(target.dataset.ds, true);
+          }
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          if (typeof e.stopPropagation === "function") e.stopPropagation();
+          closeDatasetMenu(true);
+        } else if (e.key === "Tab") {
+          closeDatasetMenu(true);
+        }
+      });
+    }
+
+    document.addEventListener("click", (e) => {
+      if (!datasetMenuOpen) return;
+      const target = e.target;
+      if (
+        (btnDatasetPicker && btnDatasetPicker.contains(target)) ||
+        (datasetPopover && datasetPopover.contains(target))
+      ) {
+        return;
+      }
+      closeDatasetMenu(false);
+    });
+
     document.querySelectorAll("#boundary-tabs button").forEach((btn) => {
       btn.addEventListener("click", () => engine.setBoundaryMode(btn.dataset.bmode));
     });
@@ -2760,6 +3035,7 @@ window.WrisExplorer = (function () {
     document.querySelectorAll(".tool-btn[data-tool]").forEach((btn) => {
       btn.addEventListener("click", () => {
         filtersOpen = false;
+        if (datasetMenuOpen) resetDatasetMenuState();
         const next = btn.dataset.tool;
         engine.setToolMode(engine.toolMode === next && next !== "pointer" ? "pointer" : next);
       });
@@ -2769,6 +3045,7 @@ window.WrisExplorer = (function () {
 
     document.getElementById("btn-filters").addEventListener("click", () => {
       filtersOpen = !filtersOpen;
+      if (filtersOpen && datasetMenuOpen) resetDatasetMenuState();
       renderAll();
     });
     document.getElementById("btn-close-filters").addEventListener("click", () => {
@@ -2817,6 +3094,7 @@ window.WrisExplorer = (function () {
     document.getElementById("btn-copy-ids").addEventListener("click", () => engine.copyIds());
     document.getElementById("btn-python").addEventListener("click", () => {
       codeOpen = !codeOpen;
+      if (codeOpen && datasetMenuOpen) resetDatasetMenuState();
       renderAll();
     });
     document.getElementById("btn-pop-copy").addEventListener("click", () => engine.copyPython());
@@ -2840,6 +3118,10 @@ window.WrisExplorer = (function () {
 
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
+      if (datasetMenuOpen) {
+        closeDatasetMenu(true);
+        return;
+      }
       if (engine.toolMode !== "pointer") {
         engine.setToolMode("pointer");
         return;
@@ -2856,7 +3138,7 @@ window.WrisExplorer = (function () {
     });
 
     await engine.init();
-    populateDatasetTabs();
+    populateDatasetMenu();
     populateFilterControls();
     renderAll();
     requestAnimationFrame(() => {
@@ -2876,6 +3158,10 @@ window.WrisExplorer = (function () {
 
   return {
     ExplorerEngine,
+    buildDatasetStore,
+    renderDatasetOptionsHtml,
+    appendWqParametersArg,
+    getRequestedDatasetId,
     escapeHtml,
     formatNum,
     showToast,

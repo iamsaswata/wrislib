@@ -88,7 +88,10 @@ def test_c1_explorer_js_manifest_and_swq_json_parity() -> None:
         assert expected in js_text
     assert 'id="row-parameter"' in html_text
     assert 'id="filter-parameter"' in html_text
-    assert "max-width: 1520px" in css_text
+    assert 'id="btn-dataset-picker"' in html_text
+    assert 'id="dataset-popover"' in html_text
+    assert "max-width: 980px" in css_text
+    assert "max-width: 640px" in css_text
 
     assert [d["id"] for d in manifest["datasets"]] == [
         "discharge",

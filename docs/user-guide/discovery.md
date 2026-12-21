@@ -69,7 +69,7 @@ See [`wris.agencies()`](../reference/api.md#wrisagencies) in the API Reference f
 
 ## Parameters
 
-For surface water quality (`"swq"` or `"surface_water_quality"`) and groundwater quality (`"gwq"` or `"groundwater_quality"`), use `wris.parameters()` to inspect India-WRIS parameter column names, reported units, categories, station counts, and reporting notes before calling `wris.swq()` or `wris.gwq()`. `wris.parameters("gwq")` returns the 52 populated groundwater quality parameters by default (pass `include_empty=True` to list all 97 India-WRIS water-quality columns):
+For surface water quality (`"swq"` or `"surface_water_quality"`) and groundwater quality (`"gwq"` or `"groundwater_quality"`), use `wris.parameters()` to inspect India-WRIS parameter column names, reported units, categories, station counts, and reporting notes before calling `wris.swq()` or `wris.gwq()`. `wris.parameters("gwq")` returns only populated groundwater quality parameters by default; pass `include_empty=True` to include all India-WRIS water-quality columns:
 
 ```python
 import wrislib as wris
@@ -85,7 +85,7 @@ See [`wris.parameters()`](../reference/api.md#wrisparameters) in the API Referen
 
 ## Stations
 
-Use `wris.stations()` to browse monitoring stations across `"discharge"`, `"groundwater"` (default), `"swq"` (`"surface_water_quality"`), `"gwq"` (`"groundwater_quality"`), `"reservoir"`, and `"reservoir_operations"`. For river discharge, groundwater, surface water quality, and groundwater quality, filter by `state=`, `district=`, `basin=`, `sub_basin=`, `station=`, `agency=`, `search=`, or spatial arguments (see [Spatial Filtering](#spatial-filtering)); `"discharge"` and `"groundwater"` also support `mode=`, `"discharge"` supports `river=`, and `"swq"` and `"gwq"` support `parameter=` to find stations that measured a specific parameter. Location and station filters accept a single value, a list, or a pandas `Series`. Pass station codes to `station=` as strings (for example, `"023-ERDBWN"`, `"204045079094501"`, `"015-lgd3BEH"`, or `"231020074172501"`) so leading zeros, casing, and exact characters are preserved.
+Use `wris.stations()` to browse monitoring stations across `"discharge"`, `"groundwater"` (default), `"swq"` (`"surface_water_quality"`), `"gwq"` (`"groundwater_quality"`), `"reservoir"`, and `"reservoir_operations"`. For river discharge, groundwater, surface water quality, and groundwater quality, filter by `state=`, `district=`, `basin=`, `sub_basin=`, `station=`, `agency=`, `search=`, or spatial arguments (see [Spatial Filtering](#spatial-filtering)); `"discharge"` and `"groundwater"` also support `mode=`, `"discharge"` supports `river=`, and `"swq"` and `"gwq"` support `parameter=` to list only stations with data for a specific parameter. Location and station filters accept a single value, a list, or a pandas `Series`. Pass station codes to `station=` as strings (for example, `"023-ERDBWN"`, `"204045079094501"`, `"015-lgd3BEH"`, or `"231020074172501"`) so leading zeros, casing, and exact characters are preserved.
 
 Discharge queries return 12 station columns including `state`, `district`, `basin`, `sub_basin`, `river`, `mode`, and `source`. Groundwater queries return well metadata (`station_code`, `station_name`, `agency`, `latitude`, `longitude`, `mode`, `well_type`, `well_depth_m`, and `aquifer_type`), adding `state` and `district` on administrative queries and `basin` and `sub_basin` on basin queries. Surface water quality queries return 14 station columns (`station_code`, `station_name`, `state`, `district`, `basin`, `sub_basin`, `agency`, `latitude`, `longitude`, `n_samples`, `date_min`, `date_max`, `n_parameters`, and `parameters`). Groundwater quality queries return 17 columns, adding `well_type`, `aquifer_type`, and `well_depth_m` alongside `n_samples`, `date_min`, `date_max`, `n_parameters`, and `parameters`. You can pass a filtered `wris.stations()` DataFrame directly into `wris.discharge(station=...)`, `wris.groundwater(station=...)`, `wris.swq(station=...)`, or `wris.gwq(station=...)` to fetch observations for those stations.
 
@@ -136,8 +136,8 @@ Station metadata does not vary by date, so `wris.stations("discharge", ...)`, `w
 
 Use `wris.reservoirs()` to browse monitored reservoirs by `state=`, `district=`, `basin=`, `sub_basin=` (storage reservoirs) or `river=` (operational reservoirs), `search=`, `near=`, `bbox=`, and `geometry=`. Location filters combine with spatial filters.
 
-- `operations=False` *(default)* — weekly and daily storage reservoirs fetched by `wris.reservoir()`.
-- `operations=True` — hourly operational reservoirs fetched by `wris.reservoir_operations()`.
+- `operations=False` *(default)*: weekly and daily storage reservoirs fetched by `wris.reservoir()`.
+- `operations=True`: hourly operational reservoirs fetched by `wris.reservoir_operations()`.
 
 === "Storage Reservoirs"
 
@@ -167,9 +167,9 @@ Calling `wris.stations("reservoir", ...)` or `wris.stations("reservoir_operation
 
 Three spatial filter arguments apply across discovery (`wris.stations()`, `wris.reservoirs()`), direct fetches (`wris.discharge()`, `wris.groundwater()`, `wris.swq()`, `wris.gwq()`, `wris.reservoir()`, `wris.reservoir_operations()`), and post-fetch filtering (`wris.filter_spatial()`):
 
-- **`near=(latitude, longitude, radius_km)`** — keeps points within `radius_km` by great-circle distance.
-- **`bbox=(min_lon, min_lat, max_lon, max_lat)`** — keeps points inside the inclusive WGS84 (EPSG:4326) bounding box.
-- **`geometry=`** — keeps points inside or on the boundary of a custom polygon. Accepts a `.geojson`, `.shp`, or `.gpkg` file path, a `GeoDataFrame`, a `GeoSeries` (each reprojected to WGS84 as needed), or a WGS84 Shapely polygon.
+- **`near=(latitude, longitude, radius_km)`**: keeps points within `radius_km` by great-circle distance.
+- **`bbox=(min_lon, min_lat, max_lon, max_lat)`**: keeps points inside the inclusive WGS84 (EPSG:4326) bounding box.
+- **`geometry=`**: keeps points inside or on the boundary of a custom polygon. Accepts a `.geojson`, `.shp`, or `.gpkg` file path, a `GeoDataFrame`, a `GeoSeries` (each reprojected to WGS84 as needed), or a WGS84 Shapely polygon.
 
 Spatial arguments can be combined in a single call, and rows with missing coordinates are dropped.
 

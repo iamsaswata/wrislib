@@ -91,7 +91,7 @@ See [`wris.configure()`](../reference/api.md#wrisconfigure) in the API Reference
 
 ## Proxy Access
 
-`indiawris.gov.in` and the Central Water Commission (CWC) Flood Forecast System (FFS) at `ffs.india-water.gov.in` accept direct connections only from Indian IP addresses; `wrislib` raises `GeoBlockError` when a direct request times out from abroad. Discovery (`wris.locations()`, `wris.agencies()`, `wris.parameters()`, `wris.stations()`, `wris.reservoirs()`), National Water Data Portal (`nwdp.nwic.gov.in`) river discharge stations, and hosted CWC weekly bulletins (`wris.reservoir()` without dates or with `source="bulletin"`) work globally without a proxy.
+`indiawris.gov.in` and the Central Water Commission (CWC) Flood Forecast System (FFS) at `ffs.india-water.gov.in` accept direct connections only from Indian IP addresses; `wrislib` raises `GeoBlockError` when a direct request times out from abroad. Discovery (`wris.locations()`, `wris.agencies()`, `wris.parameters()`, `wris.stations()`, `wris.reservoirs()`), National Water Data Portal (`nwdp.nwic.gov.in`) river discharge stations, surface and groundwater quality (`wris.swq()`, `wris.gwq()`), and CWC weekly bulletins (`wris.reservoir()` without dates or with `source="bulletin"`) work globally without a proxy.
 
 Route requests through an Indian proxy at the session, environment, or per-call level:
 
@@ -141,7 +141,7 @@ import wrislib as wris
 wris.configure(verify_ssl="/path/to/ca-bundle.pem")
 ```
 
-The configured setting applies across India-WRIS, NWDP, CWC FFS, and hosted catalog, boundary, and bulletin downloads. Restore the default behavior with `wris.configure(verify_ssl=True)`.
+The configured setting applies across India-WRIS, NWDP, CWC FFS, water quality, catalog, boundary, and bulletin downloads. Restore the default behavior with `wris.configure(verify_ssl=True)`.
 
 ## Reusable Sessions
 

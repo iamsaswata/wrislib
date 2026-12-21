@@ -457,7 +457,7 @@ Summarize streamflow by season, check station continuity, plot hydrographs, or e
 
 ### Seasonal Summary
 
-`wris.seasonal_summary()` defaults to `discharge_cumecs` and computes seasonal mean discharge (<span class="unit-pill">m³/s</span>) per gauge across the four India Meteorological Department (IMD) seasons: `winter` (Jan–Feb), `pre_monsoon` (Mar–May), `monsoon` (Jun–Sep), and `post_monsoon` (Oct–Dec). With `pivot=True`, each `<year>_<season>` mean becomes a chronological column:
+`wris.seasonal_summary()` defaults to `discharge_cumecs` and computes seasonal mean discharge (<span class="unit-pill">m³/s</span>) per gauge across the four India Meteorological Department (IMD) seasons: `winter` (Jan-Feb), `pre_monsoon` (Mar-May), `monsoon` (Jun-Sep), and `post_monsoon` (Oct-Dec). With `pivot=True`, each `<year>_<season>` mean becomes a chronological column:
 
 <div class="io-pair" markdown="1">
 
@@ -802,8 +802,8 @@ Query summary metadata (date bounds, sources, and station counts) is stored in `
 
 ## See Also
 
-- [Discovery](../user-guide/discovery.md) — browse rivers, states, districts, basins, gauging stations, and apply spatial filters.
-- [Transforms](../user-guide/transforms-export.md) — reshape into wide matrices, compute IMD seasonal summaries, convert to GeoDataFrames, and export files.
-- [Configuration](../user-guide/caching-config.md) — local cache management, offline mode, proxy settings, and reusable sessions.
-- [API Reference](../reference/api.md#wrisdischarge) — complete parameter signature, return types, and exceptions for `wris.discharge()`.
-- [Data Sources](../reference/data-sources.md) — NWDP and India-WRIS portal coverage and known data notes.
+- [Discovery](../user-guide/discovery.md): browse rivers, states, districts, basins, gauging stations, and apply spatial filters.
+- [Transforms](../user-guide/transforms-export.md): reshape into wide matrices, compute IMD seasonal summaries, convert to GeoDataFrames, and export files.
+- [Configuration](../user-guide/caching-config.md): local cache management, offline mode, proxy settings, and reusable sessions.
+- [API Reference](../reference/api.md#wrisdischarge): complete parameter signature, return types, and exceptions for `wris.discharge()`.
+- [Data Sources](../reference/data-sources.md): NWDP and India-WRIS portal coverage and known data notes.

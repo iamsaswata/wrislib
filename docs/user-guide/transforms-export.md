@@ -105,10 +105,10 @@ Omit `freq=` to keep original observation timestamps, and pass `agg=` *(default 
 
 | Season | Months |
 | --- | --- |
-| `winter` | January–February |
-| `pre_monsoon` | March–May |
-| `monsoon` | June–September |
-| `post_monsoon` | October–December |
+| `winter` | January to February |
+| `pre_monsoon` | March to May |
+| `monsoon` | June to September |
+| `post_monsoon` | October to December |
 
 The primary value column (`discharge_cumecs`, `depth_m`, `storage_bcm`, or `inflow_cumecs`) and time column (`datetime` or `date`) are detected automatically; pass `value_col=` to summarize another variable (required for surface water quality tables from `wris.swq()` and groundwater quality tables from `wris.gwq()`). Station or reservoir metadata (including `mode` when present, so manual and telemetric series remain separate) is preserved. By default (`agg="mean"`, `pivot=False`), each row reports `year`, `season`, `value`, and `count`; pass `pivot=True` to pivot `value` into chronologically ordered `<year>_<season>` columns.
 
@@ -158,11 +158,11 @@ The primary value column (`discharge_cumecs`, `depth_m`, `storage_bcm`, or `infl
     seasonal = wris.seasonal_summary(res, value_col="storage_bcm")
     ```
 
-`wris.seasonal_summary()` verifies that non-null observations share a single measurement type and raises `ValueError` if rows mix units (`unit` or `raw_unit`), variables, or incompatible `datatype_code` values—for example, summarizing `raw_value` when `include_elevation=True` mixes depths and elevations, mixing `m3/sec` and `cusec` in discharge `raw_value`, or passing raw multi-variable output from `wris.reservoir_operations(..., raw=True)`. Filter to one variable or `datatype_code` first. See [`wris.seasonal_summary()`](../reference/api.md#wrisseasonal_summary) for full details.
+`wris.seasonal_summary()` verifies that non-null observations share a single measurement type and raises `ValueError` if rows mix units (`unit` or `raw_unit`), variables, or incompatible `datatype_code` values. For example, it raises `ValueError` when summarizing `raw_value` with `include_elevation=True` (mixing depths and elevations), when discharge `raw_value` mixes `m3/sec` and `cusec`, or when given raw multi-variable output from `wris.reservoir_operations(..., raw=True)`. Filter to one variable or `datatype_code` first. See [`wris.seasonal_summary()`](../reference/api.md#wrisseasonal_summary) for full details.
 
 ## GeoDataFrames
 
-`wris.to_geodataframe()` converts any DataFrame with `latitude` and `longitude` columns (customizable via `lat_col=` and `lon_col=`) into a `geopandas.GeoDataFrame` of point geometries in the World Geodetic System 1984 (WGS84, `EPSG:4326`) coordinate reference system (CRS)—pass `crs=` to override. Rows with missing or invalid coordinates are kept with null geometry unless `drop_missing=True` is passed.
+`wris.to_geodataframe()` converts any DataFrame with `latitude` and `longitude` columns (customizable via `lat_col=` and `lon_col=`) into a `geopandas.GeoDataFrame` of point geometries in the World Geodetic System 1984 (WGS84, `EPSG:4326`) coordinate reference system (CRS); pass `crs=` to override. Rows with missing or invalid coordinates are kept with null geometry unless `drop_missing=True` is passed.
 
 ```python
 import wrislib as wris
@@ -175,7 +175,7 @@ See [`wris.to_geodataframe()`](../reference/api.md#wristo_geodataframe) for cust
 
 ## File Export
 
-`wris.export()` writes any DataFrame or GeoDataFrame to Parquet (`.parquet`), CSV (`.csv`), JSON (`.json`), or GeoJSON (`.geojson`), inferring the format from the file extension (override with `fmt=`) and creating missing parent directories automatically. Parquet preserves column types—including leading-zero station codes—whereas CSV stores plain text. For GeoJSON, a plain DataFrame builds point features from `latitude` and `longitude`, while a GeoDataFrame writes its active geometry reprojected to `EPSG:4326`. Exporting a GeoDataFrame to JSON omits the geometry column and writes tabular attributes only.
+`wris.export()` writes any DataFrame or GeoDataFrame to Parquet (`.parquet`), CSV (`.csv`), JSON (`.json`), or GeoJSON (`.geojson`), inferring the format from the file extension (override with `fmt=`) and creating missing parent directories automatically. Parquet preserves column types (including leading-zero station codes), whereas CSV stores plain text. For GeoJSON, a plain DataFrame builds point features from `latitude` and `longitude`, while a GeoDataFrame writes its active geometry reprojected to `EPSG:4326`. Exporting a GeoDataFrame to JSON omits the geometry column and writes tabular attributes only.
 
 ```python
 import wrislib as wris
