@@ -658,7 +658,7 @@ select {
 
 .dataset-popover {
   display: none;
-  width: 288px;
+  width: 248px;
   max-width: calc(100vw - 28px);
   max-height: calc(100vh - 80px);
   overflow-y: auto;
@@ -748,18 +748,6 @@ select {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.dataset-opt-count {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--muted);
-  flex-shrink: 0;
-  text-align: right;
-}
-
-.dataset-option.active .dataset-opt-count {
-  color: var(--text);
 }
 
 .dataset-opt-check {

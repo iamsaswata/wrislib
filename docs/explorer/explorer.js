@@ -2576,14 +2576,12 @@ window.WrisExplorer = (function () {
       .map((d) => {
         const isActive = Boolean(activeId && d.id === activeId);
         const accent = escapeHtml(d.accent || "#0284c7");
-        const countStr = formatNum(d.count);
         return (
           `<button type="button" class="dataset-option${isActive ? " active" : ""}" ` +
           `role="option" id="ds-opt-${escapeHtml(d.id)}" data-ds="${escapeHtml(d.id)}" ` +
           `aria-selected="${isActive ? "true" : "false"}" tabindex="-1">` +
           `<span class="dot" style="background:${accent}"></span>` +
           `<span class="dataset-opt-label">${escapeHtml(d.label)}</span>` +
-          `<span class="dataset-opt-count mono">${escapeHtml(countStr)}</span>` +
           `<span class="dataset-opt-check" aria-hidden="true">` +
           `<svg viewBox="0 0 16 16"><path d="M3.5 8.5L6.5 11.5L12.5 4.8" /></svg>` +
           `</span>` +

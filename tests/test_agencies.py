@@ -228,7 +228,7 @@ def test_groundwater_agencies_soi_2026_states_legacy_aliases_and_live_agencies()
         st_df = wrislib.agencies("groundwater", state=st)
         assert list(st_df.columns) == AGENCY_COLUMNS
 
-    assert not wrislib.agencies("groundwater", state="Ladakh").empty
+    assert wrislib.agencies("groundwater", state="Ladakh").empty
     assert wrislib.agencies("groundwater", state="Lakshadweep").empty
     assert not wrislib.agencies(
         "groundwater", state="The Dadra and Nagar Haveli and Daman and Diu"
