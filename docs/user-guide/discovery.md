@@ -69,7 +69,7 @@ See [`wris.agencies()`](../reference/api.md#wrisagencies) in the API Reference f
 
 ## Parameters
 
-For surface water quality (`"swq"` or `"surface_water_quality"`) and groundwater quality (`"gwq"` or `"groundwater_quality"`), use `wris.parameters()` to inspect India-WRIS parameter column names, reported units, categories, station counts, and reporting notes before calling `wris.swq()` or `wris.gwq()`. `wris.parameters("gwq")` returns the 52 populated groundwater quality parameters by default (pass `include_empty=True` to list all 97 aligned columns):
+For surface water quality (`"swq"` or `"surface_water_quality"`) and groundwater quality (`"gwq"` or `"groundwater_quality"`), use `wris.parameters()` to inspect India-WRIS parameter column names, reported units, categories, station counts, and reporting notes before calling `wris.swq()` or `wris.gwq()`. `wris.parameters("gwq")` returns the 52 populated groundwater quality parameters by default (pass `include_empty=True` to list all 97 India-WRIS water-quality columns):
 
 ```python
 import wrislib as wris

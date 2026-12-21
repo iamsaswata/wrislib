@@ -6,7 +6,7 @@ Manage the local cache, work offline, adjust session defaults, and configure pro
 
 ## Local Cache
 
-Caching is enabled by default (`cache=True`), storing downloaded observations locally as Parquet files so repeated queries return without re-downloading. River discharge and groundwater observations are cached per station by calendar year, so overlapping river, district, basin, polygon, and station queries reuse already-downloaded stations automatically. Surface water quality (`wris.swq()`, `wris.parameters("swq")`, and `wris.stations("swq")`) caches downloaded files locally under `swq/` for 7 days, and groundwater quality (`wris.gwq()`, `wris.parameters("gwq")`, and `wris.stations("gwq")`) caches downloaded files locally under `gwq/` for 7 days so repeated parameter queries read straight from disk.
+Caching is enabled by default (`cache=True`), storing downloaded observations locally as Parquet files so repeated queries return without re-downloading. River discharge and groundwater observations are cached per station by calendar year, so overlapping river, district, basin, polygon, and station queries reuse already-downloaded stations automatically. Surface water quality (`wris.swq()`, `wris.parameters("swq")`, and `wris.stations("swq")`) and groundwater quality (`wris.gwq()`, `wris.parameters("gwq")`, and `wris.stations("gwq")`) cache downloaded files locally under `swq/` and `gwq/` for 7 days so repeated parameter queries read straight from disk.
 
 Completed calendar years or months stay cached locally, while the current period refreshes automatically (daily for river discharge, groundwater, and reservoir storage; hourly for reservoir operations).
 

@@ -39,8 +39,8 @@ import wrislib as wris
 rj_wq = wris.gwq(
     state="Rajasthan",
     parameters=["ec_gen", "f", "no3"],
-    start="2022-01-01",
-    end="2023-12-31",
+    start=2022,
+    end=2023,
 )
 cols = [
     "station_code", "station_name", "district",
@@ -128,7 +128,7 @@ rj_wq[cols].round(2).head(5)
 
 ## Finding Parameters and Checking Units
 
-Groundwater quality samples follow the 97-column India-WRIS water-quality directory, with 52 parameters populated in groundwater observations across major ions, fluoride, nitrate, trace elements, and irrigation indices. `wris.parameters("gwq")` lists the 52 populated parameters by default (pass `include_empty=True` to inspect all 97 aligned columns) along with reported units, observation counts, date spans, and agency reporting notes:
+Groundwater quality samples follow the 97-column India-WRIS water-quality directory, with 52 parameters populated in groundwater observations across major ions, fluoride, nitrate, trace elements, and irrigation indices. `wris.parameters("gwq")` lists the 52 populated parameters by default (pass `include_empty=True` to list all 97 India-WRIS water-quality columns, including parameters not reported in groundwater) along with reported units, observation counts, date spans, and agency reporting notes:
 
 <div class="io-pair" markdown="1">
 
@@ -136,7 +136,7 @@ Groundwater quality samples follow the 97-column India-WRIS water-quality direct
 import wrislib as wris
 
 params = wris.parameters("gwq")
-ions = wris.parameters("gwq", category="Major Ions")
+fluoride = wris.parameters("gwq", search="fluoride")
 metals = wris.parameters(
     "gwq", category="Trace Metals & Elements",
 )
@@ -360,7 +360,7 @@ Passing `parameter=` to `wris.stations("gwq", ...)` narrows the station list to 
 
 ## Querying Data
 
-`wris.gwq()` requires `parameters=` (a single parameter name such as `"f"`, a list of names, or `"all"` for all 52 populated columns) and filters by state, district, river basin, sub-basin, agency, coordinates, custom polygon, or station code. Date bounds (`start=` and `end=`) are optional; see [Date Inputs](../user-guide/index.md#date-inputs) for supported formats.
+Pass `parameters=` to `wris.gwq()` to select the constituents you want to analyze (a single name such as `"f"`, a list of names, or `"all"` for all 52 populated columns), and narrow results by state, district, river basin, sub-basin, agency, well name (`search=`), coordinates, custom polygon, or station code. Date bounds (`start=` and `end=`) are optional; see [Date Inputs](../user-guide/index.md#date-inputs) for supported formats.
 
 === "State and District"
 
@@ -438,16 +438,17 @@ Passing `parameter=` to `wris.stations("gwq", ...)` narrows the station list to 
         parameters="all",
     )
     wells = wris.stations(
-        "gwq", state="Rajasthan", parameter="f",
+        "gwq", state="Rajasthan", district="Nagaur", parameter="f",
     )
-    from_table = wris.gwq(
-        station=wells.head(5),
+    dug_wells = wells[wells["well_type"] == "Dug Well"]
+    dug_wq = wris.gwq(
+        station=dug_wells,
         parameters=["ec_gen", "f"],
         start=2020,
     )
     ```
 
-`state=`, `district=`, `basin=`, `sub_basin=`, `agency=`, and `station=` accept a single value, a list, or a pandas `Series`, and `station=` also accepts a station `DataFrame` (such as output from `wris.stations("gwq", ...)`). All location and spatial filters are optional (`parameters=` alone queries all monitoring wells).
+`state=`, `district=`, `basin=`, `sub_basin=`, `agency=`, and `station=` accept a single value, a list, or a pandas `Series`, and `station=` also accepts a station `DataFrame` from `wris.stations("gwq", ...)` (for example, after filtering wells by `well_type`, `aquifer_type`, or `well_depth_m`). All location and spatial filters are optional (`parameters=` alone queries all monitoring wells).
 
 For spatial queries, pass `near=(lat, lon, radius_km)` for a circular radius in kilometres, `bbox=(min_lon, min_lat, max_lon, max_lat)` for a WGS84 bounding box, or `geometry=` with a `.geojson`, `.shp`, or `.gpkg` file path, a `GeoDataFrame`, a `GeoSeries`, or a Shapely polygon.
 
@@ -457,7 +458,7 @@ By default (`drop_empty=True`), `wris.gwq()` returns only sample rows where at l
 
 ## Working with Results
 
-Reshape grab samples into annual or monthly well matrices, compute seasonal summaries, plot multi-year regional comparisons, or export monitoring well locations to GIS formats. Pass `value_col=` to `wris.to_wide()` and `wris.seasonal_summary()` to choose which parameter column to summarize.
+Reshape grab samples into annual or monthly well matrices, compute seasonal summaries, plot multi-year regional comparisons, or export monitoring well locations to GIS formats. Pass `value_col=` to `wris.to_wide()` and `wris.seasonal_summary()` to choose which parameter column to summarize. Manual monitoring wells are sampled on irregular dates, so pass `freq=` (such as `"YS"`, `"YE"`, or `"MS"`) to `wris.to_wide()` to align observations onto a regular time step and average repeat samples within each period.
 
 ### Multi-Year Comparison and Plotting
 
@@ -490,10 +491,16 @@ for dist, label in districts.items():
         annual.index, annual.median(axis=1),
         marker="o", lw=2.1, label=label,
     )
-ax.axhline(1.5, ls="--", lw=1.1, color="gray")
-ax.axhline(1.0, ls=":", lw=1.0, color="gray")
+ax.axhline(
+    1.5, ls="--", lw=1.1, color="gray",
+    label="BIS 1.5 mg/L permissible limit",
+)
+ax.axhline(
+    1.0, ls=":", lw=1.0, color="gray",
+    label="BIS 1.0 mg/L acceptable limit",
+)
 ax.set_ylabel("Median fluoride (mg/L)")
-ax.legend(frameon=False, ncol=3)
+ax.legend(frameon=False)
 ```
 
 <div class="io-output">
@@ -511,7 +518,7 @@ ax.legend(frameon=False, ncol=3)
 
 ### Annual Station Matrix
 
-Build a year-by-well matrix with `wris.to_wide(df, value_col="f", freq="YE")` for trend screening, gap inspection, or statistical modeling. For networks with multi-season sampling (such as Kerala or Tamil Nadu), `wris.seasonal_summary(df, value_col="ec_gen", pivot=True)` aggregates across the four India Meteorological Department (IMD) seasons (`winter`, `pre_monsoon`, `monsoon`, and `post_monsoon`):
+Build a year-by-well matrix with `wris.to_wide(df, value_col="f", freq="YE")` for trend screening, gap inspection, or statistical modeling:
 
 <div class="io-pair" markdown="1">
 
@@ -522,8 +529,8 @@ nagaur = wris.gwq(
     state="Rajasthan",
     district="Nagaur",
     parameters=["ec_gen", "f", "no3"],
-    start="2020-01-01",
-    end="2023-12-31",
+    start=2020,
+    end=2023,
 )
 wide_f = wris.to_wide(nagaur, value_col="f", freq="YE")
 complete = wide_f.columns[wide_f.notna().all()][:5]
@@ -586,6 +593,8 @@ wide_f[complete].round(2)
 </div>
 
 </div>
+
+For networks with multi-season sampling (such as Kerala or Tamil Nadu), use `wris.seasonal_summary(df, value_col="ec_gen", pivot=True)` to aggregate across the four India Meteorological Department (IMD) seasons (`winter`, `pre_monsoon`, `monsoon`, and `post_monsoon`).
 
 ### GIS and Export
 
@@ -656,8 +665,8 @@ Query summary metadata (`dataset`, `parameters`, `n_rows`, and `n_stations`) is 
 
 ## Data Handling
 
-- **Reported values:** Numeric measurements are returned verbatim as reported by the monitoring agencies. Some parameters mix reporting units or chemical bases across agencies or years, so inspect `wris.parameters("gwq")` before combining subsets.
-- **Missing values and replicates:** Unmeasured parameters appear as `NaN`. Identical repeat rows on the same station and date are removed, while differing replicate measurements recorded on the same day are kept for explicit inspection or averaging.
+- **Reported values:** Numeric measurements are returned as published without rescaling or unit conversion. Some parameters mix reporting units or chemical bases across agencies or years, so inspect `wris.parameters("gwq")` before combining subsets.
+- **Missing values and replicates:** Unmeasured parameters appear as `NaN`. Identical repeat rows at the same station and timestamp are removed, while differing replicate measurements recorded at the same timestamp are kept for explicit inspection or averaging.
 - **Screening before trend analysis:** Check ionic charge balance (cations versus anions), TDS-to-EC ratios, and multi-year well continuity before computing long-term trends or regional averages.
 
 ## See Also

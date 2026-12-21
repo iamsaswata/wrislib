@@ -6,7 +6,7 @@ Official Government of India water-data portals integrated by <code>wrislib</cod
 
 | Portal | Datasets | Scope | Span | Function |
 | --- | --- | --- | --- | --- |
-| [**NWDP**](https://nwdp.nwic.gov.in) | River Discharge, Groundwater Quality | Public natural-river gauges (CWC and state agencies) and state groundwater quality observations | Discharge: varies by gauge (daily and sub-hourly)<br>GWQ: 1972 to present | [`wris.discharge()`](api.md#wrisdischarge)<br>[`wris.gwq()`](api.md#wrisgwq) |
+| [**NWDP**](https://nwdp.nwic.gov.in) | River Discharge, Groundwater Quality | Public natural-river gauges (CWC and state agencies) and state groundwater quality observations | Discharge: varies by gauge (daily and sub-hourly)<br>GWQ: state agency records | [`wris.discharge()`](api.md#wrisdischarge)<br>[`wris.gwq()`](api.md#wrisgwq) |
 | [**India-WRIS**](https://indiawris.gov.in) | River Discharge, Groundwater, Surface Water Quality, Groundwater Quality, Historical Reservoir | River gauges; pan-India wells; inland river, lake, and reservoir water quality stations; pan-India groundwater quality monitoring wells; Central Water Commission (CWC) and state dams | Discharge and groundwater: varies<br>SWQ: 1963 to present<br>GWQ: 1972 to present<br>CWC dams: 1991 to 2025 | [`wris.discharge()`](api.md#wrisdischarge)<br>[`wris.groundwater()`](api.md#wrisgroundwater)<br>[`wris.swq()`](api.md#wrisswq)<br>[`wris.gwq()`](api.md#wrisgwq)<br>[`wris.reservoir()`](api.md#wrisreservoir) |
 | [**CWC RSMS**](https://rsms.cwc.gov.in) | Reservoir Storage | Pan-India CWC dams | 2024-05–present<br>(weekly) | [`wris.reservoir()`](api.md#wrisreservoir) |
 | [**CWC FFS**](https://ffs.india-water.gov.in) | Reservoir Operations | CWC flood-forecast dams | ~2014–present<br>(hourly) | [`wris.reservoir_operations()`](api.md#wrisreservoir_operations) |
@@ -18,7 +18,8 @@ Operated by the National Water Informatics Centre (NWIC) under the Ministry of J
 - **Delivery:** Queries NWDP's open CKAN API (`/api/3/action/package_show` and `/api/3/action/datastore_search`, with CSV fallback where a resource datastore is inactive) and caches package resource listings locally for 24 hours.
 - **Public Coverage:** Serves openly published natural-river gauging stations across India, covering peninsular and coastal CWC basins in full alongside openly published state-agency and telemetric gauges in Himalayan and transboundary basins (Ganga, Brahmaputra, Indus, and Barak). Classified CWC manual gauges in those transboundary basins are not publicly distributed.
 - **Observation Modes:** Supports both daily manual gauges (`mode="manual"`) and automated 15-minute or hourly telemetric sensors (`mode="telemetric"`), preserving exact IST timestamps.
-- **Documentation:** See [River Discharge](../datasets/discharge.md) and [Data Handling](../datasets/discharge.md#data-handling).
+- **Groundwater Quality Contributions:** State groundwater quality records published on NWDP complement India-WRIS monitoring well records in [Groundwater Quality](../datasets/gwq.md).
+- **Documentation:** See [River Discharge](../datasets/discharge.md), [Groundwater Quality](../datasets/gwq.md), and their Data Handling sections.
 
 ## India-WRIS
 
@@ -48,7 +49,7 @@ Operated by the National Water Informatics Centre (NWIC) under the Ministry of J
 
 - **Source and Agencies:** Field and laboratory groundwater quality observations compiled from India-WRIS and the National Water Data Portal (NWDP) across the Central Ground Water Board (CGWB), Central Pollution Control Board (CPCB), and state groundwater agencies.
 - **Coverage:** Pan-India monitoring wells across 34 states and Union Territories from 1972 to the present.
-- **Parameters and Units:** Preserves India-WRIS parameter column names and reported numeric values verbatim across 52 populated groundwater quality parameters (aligned with the 97-column India-WRIS water-quality directory); inspect `wris.parameters("gwq")` for reported units, observation counts, date spans, and agency reporting notes.
+- **Parameters and Units:** Preserves India-WRIS parameter column names and reported numeric values as published across 52 populated groundwater quality parameters (within the 97-column India-WRIS water-quality directory); inspect `wris.parameters("gwq")` for reported units, observation counts, date spans, and agency reporting notes.
 - **Documentation:** See [Groundwater Quality](../datasets/gwq.md) and [Data Handling](../datasets/gwq.md#data-handling).
 
 ### Historical Daily Reservoir
