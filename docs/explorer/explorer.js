@@ -238,6 +238,7 @@ window.WrisExplorer = (function () {
       const sub = c.sb[i] >= 0 ? d.sub_basin[c.sb[i]] : "";
       const ag = c.a[i] >= 0 ? d.agency[c.a[i]] : "";
       const wt = c.wt && d.well_type && c.wt[i] >= 0 ? d.well_type[c.wt[i]] : "";
+      const aq = c.aq && d.aquifer && c.aq[i] >= 0 ? d.aquifer[c.aq[i]] : "";
       const pIndices = Array.isArray(c.p[i]) ? c.p[i] : [];
       paramSets[i] = new Set(pIndices);
       if (bas) basinCounts[bas] = (basinCounts[bas] || 0) + 1;
@@ -257,7 +258,9 @@ window.WrisExplorer = (function () {
         " " +
         ag +
         " " +
-        wt
+        wt +
+        " " +
+        aq
       ).toLowerCase();
     }
 
