@@ -6,7 +6,7 @@ Official Government of India water-data portals integrated by <code>wrislib</cod
 
 | Portal | Datasets | Scope | Span | Function |
 | --- | --- | --- | --- | --- |
-| [**NWDP**](https://nwdp.nwic.gov.in) | River Discharge, Groundwater Quality | Public natural-river gauges (CWC and state agencies) and state groundwater quality observations | Discharge: varies by gauge (daily and sub-hourly)<br>GWQ: state agency records | [`wris.discharge()`](api.md#wrisdischarge)<br>[`wris.gwq()`](api.md#wrisgwq) |
+| [**NWDP**](https://nwdp.nwic.gov.in) | River Discharge, Groundwater Quality | Public natural-river gauges (CWC and state agencies) and groundwater quality records (CGWB and state agencies) | Discharge: varies by gauge (daily and sub-hourly)<br>GWQ: varies by agency | [`wris.discharge()`](api.md#wrisdischarge)<br>[`wris.gwq()`](api.md#wrisgwq) |
 | [**India-WRIS**](https://indiawris.gov.in) | River Discharge, Groundwater, Surface Water Quality, Groundwater Quality, Historical Reservoir | River gauges; pan-India wells; inland river, lake, and reservoir water quality stations; pan-India groundwater quality monitoring wells; Central Water Commission (CWC) and state dams | Discharge and groundwater: varies<br>SWQ: 1963 to present<br>GWQ: 1972 to present<br>CWC dams: 1991 to 2025 | [`wris.discharge()`](api.md#wrisdischarge)<br>[`wris.groundwater()`](api.md#wrisgroundwater)<br>[`wris.swq()`](api.md#wrisswq)<br>[`wris.gwq()`](api.md#wrisgwq)<br>[`wris.reservoir()`](api.md#wrisreservoir) |
 | [**CWC RSMS**](https://rsms.cwc.gov.in) | Reservoir Storage | Pan-India CWC dams | 2024-05–present<br>(weekly) | [`wris.reservoir()`](api.md#wrisreservoir) |
 | [**CWC FFS**](https://ffs.india-water.gov.in) | Reservoir Operations | CWC flood-forecast dams | ~2014–present<br>(hourly) | [`wris.reservoir_operations()`](api.md#wrisreservoir_operations) |
@@ -18,7 +18,7 @@ Operated by the National Water Informatics Centre (NWIC) under the Ministry of J
 - **Delivery:** Queries NWDP's open CKAN API (`/api/3/action/package_show` and `/api/3/action/datastore_search`, with CSV fallback where a resource datastore is inactive) and caches package resource listings locally for 24 hours.
 - **Public Coverage:** Serves openly published natural-river gauging stations across India, covering peninsular and coastal CWC basins in full alongside openly published state-agency and telemetric gauges in Himalayan and transboundary basins (Ganga, Brahmaputra, Indus, and Barak). Classified CWC manual gauges in those transboundary basins are not publicly distributed.
 - **Observation Modes:** Supports both daily manual gauges (`mode="manual"`) and automated 15-minute or hourly telemetric sensors (`mode="telemetric"`), preserving exact IST timestamps.
-- **Groundwater Quality Contributions:** State groundwater quality records published on NWDP complement India-WRIS monitoring well records in [Groundwater Quality](../datasets/gwq.md).
+- **Groundwater Quality Contributions:** CGWB and state groundwater quality records published on NWDP complement India-WRIS monitoring well records in [Groundwater Quality](../datasets/gwq.md).
 - **Documentation:** See [River Discharge](../datasets/discharge.md), [Groundwater Quality](../datasets/gwq.md), and their Data Handling sections.
 
 ## India-WRIS

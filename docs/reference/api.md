@@ -590,7 +590,7 @@ wris.parameters(
 
 | Parameter | Type | Default | Description |
 | --- | --- | --- | --- |
-| `dataset` | `str` | `"swq"` | Water quality dataset name or alias: `"swq"` (`"surface_water_quality"`, `"water_quality"`, `"wq"`) or `"gwq"` (`"groundwater_quality"`, `"groundwater quality"`, `"ground_water_quality"`, `"ground water quality"`). Other datasets raise `ValueError`. |
+| `dataset` | `str` | `"swq"` | Water quality dataset name or alias: `"swq"` (`"surface_water_quality"`, `"water_quality"`, `"wq"`) or `"gwq"` (`"groundwater_quality"`). Other datasets raise `ValueError`. |
 | `search` | <code>str &#124; None</code> | `None` | Case-insensitive substring search across `parameter`, `wris_label`, `reported_unit`, `category`, and `note` (normalizes `u`/`µ`/`μ`). |
 | `category` | <code>str &#124; Iterable[str] &#124; None</code> | `None` | Filter by one or more thematic categories (case-insensitive exact match). |
 | `include_empty` | <code>bool &#124; None</code> | `None` | When `None`, returns all 97 parameters for `"swq"` and the 52 populated parameters (`n_rows > 0`) for `"gwq"`. Pass `include_empty=True` on `"gwq"` to list all 97 India-WRIS water-quality columns, or `include_empty=False` to keep only populated rows. |

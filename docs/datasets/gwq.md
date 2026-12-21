@@ -172,7 +172,7 @@ params[params["parameter"].isin(sample)][cols]
           <td>Arsenic (mg/L)</td>
           <td>mg/L</td>
           <td class="num">8490</td>
-          <td>Arsenic concentration returned verbatim; some regional agency records mix mg/L and ug/L...</td>
+          <td>Arsenic concentration (labeled mg/L); some regional agencies mix mg/L and µg/L...</td>
         </tr>
         <tr>
           <td>14</td>
@@ -180,7 +180,7 @@ params[params["parameter"].isin(sample)][cols]
           <td>Electrical Conductivity (µS/cm at 25°C)</td>
           <td>µS/cm at 25°C</td>
           <td class="num">40785</td>
-          <td>Laboratory electrical conductivity as reported in uS/cm at 25 C; keep distinct from ec_fld...</td>
+          <td>Laboratory electrical conductivity as reported in µS/cm at 25°C; keep separate...</td>
         </tr>
         <tr>
           <td>15</td>
@@ -188,7 +188,7 @@ params[params["parameter"].isin(sample)][cols]
           <td>Fluoride (mg/L)</td>
           <td>mg/L</td>
           <td class="num">34902</td>
-          <td>Fluoride concentration as reported in mg/L; watch for occasional integer rounding, zero...</td>
+          <td>Fluoride concentration as reported in mg/L; check for occasional integer rounding...</td>
         </tr>
         <tr>
           <td>35</td>
@@ -196,7 +196,7 @@ params[params["parameter"].isin(sample)][cols]
           <td>pH</td>
           <td class="na">None</td>
           <td class="num">40097</td>
-          <td>Laboratory pH returned verbatim without unit label; includes occasional integer-rounded...</td>
+          <td>Laboratory pH (unit omitted in India-WRIS); keep separate from field pH (ph_fld)...</td>
         </tr>
         <tr>
           <td>49</td>
@@ -204,7 +204,7 @@ params[params["parameter"].isin(sample)][cols]
           <td class="na">None</td>
           <td class="na">None</td>
           <td class="num">28649</td>
-          <td>Nitrate concentration returned verbatim; chemical basis mixes NO3 and NO3-N (~4.43x ratio)...</td>
+          <td>Nitrate concentration (not labeled in India-WRIS); chemical basis mixes NO3 and...</td>
         </tr>
       </tbody>
     </table>
@@ -233,7 +233,7 @@ Before selecting parameters, note two India-WRIS conventions:
 - **Separate sibling columns:** Laboratory versus field measurements (`ph_gen` vs `ph_fld`, `ec_gen` vs `ec_fld`) and distinct chemical reporting bases (`no3` vs `no3_n`, `o_po4_p` vs `po4`) remain in separate columns so measurements with different methods or chemical bases are not combined automatically.
 
 !!! warning "Check units and chemical bases before combining agencies"
-    `reported_unit` reflects the label printed by India-WRIS rather than a harmonized unit across agencies. Trace metals (such as `_as`, `fe`, and `uranium`) can mix `mg/L` and `µg/L` across agencies or years, nitrate columns (`no3`, `no3_n`) mix `NO3` and `NO3-N` bases, and hardness or carbonate columns vary between `CaCO3` and ion-mass bases. Inspect `wris.parameters("gwq")` and verify units before pooling across agencies.
+    `reported_unit` reflects the label printed by India-WRIS rather than a harmonized unit across agencies. Trace metals (such as `_as`, `fe`, and `uranium`) can mix `mg/L` and `µg/L` across agencies or years, nitrate columns (`no3`, `no3_n`) mix `NO3` and `NO3-N` bases, and hardness or carbonate columns vary between `CaCO3` and ion-mass bases. Inspect the `note` column in `wris.parameters("gwq")` and verify units before pooling across agencies.
 
 ## Discovery
 

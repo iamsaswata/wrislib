@@ -94,8 +94,8 @@ Discharge queries return 12 station columns including `state`, `district`, `basi
     ```python
     import wrislib as wris
 
-    nagpur_wells = wris.stations("groundwater", district="Nagpur")
     brahmani_gauges = wris.stations("discharge", river="Brahmani")
+    nagpur_wells = wris.stations("groundwater", district="Nagpur")
     bihar_do_sites = wris.stations("swq", state="Bihar", parameter="_do")
     rj_f_wells = wris.stations("gwq", state="Rajasthan", parameter="f")
     west_tele = wris.stations(
