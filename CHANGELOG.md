@@ -2,12 +2,17 @@
 
 All notable changes to `wrislib` are documented in this file.
 
-## [Unreleased]
+## [0.6.0] - 2026-12-21
 
 ### Added
 - **Groundwater Quality (`wris.gwq()`):** Nationwide field and laboratory groundwater quality observations from India-WRIS and NWDP (CGWB, CPCB, and state groundwater agencies, 1972 to present), with `parameters=` selection, `drop_empty=True`, and administrative, basin, and spatial filters.
 - **GWQ Discovery and Configuration:** Added `wris.parameters("gwq")`, `wris.stations("gwq", parameter=...)` (with `well_type`, `aquifer_type`, and `well_depth_m`), `wris.locations("gwq")`, `wris.agencies("gwq")`, `GwqCatalog`, `wris.cache.clear("gwq")`, and `wris.configure(gwq_data_url=..., gwq_catalog_url=..., gwq_parameters_url=...)`.
-- **GWQ Transforms, Explorer Tab, and Documentation:** Added `wris.to_wide()` and `wris.seasonal_summary()` support for GWQ tables, the Groundwater Quality tab in the Interactive Station Explorer (clustered default with Dots toggle, parameter filter, and well metadata), and the Groundwater Quality dataset guide with a light- and dark-theme Rajasthan fluoride plot.
+- **GWQ Transforms, Explorer Tab, and Documentation:** Added `wris.to_wide()` and `wris.seasonal_summary()` support for GWQ tables, the Groundwater Quality view in the Interactive Station Explorer (clustered default with Dots toggle, parameter filter, and well metadata), and the Groundwater Quality dataset guide with a light- and dark-theme Rajasthan fluoride plot.
+
+### Changed
+- **Interactive Station Explorer Dataset Picker:** Replaced the 6-tab dataset bar with a compact floating dataset selector pill that stays on a single row across desktop and mobile viewports.
+- **Curated Groundwater Station Catalog:** Removed duplicate-coordinate unrelated-village pileups, cross-state and far-district coordinate errors, and non-aquifer entries from the groundwater catalog, while restoring missing well depths and village names.
+- **Documentation Polish:** Refined dataset guides, examples, and API reference wording across all six datasets.
 
 ## [0.5.0] - 2026-12-20
 
